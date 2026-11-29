@@ -34,8 +34,8 @@ once and could not be rolled back cheaply.
 
 ## 3. Non-goals
 
-The cutover itself (removing classic, changing the default), a ⌘K palette in
-UI_2.0, an Ambient on/off toggle (may come as the last task), a USD display
+The cutover itself (removing classic, changing the default), an Ambient
+on/off toggle (may come as the last task), a USD display
 currency (USD is not a tracked bucket since 2026-07-07), manual entry of
 exchange rates, paste/example import in the Glass UI (possible follow-up),
 interpolating missing gold prices.

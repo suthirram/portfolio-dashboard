@@ -448,3 +448,75 @@
     transition: none;
   }
 }
+
+/* --- ⌘K button -------------------------------------------------------------------- */
+
+:root[data-ui="ui2"] .ui2-cmd-k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--u2-border);
+  background: transparent;
+  color: var(--u2-muted);
+  font-size: 0.75rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+:root[data-ui="ui2"] .ui2-cmd-k:hover { background: var(--u2-accentsoft); color: var(--u2-accent); border-color: var(--u2-accent); }
+
+/* --- Command palette -------------------------------------------------------------- */
+
+:root[data-ui="ui2"] .palette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh 16px 16px;
+  background: rgba(23, 34, 56, 0.45);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+:root[data-ui="ui2"][data-theme="light"] .palette-overlay { background: rgba(220, 228, 244, 0.5); }
+:root[data-ui="ui2"] .palette {
+  width: min(620px, 100%);
+  border-radius: 12px;
+  background: var(--u2-panel);
+  border: 1px solid var(--u2-border);
+  box-shadow: 0 20px 60px rgba(23, 34, 56, 0.18);
+  overflow: hidden;
+}
+:root[data-ui="ui2"] .palette-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--u2-border);
+  color: var(--u2-muted);
+}
+:root[data-ui="ui2"] .palette-input {
+  flex: 1;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none;
+  color: var(--u2-text);
+  font-size: 0.9375rem;
+}
+:root[data-ui="ui2"] .palette-list { list-style: none; max-height: 52vh; overflow-y: auto; padding: 6px; }
+:root[data-ui="ui2"] .palette-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--u2-muted);
+}
+:root[data-ui="ui2"] .palette-option[aria-selected="true"] { background: var(--u2-accentsoft); color: var(--u2-text); }
+:root[data-ui="ui2"] .palette-group { min-width: 64px; font-size: 0.65625rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--u2-muted); }
+:root[data-ui="ui2"] .palette-label { flex: 1; font-size: 0.875rem; }
+:root[data-ui="ui2"] .palette-empty { padding: 18px; text-align: center; color: var(--u2-muted); font-size: 0.8125rem; }

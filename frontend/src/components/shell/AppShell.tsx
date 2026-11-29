@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuthOptional } from '../../features/auth/AuthContext'
 import { useUiMode, useUiRevamp } from '../../lib/uiMode'
-import { useTheme, type ThemeName } from '../../lib/useTheme'
+import { useTheme } from '../../lib/useTheme'
 import ThemePicker from '../ThemePicker'
 import { ChartLineIcon, LogOutIcon, MenuIcon, PlusIcon, SearchIcon, UserIcon } from '../Icon'
 import { Ui2Shell } from '../../ui2/shell/Ui2Shell'
@@ -67,30 +67,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const commands = useMemo<Command[]>(() => {
-    const themes: { id: ThemeName; label: string }[] = [
-      { id: 'dark', label: 'Dark' },
-      { id: 'light', label: 'Light' },
-      ...(user?.premium ? [{ id: 'cyberpunk' as ThemeName, label: 'Cyber' }] : []),
-    ]
-    return [
-      ...items.map(item => ({
-        id: `go-${item.to}`, group: 'Go to', label: item.label, keywords: item.keywords,
-        run: () => navigate(item.to),
-      })),
-      { id: 'go-profile', group: 'Go to', label: 'Account settings', keywords: 'profile password security', run: () => navigate('/profile') },
-      { id: 'add-holding', group: 'Action', label: 'Add holding', keywords: 'new stock buy', run: () => navigate('/', { state: { openAdd: true } }) },
-      ...themes.map(option => ({
-        id: `theme-${option.id}`, group: 'Theme', label: `${option.label} theme`, keywords: 'appearance colour color',
-        run: () => setTheme(option.id),
-      })),
-      { id: 'log-out', group: 'Account', label: 'Log out', keywords: 'sign out exit', run: () => { void auth?.logout() } },
-      {
-        id: 'toggle-sidebar', group: 'Action', label: collapsed ? 'Expand sidebar' : 'Collapse sidebar',
-        keywords: 'menu hamburger navigation pane', run: toggleSidebar,
-      },
-    ]
-  }, [items, navigate, setTheme, user?.premium, auth, collapsed])
+  const commands = useMemo<Command[]>(() => [
+    ...items.map(item => ({
+      id: `go-${item.to}`, group: 'Go to', label: item.label, keywords: item.keywords,
+      run: () => navigate(item.to),
+    })),
+    { id: 'go-profile', group: 'Go to', label: 'Account settings', keywords: 'profile password security', run: () => navigate('/profile') },
+    { id: 'add-holding', group: 'Action', label: 'Add holding', keywords: 'new stock buy', run: () => navigate('/', { state: { openAdd: true } }) },
+    { id: 'log-out', group: 'Account', label: 'Log out', keywords: 'sign out exit', run: () => { void auth?.logout() } },
+    {
+      id: 'toggle-sidebar', group: 'Action', label: collapsed ? 'Expand sidebar' : 'Collapse sidebar',
+      keywords: 'menu hamburger navigation pane', run: toggleSidebar,
+    },
+  ], [items, navigate, auth, collapsed])
 
   // Collapsed, the sidebar is an icon rail: the labels are hidden, so every
   // control carries its name as aria-label (and a title tooltip).
