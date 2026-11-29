@@ -20,8 +20,9 @@ import (
 // written ("YYYYMMDD_NN"); never change or remove a shipped version.
 func migrationSteps(store *persistence.Store, logger *zap.Logger) []migration.Step {
 	return []migration.Step{
-		newSectorBackfillStep(store, logger), // 20261116_01
-		newUiModeStep(store, logger),         // 20261118_01
+		newSectorBackfillStep(store, logger),  // 20261116_01
+		newUiModeStep(store, logger),          // 20261118_01
+		newOverallBackfillStep(store, logger), // 20261118_02
 	}
 }
 
