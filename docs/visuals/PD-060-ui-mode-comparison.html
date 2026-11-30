@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Interactive comparison of Classic, Glass, and UI_2.0 in Portfolio Dashboard.">
+  <title>Portfolio Dashboard — UI mode comparison</title>
+  <style>
+    :root { color-scheme: light; --ink:#17202f; --muted:#667085; --line:#d9e0ea; --panel:#fff; --wash:#f4f7fb; --accent:#5b4bdb; --accent-soft:#eeecff; --good:#087443; --warn:#a25b00; --bad:#b42318; --shadow:0 14px 36px rgba(28,39,65,.10); font: 15px/1.55 Inter, ui-sans-serif, system-ui, sans-serif; }
+    :root[data-theme="dark"] { color-scheme:dark; --ink:#edf2fb; --muted:#aab5c7; --line:#29364b; --panel:#121a29; --wash:#0b111d; --accent:#9b8cff; --accent-soft:#2b2755; --good:#6de1ad; --warn:#ffca76; --bad:#ff9b9b; --shadow:0 18px 42px rgba(0,0,0,.30); }
+    * { box-sizing:border-box; }
+    body { margin:0; background:radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--accent-soft) 65%, transparent), transparent 28rem), var(--wash); color:var(--ink); }
+    a { color:var(--accent); }
+    button, select { font:inherit; }
+    button { min-block-size:40px; border:1px solid var(--line); border-radius:10px; padding:.55rem .8rem; background:var(--panel); color:var(--ink); cursor:pointer; }
+    button:hover, button[aria-pressed="true"] { border-color:var(--accent); background:var(--accent-soft); }
+    :where(button, a, select, summary):focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+    .skip { position:absolute; inset-block-start:8px; inset-inline-start:8px; transform:translateY(-180%); background:var(--panel); padding:.5rem .75rem; z-index:2; }
+    .skip:focus { transform:none; }
+    header { padding:clamp(2rem, 6vw, 5rem) max(1rem, 5vw) 2rem; border-bottom:1px solid var(--line); }
+    .eyebrow { color:var(--accent); font-weight:800; letter-spacing:.14em; text-transform:uppercase; font-size:.72rem; }
+    h1,h2,h3 { line-height:1.15; margin:0 0 .7rem; letter-spacing:-.03em; }
+    h1 { max-inline-size:900px; font-size:clamp(2rem, 5vw, 4.5rem); }
+    h2 { font-size:clamp(1.4rem, 3vw, 2.25rem); }
+    h3 { font-size:1.05rem; }
+    .lede { max-inline-size:800px; color:var(--muted); font-size:1.08rem; }
+    main { max-inline-size:1250px; margin:auto; padding:2rem max(1rem, 5vw) 5rem; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:.55rem; align-items:center; margin:0 0 1.5rem; }
+    .toolbar label { color:var(--muted); font-size:.86rem; font-weight:700; }
+    .section { margin-block:3rem; }
+    .section > p { max-inline-size:800px; color:var(--muted); }
+    .card-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:1rem; }
+    .card, .decision, .risk, .todo-item { background:var(--panel); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:1.15rem; }
+    .card small, .muted { color:var(--muted); }
+    .score { display:flex; justify-content:space-between; gap:1rem; align-items:end; margin-block:1rem; }
+    .score strong { font-size:2rem; color:var(--accent); }
+    .pill { display:inline-block; border-radius:999px; padding:.18rem .55rem; background:var(--accent-soft); color:var(--accent); font-size:.72rem; font-weight:800; }
+    .comparison-wrap { overflow:auto; max-inline-size:100%; border:1px solid var(--line); border-radius:16px; background:var(--panel); box-shadow:var(--shadow); container-type:inline-size; }
+    table { inline-size:100%; min-inline-size:850px; border-collapse:separate; border-spacing:0; }
+    caption { text-align:start; padding:1rem 1.1rem; font-weight:800; }
+    th, td { padding:.85rem 1rem; border-block-start:1px solid var(--line); text-align:start; vertical-align:top; }
+    thead th { position:sticky; inset-block-start:0; z-index:1; background:var(--panel); color:var(--muted); font-size:.76rem; letter-spacing:.04em; text-transform:uppercase; }
+    tbody th { position:sticky; inset-inline-start:0; z-index:1; min-inline-size:180px; background:var(--panel); }
+    td strong { display:block; margin-block-end:.2rem; }
+    .status-good { color:var(--good); font-weight:800; } .status-warn { color:var(--warn); font-weight:800; } .status-bad { color:var(--bad); font-weight:800; }
+    .component-controls { display:flex; flex-wrap:wrap; gap:.5rem; margin:1rem 0; }
+    .mock-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+    .mock { border:1px solid var(--line); border-radius:14px; padding:1rem; background:var(--panel); min-block-size:210px; }
+    .mock h3 { display:flex; justify-content:space-between; gap:1rem; }
+    .classic-look { font-family:Georgia,serif; }
+    .classic-look .mock-ui { border-top:5px solid #27364a; padding:1rem; background:#f7f8fa; color:#263244; }
+    .ui2-look .mock-ui { border-left:5px solid var(--accent); padding:1rem; background:color-mix(in srgb, var(--accent-soft) 50%, var(--panel)); }
+    .glass-look .mock-ui { border:1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); padding:1rem; background:linear-gradient(135deg, color-mix(in srgb, var(--panel) 75%, transparent), color-mix(in srgb, var(--accent-soft) 40%, transparent)); box-shadow:0 12px 25px color-mix(in srgb, var(--accent) 12%, transparent); }
+    .mini-nav { display:flex; gap:.35rem; flex-wrap:wrap; margin-block-end:1rem; }
+    .mini-nav span, .mini-btn { border:1px solid var(--line); border-radius:7px; padding:.35rem .55rem; font-size:.75rem; background:var(--panel); }
+    .mini-btn.primary { background:var(--accent); color:white; border-color:var(--accent); }
+    .todo-list { display:grid; gap:.7rem; }
+    .todo-item summary { cursor:pointer; font-weight:800; }
+    .todo-item p { margin:.8rem 0 0; color:var(--muted); }
+    .risk-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+    .flow-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+    .flow-card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:1rem; }
+    .flow-card[data-state="covered"] { border-inline-start:5px solid var(--good); }
+    .flow-card[data-state="intentional"] { border-inline-start:5px solid var(--accent); }
+    .flow-card[data-state="verify"] { border-inline-start:5px solid var(--warn); }
+    .flow-card h3 { display:flex; justify-content:space-between; gap:1rem; }
+    .flow-card p { color:var(--muted); margin:.35rem 0; }
+    .flow-card ul { margin:.65rem 0 0; padding-inline-start:1.2rem; }
+    .flow-card li { margin:.28rem 0; }
+    .flow-status { font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; }
+    .decision { border-left:5px solid var(--accent); box-shadow:none; }
+    .decision strong { display:block; }
+    .footnote { color:var(--muted); font-size:.86rem; }
+    @container (width < 720px) { table { min-inline-size:0; } table, thead, tbody, tr, th, td { display:block; } thead { display:none; } tbody tr { margin:1rem; border:1px solid var(--line); border-radius:12px; overflow:hidden; } tbody th { position:static; background:var(--accent-soft); } td { display:grid; grid-template-columns:8rem 1fr; gap:.7rem; } td::before { content:attr(data-label); color:var(--muted); font-size:.76rem; font-weight:800; text-transform:uppercase; } }
+    @media (max-width:760px) { .card-grid, .mock-grid, .risk-grid { grid-template-columns:1fr; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to comparison</a>
+  <header>
+    <div class="eyebrow">PD-060 · visual review · 30 Nov 2026</div>
+    <h1>Which interface should carry the product forward?</h1>
+    <p class="lede">An evidence-led comparison of Classic, Glass, and UI_2.0. The short version: UI_2.0 is the strongest long-term product surface, but removing Classic immediately would trade away a low-risk fallback before parity, migration, and support evidence are complete.</p>
+  </header>
+  <main id="content" tabindex="-1">
+    <section class="section" aria-labelledby="verdict"><h2 id="verdict">Executive verdict</h2><p>Keep Classic available as a rollback and support lane until the UI_2.0 exit criteria below are met. Make UI_2.0 the default for new accounts first; keep Glass as its own deliberate visual mode. The biggest product risk is not missing functionality—it is losing a familiar, low-complexity recovery path while UI2.0 is still newer and more opinionated.</p>
+      <div class="card-grid">
+        <article class="card"><span class="pill">UI_2.0</span><div class="score"><strong>Best direction</strong><span>cohesion</span></div><p>Clear shell, stronger hierarchy, dedicated pages, responsive drawer, and built-in ⌘K/Ctrl+K. Best foundation for one future design system.</p></article>
+        <article class="card"><span class="pill">Classic</span><div class="score"><strong>Best fallback</strong><span>stability</span></div><p>Most familiar and least surprising to existing users. Broadest historical surface, but more fragmented navigation and visual language.</p></article>
+        <article class="card"><span class="pill">Glass</span><div class="score"><strong>Best contrast</strong><span>speed</span></div><p>Retains the existing information architecture while adding depth, shell navigation, toasts, and command search. It is a separate product feel, not a migration bridge.</p></article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="matrix"><h2 id="matrix">Capability and gap matrix</h2><p>“Gap” means a material difference from Classic or an unresolved rollout concern—not that the feature is absent from the product.</p>
+      <div class="toolbar" role="group" aria-label="Filter comparison rows"><label>Show:</label><button type="button" data-filter="all" aria-pressed="true">All rows</button><button type="button" data-filter="gap">Gaps / risks</button><button type="button" data-filter="strength">Strengths</button><button type="button" id="theme-toggle">Toggle dark</button></div>
+      <div class="comparison-wrap" role="region" aria-labelledby="matrix-caption" tabindex="0">
+        <table id="comparison"><caption id="matrix-caption">Portfolio Dashboard interface comparison</caption><thead><tr><th scope="col">Surface</th><th scope="col">Classic</th><th scope="col">Glass</th><th scope="col">UI_2.0</th><th scope="col">Assessment</th></tr></thead><tbody>
+          <tr data-kind="strength"><th scope="row">Shell & navigation</th><td data-label="Classic"><strong>Page-local header</strong>Familiar, but navigation is distributed across the page shell.</td><td data-label="Glass"><strong>Sidebar + bottom tabs</strong>Persistent shell with depth and responsive navigation.</td><td data-label="UI_2.0"><strong>Sidebar + breadcrumb</strong>Dedicated workspace frame; drawer below 760px.</td><td data-label="Assessment"><span class="status-good">UI2 wins</span><br>More predictable information scent and room for future routes.</td></tr>
+          <tr data-kind="gap"><th scope="row">Command search</th><td data-label="Classic"><strong>Absent</strong>Expected limitation; no ⌘K/Ctrl+K.</td><td data-label="Glass"><strong>Present</strong>Command palette opens from keyboard or shell button.</td><td data-label="UI_2.0"><strong>Present</strong>Top-bar ⌘K button and keyboard shortcut share the Glass palette.</td><td data-label="Assessment"><span class="status-good">Not a UI2 gap</span><br>Classic is the outlier; UI2 matches Glass.</td></tr>
+          <tr data-kind="strength"><th scope="row">Overview / holdings</th><td data-label="Classic"><strong>Dense operational view</strong>Direct table work, legacy controls, sector charts, and familiar dialogs.</td><td data-label="Glass"><strong>Same product flow, glass chrome</strong>More visual depth with minimal information architecture change.</td><td data-label="UI_2.0"><strong>Dedicated overview</strong>Summary cards, overall performance, grouped holdings, allocation, holding details dialog.</td><td data-label="Assessment"><span class="status-good">UI2 wins for scanning</span><br>Classic can still be faster for expert batch edits.</td></tr>
+          <tr data-kind="strength"><th scope="row">History</th><td data-label="Classic"><strong>Established tables and charts</strong>Existing month table and modal workflows.</td><td data-label="Glass"><strong>Glass toolbar treatment</strong>Classic information architecture with shell depth.</td><td data-label="UI_2.0"><strong>Dedicated history lane</strong>Daily records, filters, mini charts, full-history chart page, paste/conflict dialogs, FX prompt.</td><td data-label="Assessment"><span class="status-good">UI2 is more coherent</span><br>Keep the same data and paste semantics; verify keyboard/table density.</td></tr>
+          <tr data-kind="strength"><th scope="row">Transactions & import</th><td data-label="Classic"><strong>Proven ledger modal</strong>Established CRUD and import behavior.</td><td data-label="Glass"><strong>Classic forms in glass shell</strong>Lowest migration distance.</td><td data-label="UI_2.0"><strong>Dedicated ledger page</strong>Filters, 15-row table, shared ledger hook, upload/paste/example import.</td><td data-label="Assessment"><span class="status-good">UI2 wins for scale</span><br>Classic remains the safest fallback if a dialog regression appears.</td></tr>
+          <tr data-kind="strength"><th scope="row">Dividends & gold</th><td data-label="Classic"><strong>Feature-complete legacy pages</strong>Existing tables, forms, and imports.</td><td data-label="Glass"><strong>Same pages, glass treatment</strong>Behavioral continuity.</td><td data-label="UI_2.0"><strong>Asset-page pattern</strong>Shared stats, charts, imports, gold details, daily prices, missing-price prompt.</td><td data-label="Assessment"><span class="status-good">UI2 wins for consistency</span><br>Dedicated patterns reduce one-off page design.</td></tr>
+          <tr data-kind="gap"><th scope="row">Admin / act-as / profile</th><td data-label="Classic"><strong>Broadly exercised</strong>Existing admin and account flows are the proven baseline.</td><td data-label="Glass"><strong>List + settings layout</strong>Admin gets a more navigable split view.</td><td data-label="UI_2.0"><strong>Implemented dedicated surfaces</strong>Admin users, super-admin pages, branding, profile, act-as banner and route rules.</td><td data-label="Assessment"><span class="status-warn">Needs field validation</span><br>Functional parity exists in code; support and visual sign-off are still rollout work.</td></tr>
+          <tr data-kind="gap"><th scope="row">Auth / onboarding</th><td data-label="Classic"><strong>Long-running baseline</strong>Login and recovery are the established route.</td><td data-label="Glass"><strong>Glass account lane</strong>Existing auth behavior is retained.</td><td data-label="UI_2.0"><strong>Light themed screens</strong>Signup, forgot password, onboarding, with visual sign-off still open in the status notes.</td><td data-label="Assessment"><span class="status-warn">Exit criterion</span><br>Do not remove Classic until auth recovery is tested end to end.</td></tr>
+          <tr data-kind="gap"><th scope="row">Documentation / truth source</th><td data-label="Classic"><strong>Production behavior</strong>Older docs and code are widely understood.</td><td data-label="Glass"><strong>PD-054 design lane</strong>Clear command-palette and shell precedent.</td><td data-label="UI_2.0"><strong>Handoff-driven</strong>Many slices are merged, but the written owner log says “no ⌘K” while the current shell implements it.</td><td data-label="Assessment"><span class="status-bad">Resolve docs drift</span><br>Update the decision log before cutover so support and tests use one contract.</td></tr>
+        </tbody></table>
+      </div>
+      <p class="footnote">Evidence checked: <a href="../plans/PD-059-ui-2-status.md">UI2 status board</a>, <a href="../prds/PRD-015-ui-2.md">PRD-015</a>, <a href="../designs/DD-015-ui-2.md">DD-015</a>, current route components, and the Glass shell / command-palette implementation.</p>
+    </section>
+
+    <section class="section" aria-labelledby="flows"><h2 id="flows">End-to-end user-flow coverage</h2><p>This is the cutover inventory. “Covered” means a UI2 implementation and tests exist. “Intentional difference” means the flow is deliberately constrained or renamed. “Verify” means implementation exists but needs a real authenticated browser pass before Classic can be removed.</p>
+      <div class="toolbar" role="group" aria-label="Filter user flows"><label>Show:</label><button type="button" data-flow-filter="all" aria-pressed="true">All flows</button><button type="button" data-flow-filter="covered">Covered</button><button type="button" data-flow-filter="intentional">Intentional differences</button><button type="button" data-flow-filter="verify">Needs verification</button></div>
+      <div class="flow-grid" id="flow-grid">
+        <article class="flow-card" data-state="covered"><h3>Overview → sector drill-down <span class="flow-status status-good">Covered</span></h3><p>UI2 keeps the Classic sector behavior instead of making allocation informational only.</p><ul><li>Sector allocation entry is selectable.</li><li>Selection navigates/focuses the grouped holdings view.</li><li>Holding and currency allocation entries remain static.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>Overview → holding details <span class="flow-status status-good">Covered</span></h3><p>Click a holding, inspect metrics, then use Edit, Ledger, Delete, opening-date, or classification review actions.</p><ul><li>Selection returns focus after the dialog.</li><li>Act-as selection is owner-aware and resets when the owner changes.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>Holdings → ledger CRUD <span class="flow-status status-good">Covered</span></h3><p>UI2 uses the shared ledger hook and dedicated ledger page/dialog patterns.</p><ul><li>Buy, sell, opening, dividend, split, bonus, and merger events.</li><li>Derived position recomputes after writes.</li><li>Classic remains the fallback modal flow.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>Holdings → classification review <span class="flow-status status-good">Covered</span></h3><p>Needs-review holdings still open the existing review flow; UI2 preserves the dashboard entry and return-focus behavior.</p><ul><li>Sector badge and color consistency are shared.</li><li>Verify the visual review queue with multiple pending holdings.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>History → add/edit/delete <span class="flow-status status-good">Covered</span></h3><p>UI2 keeps the month workflow and currency-scoped record dialogs.</p><ul><li>INR/EUR records are edited per group.</li><li>Gold stays in the Gold ledger rather than manual history fields.</li><li>Daily volatility and source/manual semantics remain visible.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>History → paste conflicts <span class="flow-status status-good">Covered</span></h3><p>Paste format and conflict choices are shared with Classic.</p><ul><li>Each conflicting date can choose replacement values per currency.</li><li>Skip and partial-result paths remain available.</li><li>Full-history charts and holdings breakdown are reachable.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>History → missing FX recovery <span class="flow-status status-good">Covered</span></h3><p>UI2 exposes the re-fetch prompt and keeps it open while missing dates remain.</p><ul><li>Retry, Not now, and remaining-date reporting.</li><li>Own-history only; not available during act-as.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>Transactions → import <span class="flow-status status-good">Covered</span></h3><p>UI2 adds upload, paste, and Load example flows over the shared import controller.</p><ul><li>Preview, symbol mapping, validation, and commit result.</li><li>Keep the Classic upload → preview path as rollback evidence.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>Dividends → import and delete <span class="flow-status status-good">Covered</span></h3><p>UI2 uses the shared dividend form/action and import hooks.</p><ul><li>Add/edit/delete and delete-all safeguards.</li><li>INR/EUR selection and duplicate handling.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>Gold → valuation and missing prices <span class="flow-status status-good">Covered</span></h3><p>UI2 has the 15-column table, Details, daily prices, all-month view, and missing-price prompt.</p><ul><li>Price gaps and unavailable data stay explicit.</li><li>Gold is excluded from act-as navigation and owner-only totals.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>Admin → users and user detail <span class="flow-status status-good">Covered</span></h3><p>UI2 has a searchable list/detail workspace with interface selection and account actions.</p><ul><li>Promote/demote, hide/reactivate, move region, lockout reset, and delete paths are represented.</li><li>Region scope and super-admin boundaries remain backend-enforced.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>Super admin → admins and branding <span class="flow-status status-good">Covered</span></h3><p>Manage admins and Branding have dedicated UI2 pages and shared mode/font controls.</p><ul><li>Font choice drives UI2 typography.</li><li>Interface picker supports Classic, Glass, and UI2.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>Admin → act-as navigation <span class="flow-status status-good">Covered</span></h3><p>UI2 shows the target account banner, routes supported pages to the target, and provides Exit act-as.</p><ul><li>Overview, Transactions, and Dividends stay on the viewed account.</li><li>History and Gold are intentionally outside act-as.</li><li>Add holding is hidden to prevent writes to the wrong portfolio.</li></ul></article>
+        <article class="flow-card" data-state="intentional"><h3>Act-as → History / Gold <span class="flow-status">Intentional difference</span></h3><p>These routes are intentionally blocked from act-as because the data is owner-specific or not safely scoped.</p><ul><li>Shell explains why the route is outside act-as.</li><li>Exit act-as returns to administration.</li></ul></article>
+        <article class="flow-card" data-state="covered"><h3>Profile → password/security questions <span class="flow-status status-good">Covered</span></h3><p>UI2 restyles profile, password, and security-question forms while reusing shared validation/form hooks.</p><ul><li>Success and error states are visible.</li><li>Verify browser autofill and recovery with a throwaway account.</li></ul></article>
+        <article class="flow-card" data-state="verify"><h3>Signup → forgot password → onboarding <span class="flow-status status-warn">Verify</span></h3><p>UI2 light-theme screens exist, but the status board still calls visual sign-off open.</p><ul><li>Complete a real signup, first login, forced password change, and security-question setup.</li><li>Exercise lockout/recovery and return-to-login behavior.</li></ul></article>
+        <article class="flow-card" data-state="verify"><h3>All flows → keyboard/mobile/accessibility <span class="flow-status status-warn">Verify</span></h3><p>Component tests cover many behaviors, but cutover needs one browser pass across all roles and widths.</p><ul><li>Keyboard-only: drawer, command palette, tables, dialogs, focus restore.</li><li>Widths: desktop, tablet, and narrow mobile.</li><li>Roles: user, admin, super admin, and premium/gold account.</li></ul></article>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="component"><h2 id="component">Component-by-component: what changes?</h2><p>Select a component to see the interaction trade-off. These are representative patterns, not pixel-perfect screenshots.</p>
+      <div class="component-controls" role="group" aria-label="Choose a component"><button type="button" data-component="overview" aria-pressed="true">Overview card</button><button type="button" data-component="table">Data table</button><button type="button" data-component="dialog">Edit dialog</button><button type="button" data-component="navigation">Navigation</button></div>
+      <div id="component-copy" class="decision" aria-live="polite"></div>
+      <div class="mock-grid" id="mock-grid"></div>
+    </section>
+
+    <section class="section" aria-labelledby="todo"><h2 id="todo">Todo before Classic removal</h2><p>These are the practical gates that turn “UI2 is built” into “Classic can safely retire.”</p>
+      <div class="todo-list">
+        <details class="todo-item" open><summary>1. Close documentation drift and publish the mode contract</summary><p>Decide and document whether UI2’s ⌘K is supported. The current code supports it; the status log says no ⌘K. Add the final mode matrix and a single rollback instruction.</p></details>
+        <details class="todo-item"><summary>2. Run the complete user-flow matrix</summary><p>Use the coverage inventory above as a role-based browser checklist. Do not stop at Overview: include sector drill-down, classification review, opening-date prompt, holding details, ledger CRUD, history paste conflicts, FX recovery, imports, gold pricing, user administration, super-admin branding, act-as boundaries, profile, and auth recovery.</p></details>
+        <details class="todo-item"><summary>3. Prove data and interaction parity</summary><p>Compare Classic and UI2 using the same account: sector selection must still focus the correct holdings group; ledger-derived positions must recompute; paste conflicts and FX re-fetch must match; gold and imports must preserve validation; admin scoping and act-as must not leak or write to the wrong account.</p></details>
+        <details class="todo-item"><summary>4. Establish a migration and rollback mechanism</summary><p>Make UI2 the new-account default first. Keep an owner-only rollback flag or reversible mode mapping until one release cycle of telemetry and support feedback has passed. Do not delete Classic code in the same change as the default switch.</p></details>
+        <details class="todo-item"><summary>5. Measure support and performance</summary><p>Track route errors, failed saves/imports, command-palette use, auth recovery completion, page load, and user mode changes. Add an in-app “switch back” or support override only if the owner wants self-service recovery.</p></details>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="removal"><h2 id="removal">What breaks if Classic is removed now?</h2><div class="risk-grid">
+      <article class="risk"><h3>Rollback becomes expensive</h3><p>Today the mode switch is the rollback. Removing Classic turns a bad UI2 release into a code rollback, redeploy, or emergency hotfix.</p></article>
+      <article class="risk"><h3>Support loses a known baseline</h3><p>When a user reports “the page changed,” there is no familiar comparison view to separate a data problem from a UI2 interaction problem.</p></article>
+      <article class="risk"><h3>Hidden parity gaps surface together</h3><p>Admin, auth, act-as, imports, and edge-case dialogs are higher-risk than the main Overview. A cutover couples all of those risks into one event.</p></article>
+      <article class="risk"><h3>Behavioral muscle memory is lost</h3><p>UI2 is clearer for scanning, but its grouping, dialogs, and navigation are not neutral changes. Expert Classic users may be slower until learned.</p></article>
+      <article class="risk"><h3>Test coverage can overstate readiness</h3><p>Unit and component tests prove behavior in isolation; they do not prove a complete authenticated, seeded, narrow-screen browser journey.</p></article>
+      <article class="risk"><h3>Glass positioning gets blurrier</h3><p>With Classic gone, Glass becomes the only alternative. That is fine if intentional, but the product should explicitly define whether Glass is a permanent visual mode or a legacy lane.</p></article>
+    </div><div class="decision" style="margin-block-start:1rem"><strong>Recommendation</strong>Do not remove Classic yet. Make UI2 the default for new accounts, keep existing accounts on their chosen mode, and remove Classic only after the five gates above are evidenced in one release cycle.</div></section>
+  </main>
+  <script>
+    const componentData = {
+      overview: { title:'Overview card', summary:'UI2 turns a dense dashboard into a scan-first overview. The cost is more visual surface and a new hierarchy for expert users to learn.', classic:'Classic: compact summary cards and direct table controls. Pros: fast for familiar operators and less vertical framing. Cons: more competing controls and less obvious reading order.', ui2:'UI_2.0: four summary cards, daily movement, overall chart, allocation, grouped holdings, and a holding details dialog. Pros: progressive disclosure and clearer portfolio story. Cons: more clicks for some dense edits.' },
+      table: { title:'Data table', summary:'UI2 improves page-level structure but should preserve Classic’s information density where users compare many rows.', classic:'Classic: established holdings/history tables with dense row actions. Pros: high throughput. Cons: harder to orient and more fragile on narrow widths.', ui2:'UI_2.0: grouped panels, stronger headings, scoped actions, responsive overflow/stacking. Pros: better context and touch targets. Cons: less data per glance; must verify sticky headers and keyboard scrolling.' },
+      dialog: { title:'Edit dialog', summary:'The safest migration strategy is shared data hooks and validation with mode-specific shells. That is already the direction in the codebase.', classic:'Classic: modal-first editing, familiar upload → preview flows. Pros: proven and compact. Cons: nested workflows can feel disconnected from the page.', ui2:'UI_2.0: dedicated dialogs and ledger page patterns with shared hooks. Pros: consistent actions, fixed dialog footer, clearer error/toast treatment. Cons: more UI code paths to keep aligned.' },
+      navigation: { title:'Navigation', summary:'Navigation is UI2’s clearest advantage: persistent location, route grouping, responsive drawer, and command search.', classic:'Classic: no command palette. This is expected, but users rely more on visible links and page-local controls.', ui2:'UI_2.0: sidebar, breadcrumb, mobile drawer, account menu, and ⌘K/Ctrl+K. Pros: fast route switching and stronger wayfinding. Cons: a larger shell and more focus/inert behavior to test.' }
+    }
+    const modeMarkup = (mode, title, body) => `<article class="mock ${mode}-look"><h3>${title}<span class="pill">${mode === 'ui2' ? 'UI_2.0' : mode[0].toUpperCase()+mode.slice(1)}</span></h3><div class="mock-ui"><div class="mini-nav"><span>Overview</span><span>History</span><span>Transactions</span></div><strong>${body.split(':')[0]}</strong><p>${body.split(':').slice(1).join(':')}</p><span class="mini-btn primary">Open details</span></div></article>`
+    function renderComponent(key) { const item = componentData[key]; document.querySelector('#component-copy').innerHTML = `<strong>${item.title}</strong><span>${item.summary}</span>`; document.querySelector('#mock-grid').innerHTML = modeMarkup('classic', 'Same component, Classic', item.classic) + modeMarkup('ui2', 'Same component, UI2', item.ui2) }
+    document.querySelectorAll('[data-component]').forEach(button => button.addEventListener('click', () => { document.querySelectorAll('[data-component]').forEach(other => other.setAttribute('aria-pressed', String(other === button))); renderComponent(button.dataset.component) }))
+    document.querySelectorAll('[data-filter]').forEach(button => button.addEventListener('click', () => { const filter = button.dataset.filter; document.querySelectorAll('[data-filter]').forEach(other => other.setAttribute('aria-pressed', String(other === button))); document.querySelectorAll('#comparison tbody tr').forEach(row => row.hidden = filter !== 'all' && row.dataset.kind !== filter) }))
+    document.querySelectorAll('[data-flow-filter]').forEach(button => button.addEventListener('click', () => { const filter = button.dataset.flowFilter; document.querySelectorAll('[data-flow-filter]').forEach(other => other.setAttribute('aria-pressed', String(other === button))); document.querySelectorAll('#flow-grid .flow-card').forEach(card => card.hidden = filter !== 'all' && card.dataset.state !== filter) }))
+    document.querySelector('#theme-toggle').addEventListener('click', () => { document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' })
+    renderComponent('overview')
+  </script>
+</body>
+</html>
