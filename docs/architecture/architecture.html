@@ -645,9 +645,13 @@ erDiagram
     portfolio_overall {
         ObjectID _id PK
         ObjectID user_id FK
-        string date UK
-        float fx_rate "EUR-to-INR on that day"
-        json buckets "stock totals in INR"
+        datetime date UK
+        float eur_inr "EUR-to-INR rate; absent if unfetched"
+        datetime fx_date "date rate was fetched; absent if carried"
+        bool fx_carried "true when rate is a carry-forward"
+        float stocks_invested_inr "total invested in INR"
+        float stocks_current_inr "total current value in INR"
+        datetime updated_at "version for optimistic concurrency"
     }
 
     users ||--o{ sessions : "has"
@@ -949,9 +953,10 @@ flowchart TD
     GOLD_FAIL["404 Not Found"]
     HANDLER["Handler\nscopedFilter(userId)\non all DB queries"]
 
-    REQ --> CSRF
-    CSRF -->|missing| CSRF_FAIL
-    CSRF --> PUBLIC
+    REQ -->|POST/PUT/DELETE/PATCH| CSRF
+    REQ -->|GET/HEAD/OPTIONS| PUBLIC
+    CSRF -->|header missing| CSRF_FAIL
+    CSRF -->|header present| PUBLIC
     PUBLIC -->|yes| HANDLER
     PUBLIC -->|no| SESS
     SESS -->|invalid or expired| SESS_FAIL
@@ -981,8 +986,8 @@ flowchart TD
           <tr><td>Session auth</td><td><code>pd_session</code> cookie · HttpOnly · Secure · SameSite=None · 30-day sliding</td><td>Opaque base64url(32 bytes); MongoDB TTL auto-expiry</td></tr>
           <tr><td>CSRF mitigation</td><td><code>X-Requested-With: portfolio-dashboard</code> on all state-changing requests</td><td>Custom header pattern enforced by CSRFCheck + lib/api/client.ts</td></tr>
           <tr><td>Password hashing</td><td>bcrypt (golang.org/x/crypto)</td><td>Also bcrypt for all security question answers</td></tr>
-          <tr><td>Login lockout</td><td><code>failed_login_attempts</code> + <code>locked_until</code></td><td>Per-account; no IP-level rate limiting</td></tr>
-          <tr><td>Recovery lockout</td><td>3 wrong answers → <code>recovery_locked=true</code></td><td>Admin reset via API or break-glass CLI</td></tr>
+          <tr><td>Login failures</td><td><code>login_failures</code> counter; <strong>no timed lockout</strong> — login failures do not lock the account (DD-001 §8)</td><td>No IP-level rate limiting either</td></tr>
+          <tr><td>Recovery lockout</td><td>3 wrong answers → <code>locked=true</code> on User document; also blocks login</td><td>Admin reset via API or break-glass CLI</td></tr>
           <tr><td>Tenant isolation</td><td><code>scopedFilter(userId)</code> on every Mongo query</td><td>Mismatches return 404 — no data enumeration</td></tr>
           <tr><td>Secrets management</td><td>GCP Secret Manager</td><td>No secrets in code; CI uses keyless WIF (no stored JSON keys)</td></tr>
           <tr><td>Gold feature gate</td><td>503 (no Postgres) → 404 (user flag disabled) → WHERE user_id</td><td>404 to avoid feature enumeration</td></tr>
@@ -1129,7 +1134,7 @@ flowchart TD
   }, {rootMargin: '-15% 0px -75% 0px'});
   sections.forEach(function(s) { io.observe(s); });
 
-  // Lightbox expand
+  // Lightbox expand — polls for SVG in case Mermaid hasn't finished rendering yet
   window.expand = function(btn) {
     var wrap = btn.closest('.dbox');
     var title = wrap.querySelector('.dbox-title').textContent;
@@ -1137,19 +1142,27 @@ flowchart TD
     document.getElementById('lb-title').textContent = title;
     var lb = document.getElementById('lb-diagram');
     lb.innerHTML = '';
-    var svg = pre ? pre.querySelector('svg') : null;
-    if (svg) {
-      var clone = svg.cloneNode(true);
-      clone.style.maxWidth = '100%';
-      clone.style.height = 'auto';
-      lb.appendChild(clone);
-    } else {
-      var p = document.createElement('pre');
-      p.textContent = pre ? pre.textContent : '';
-      p.style.overflow = 'auto';
-      lb.appendChild(p);
-    }
     document.getElementById('lb').classList.add('open');
+
+    function tryShow(attempts) {
+      var svg = pre ? pre.querySelector('svg') : null;
+      if (svg) {
+        var clone = svg.cloneNode(true);
+        clone.style.maxWidth = '100%';
+        clone.style.height = 'auto';
+        lb.innerHTML = '';
+        lb.appendChild(clone);
+      } else if (attempts > 0) {
+        setTimeout(function() { tryShow(attempts - 1); }, 100);
+      } else {
+        var p = document.createElement('pre');
+        p.textContent = pre ? pre.textContent : '';
+        p.style.overflow = 'auto';
+        lb.innerHTML = '';
+        lb.appendChild(p);
+      }
+    }
+    tryShow(20); // up to 2 s
   };
 
   window.closeLb = function(e) {

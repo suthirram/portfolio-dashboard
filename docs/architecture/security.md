@@ -15,7 +15,7 @@ sequenceDiagram
     API->>DB: FindByUsername(username)
     DB-->>API: user or ErrNotFound
 
-    API->>API: bcrypt.CompareHashAndPassword\nCheck failed_login_attempts\nCheck locked_until
+    API->>API: bcrypt.CompareHashAndPassword\nIncrement login_failures on mismatch\n(no timed lockout — DD-001 §8)
 
     API->>DB: SessionStore.Create(\n  id=base64url(32 random bytes),\n  userId, expires=now+30d\n)
     DB-->>API: ok

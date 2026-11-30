@@ -224,9 +224,13 @@ erDiagram
     portfolio_overall {
         ObjectID _id PK
         ObjectID user_id FK
-        string date UK
-        float64 fx_rate
-        json buckets
+        datetime date UK
+        float64 eur_inr
+        datetime fx_date
+        bool fx_carried
+        float64 stocks_invested_inr
+        float64 stocks_current_inr
+        datetime updated_at
     }
 
     migrations {
