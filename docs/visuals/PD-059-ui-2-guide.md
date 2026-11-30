@@ -71,7 +71,9 @@ remain a separate Light-theme review; login stays as #330.
 ### Sidebar, modes and themes
 
 * Preserve the original sidebar and mobile drawer. Do not move them into a
-  top-navigation layout. No Ambient toggle or command palette in UI_2.0.
+  top-navigation layout. No Ambient toggle in UI_2.0. ⌘K / Ctrl+K opens
+  the command palette (nav links, profile, add holding, log out); theme
+  switching lives in the sidebar and profile only.
 * Super admin assigns exactly one `classic`, `glass` or `ui2` mode per account.
   Classic and Glass stay intact; unfinished UI_2.0 pages retain their fallback.
 * Cyber is premium-gated, with reduced-motion-aware load/selection animation.

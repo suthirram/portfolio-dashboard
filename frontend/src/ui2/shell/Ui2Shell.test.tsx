@@ -47,7 +47,7 @@ describe('Ui2Shell', () => {
     expect(screen.getByRole('banner')).toHaveTextContent('Folio / Branding')
   })
 
-  it('keeps Branding out of a regional admin’s sidebar', () => {
+  it("keeps Branding out of a regional admin's sidebar", () => {
     renderShell({ role: 'admin' })
     expect(navLabels()).not.toContain('Branding')
   })
@@ -156,9 +156,43 @@ describe('Ui2Shell', () => {
     expect(session.logout).toHaveBeenCalled()
   })
 
-  it('keeps Administration out of a plain user’s account menu', () => {
+  it("keeps Administration out of a plain user's account menu", () => {
     renderShell({ role: 'user', name: 'Bob' })
     fireEvent.click(screen.getByRole('button', { name: 'Open Bob account menu' }))
     expect(screen.queryByRole('menuitem', { name: 'Administration' })).toBeNull()
+  })
+
+  it('opens the command palette on Ctrl+K and navigates from it', () => {
+    renderShell({ role: 'user' })
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull()
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeVisible()
+    const input = screen.getByRole('combobox', { name: 'Search commands' })
+    fireEvent.change(input, { target: { value: 'History' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull()
+    expect(screen.getByTestId('where')).toHaveTextContent('/history')
+  })
+
+  it('opens the palette from the ⌘K topbar button', () => {
+    renderShell({ role: 'user' })
+    fireEvent.click(screen.getByRole('button', { name: 'Open command palette' }))
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeVisible()
+  })
+
+  it('closes the palette on Escape', () => {
+    renderShell({ role: 'user' })
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeVisible()
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search commands' }), { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull()
+  })
+
+  it('hides Add holding in act-as mode', () => {
+    renderShell({ role: 'admin' }, '/admin/users/abc123')
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const input = screen.getByRole('combobox', { name: 'Search commands' })
+    fireEvent.change(input, { target: { value: 'Add holding' } })
+    expect(screen.queryByRole('option', { name: /Add holding/i })).toBeNull()
   })
 })

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthOptional } from '../../features/auth/AuthContext'
 import { useTheme, type ThemeName } from '../../lib/useTheme'
 import { navItems, type NavItem } from '../../components/shell/navItems'
+import { CommandPalette, type Command } from '../../components/shell/CommandPalette'
 import '../ui2.css'
 import '../cyberEntrance.css'
 // Dialog buttons, including the older modals a UI_2.0 account still reaches.
@@ -53,6 +54,7 @@ export function Ui2Shell({ children }: { children: ReactNode }) {
   const entranceRef = useCyberEntrance(theme, Boolean(user?.premium))
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const accountRef = useRef<HTMLDivElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
@@ -71,6 +73,28 @@ export function Ui2Shell({ children }: { children: ReactNode }) {
     .sort((first, second) => second.href.length - first.href.length)[0]?.item
   const pageLabel = current ? labelOf(current.to, current.label) : pathname.startsWith('/profile') ? 'Profile & security' : ''
   const userName = user?.name || user?.username || 'Account'
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPaletteOpen(wasOpen => !wasOpen)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const commands = useMemo<Command[]>(() => [
+    ...links.flatMap(({ item, href }) => href === null ? [] : [{
+      id: `go-${item.to}`, group: 'Go to', label: labelOf(item.to, item.label), keywords: item.keywords,
+      run: () => navigate(href),
+    }]),
+    { id: 'go-profile', group: 'Go to', label: 'Profile & security', keywords: 'account password security', run: () => navigate('/profile') },
+    // Hidden in act-as: the form would create a holding in the admin's own portfolio.
+    ...(actAsUserId ? [] : [{ id: 'add-holding', group: 'Action', label: 'Add holding', keywords: 'new stock buy', run: () => navigate('/', { state: { openAdd: true } }) }] as Command[]),
+    { id: 'log-out', group: 'Account', label: 'Log out', keywords: 'sign out exit', run: () => { void auth?.logout() } },
+  ], [links, labelOf, navigate, auth, actAsUserId])
 
   // The account menu closes on any click outside the account card.
   useEffect(() => {
@@ -197,9 +221,15 @@ export function Ui2Shell({ children }: { children: ReactNode }) {
               aria-expanded={drawerOpen} onClick={() => setDrawerOpen(open => !open)}>☰</button>
             Folio <span>/ &nbsp;<b>{pageLabel}</b></span>
           </div>
+          <button type="button" className="ui2-cmd-k" aria-label="Open command palette" title="Search (⌘K)"
+            onClick={() => setPaletteOpen(true)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" width="13" height="13" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+            <span>⌘K</span>
+          </button>
         </header>
         {children}
       </div>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
       <Ui2Toaster />
     </div>
   )
