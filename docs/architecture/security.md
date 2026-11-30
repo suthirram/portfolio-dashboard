@@ -137,8 +137,8 @@ graph LR
 | Control | Implementation |
 |---------|---------------|
 | Password hashing | bcrypt (golang.org/x/crypto) |
-| Login lockout | `failed_login_attempts` counter; `locked_until` timestamp |
-| Recovery lockout | 3 wrong security question answers → `recovery_locked=true` |
+| Login failures | `login_failures` counter incremented on each wrong password; **no timed lockout** — login failures do not lock the account (DD-001 §8) |
+| Recovery lockout | 3 wrong security question answers → `locked=true` on the User document; also blocks login until reset |
 | Recovery unlock | Admin via `POST /admin/users/:id/reset-lockout` or break-glass CLI |
 | Super admin break-glass | `admin reset-lockout --username` / `admin set-password` CLI |
 | First-run | Default `admin/admin` with `must_change_password=true` |

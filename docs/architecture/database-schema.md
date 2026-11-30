@@ -140,10 +140,13 @@ Aggregated daily totals across all currencies (PD-059). Written by snapshot job 
 |-------|------|-------|
 | `_id` | ObjectID | PK |
 | `user_id` | ObjectID | Owner |
-| `date` | string | `YYYY-MM-DD` |
-| `fx_rate` | float64 | EUR→INR rate on that day |
-| `buckets` | map | Stock totals per currency in INR |
-| `created_at` | time | |
+| `date` | BSON datetime | Start of trading day (IST) |
+| `eur_inr` | float64 | EUR→INR rate; absent when unfetched |
+| `fx_date` | BSON datetime | Date the rate was fetched; absent when carried |
+| `fx_carried` | bool | `true` when rate is carried from a prior day |
+| `stocks_invested_inr` | float64 | Total invested across all currencies, in INR |
+| `stocks_current_inr` | float64 | Total current value across all currencies, in INR |
+| `updated_at` | BSON datetime | Last write; used by `HealCarried` for optimistic concurrency |
 
 **Indexes**:
 

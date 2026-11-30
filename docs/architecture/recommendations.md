@@ -12,7 +12,7 @@
 | **Observability-ready** | OTel tracing baked in with zero-overhead no-op when disabled; structured zap JSON logging; Cloud Run → GCL auto-capture |
 | **Keyless CI/CD** | WIF auth; no stored service account JSON keys in GitHub Secrets |
 | **Feature-flagged UI migration** | UI 2.0 behind `ui_mode` flag; super-admin switch per user; no big-bang migration risk |
-| **Migration safety** | Per-step status tracking with 2-min lease; idempotent; deploy blocks until migrations complete |
+| **Migration safety** | Per-step status tracking with 2-min lease; idempotent; runs post-rollout (non-blocking on failure — a failed step warns without failing the deploy; DD-014 §7) |
 | **Gold isolation** | Postgres at the right level for gold's tabular nature; 503/404 graceful degradation when disabled |
 
 ---
@@ -57,7 +57,7 @@
 | **No IP-based login rate limiting** | Medium | Add rate limiting middleware (e.g. Echo `RateLimiter` or Cloud Armor) in front of `POST /auth/login`. Current per-account lockout doesn't prevent distributed brute-force. |
 | **No Content-Security-Policy** | Low-Medium | Add CSP header on the CDN / frontend host. Reduces XSS impact even if the app is otherwise safe. |
 | **SameSite=None on session cookie** | Low | Required for cross-origin, but means cookie sent on all cross-site requests. Fully mitigated by `X-Requested-With` CSRF check — document this dependency explicitly. |
-| **Orphaned gold rows on user delete** | Low | Postgres `gold_transactions.user_id` has no FK to Mongo users. Admin user delete doesn't clean up Postgres rows. Add cleanup in `UserStore.Delete` / admin delete endpoint. |
+| **No FK from gold rows to Mongo users** | Informational | Postgres `gold_transactions.user_id` has no FK to MongoDB users. `AdminDeleteUser` already calls `Gold.DeleteAllByUser` before removing Mongo data and aborts on failure — gold cleanup is implemented and correct (admin.go:248–257, DD-003 §7). No action needed. |
 | **Yahoo Finance via unauthenticated HTTP** | Informational | No secrets at risk. If Yahoo changes their schema or blocks the endpoint, prices go stale silently. Add a stale-price alert or fallback. |
 
 ---
