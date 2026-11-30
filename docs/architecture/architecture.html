@@ -1,0 +1,1178 @@
+<title>Portfolio Dashboard Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.6.1/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({startOnLoad:true,theme:"neutral"});</script>
+<style>
+/* === TOKENS — stone/teal/amber palette === */
+:root {
+  --bg: #FAFAF9;
+  --surface: #FFFFFF;
+  --surface-2: #F5F4F1;
+  --border: #E7E5E0;
+  --text: #1C1917;
+  --text-muted: #6B7280;
+  --text-subtle: #A8A29E;
+  --accent: #0F766E;
+  --accent-soft: #CCFBF1;
+  --accent-fg: #0D6560;
+  --warn: #D97706;
+  --warn-soft: #FEF3C7;
+  --ok: #059669;
+  --ok-soft: #D1FAE5;
+  --danger: #DC2626;
+  --danger-soft: #FEE2E2;
+  --code-bg: #F1F0EC;
+  --sidebar-w: 252px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0C0C0A;
+    --surface: #161614;
+    --surface-2: #1F1E1B;
+    --border: #2D2C29;
+    --text: #E8E6E1;
+    --text-muted: #9CA3AF;
+    --text-subtle: #57534E;
+    --accent: #2DD4BF;
+    --accent-soft: #042F2E;
+    --accent-fg: #5EEAD4;
+    --warn: #FBBF24;
+    --warn-soft: #2D2004;
+    --ok: #34D399;
+    --ok-soft: #022C22;
+    --danger: #F87171;
+    --danger-soft: #2D0808;
+    --code-bg: #1F1E1B;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0C0C0A;
+  --surface: #161614;
+  --surface-2: #1F1E1B;
+  --border: #2D2C29;
+  --text: #E8E6E1;
+  --text-muted: #9CA3AF;
+  --text-subtle: #57534E;
+  --accent: #2DD4BF;
+  --accent-soft: #042F2E;
+  --accent-fg: #5EEAD4;
+  --warn: #FBBF24;
+  --warn-soft: #2D2004;
+  --ok: #34D399;
+  --ok-soft: #022C22;
+  --danger: #F87171;
+  --danger-soft: #2D0808;
+  --code-bg: #1F1E1B;
+  color-scheme: dark;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  font-size: 14.5px;
+  line-height: 1.65;
+  display: flex;
+  min-height: 100%;
+  padding-left: max(0px, env(safe-area-inset-left,0px));
+  padding-right: max(0px, env(safe-area-inset-right,0px));
+  padding-block: 0;
+}
+/* ── Sidebar ── */
+#sidebar {
+  position: fixed;
+  top: 0; left: 0;
+  width: var(--sidebar-w);
+  height: 100%;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  z-index: 100;
+  overflow-y: auto;
+  padding: 24px 16px;
+  padding-left: max(16px, env(safe-area-inset-left,0px));
+}
+.sidebar-logo {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text);
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+.sidebar-logo span { color: var(--accent); }
+.sidebar-sub {
+  font-size: 11px;
+  color: var(--text-subtle);
+  margin-bottom: 20px;
+  margin-top: 4px;
+}
+.nav-group {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-subtle);
+  margin: 14px 0 5px;
+}
+#sidebar nav ul { list-style: none; padding: 0; }
+#sidebar nav li { margin: 1px 0; }
+#sidebar nav a {
+  display: block;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 13px;
+  transition: background 0.1s, color 0.1s;
+}
+#sidebar nav a:hover, #sidebar nav a.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+#sidebar nav a.active { font-weight: 500; }
+#theme-btn {
+  margin-top: auto;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: 0.1s;
+}
+#theme-btn:hover { border-color: var(--accent); color: var(--accent); }
+/* ── Main ── */
+#main {
+  margin-left: var(--sidebar-w);
+  flex: 1;
+  max-width: 920px;
+  padding: 48px 40px 80px;
+  min-width: 0;
+}
+/* ── Page header ── */
+.page-header { margin-bottom: 44px; }
+.page-header h1 {
+  font-family: 'Outfit', sans-serif;
+  font-size: 30px;
+  font-weight: 700;
+  text-wrap: balance;
+  margin-bottom: 6px;
+}
+.page-header .sub { color: var(--text-muted); font-size: 14px; margin-bottom: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-block;
+  padding: 3px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+/* ── Sections ── */
+section { margin-bottom: 60px; scroll-margin-top: 24px; }
+.sec-hdr {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 22px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.sec-num {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+h2 {
+  font-family: 'Outfit', sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  text-wrap: balance;
+}
+h3 {
+  font-family: 'Outfit', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  margin: 28px 0 10px;
+  text-wrap: balance;
+}
+/* ── Stack cards ── */
+.stack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px,1fr));
+  gap: 10px;
+  margin: 16px 0 28px;
+}
+.stack-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.stack-layer { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+.stack-tech { font-size: 13.5px; font-weight: 500; margin-bottom: 2px; }
+.stack-detail { font-size: 11.5px; color: var(--text-muted); }
+.lfe { color: #D97706; }
+.lbe { color: var(--accent); }
+.ldb { color: #7C3AED; }
+.linf { color: var(--ok); }
+.lobs { color: var(--danger); }
+/* ── Diagram ── */
+.dbox {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  margin: 12px 0 28px;
+}
+.dbox-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.dbox-title { font-size: 11.5px; color: var(--text-muted); font-family: 'Outfit',sans-serif; }
+.dbox-exp {
+  font-size: 11px; color: var(--text-subtle);
+  cursor: pointer; background: none; border: none;
+  padding: 2px 7px; border-radius: 4px; transition: 0.1s; font-family: inherit;
+}
+.dbox-exp:hover { background: var(--surface); color: var(--accent); }
+.dbox-body { padding: 20px; overflow-x: auto; }
+.dbox-body pre.mermaid { min-width: min-content; }
+/* ── Lightbox ── */
+#lb {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.82);
+  z-index: 999;
+  padding: 32px max(16px,env(safe-area-inset-left,0px));
+  overflow: auto;
+  cursor: zoom-out;
+}
+#lb.open { display: flex; align-items: flex-start; justify-content: center; }
+#lb-inner {
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 28px;
+  max-width: 1100px;
+  width: 100%;
+  cursor: default;
+  overflow-x: auto;
+}
+#lb-title { font-family:'Outfit',sans-serif; font-size:15px; font-weight:600; margin-bottom:18px; color:var(--text); }
+#lb-close {
+  float: right; margin: -4px -4px 10px 10px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 50%; width:30px; height:30px;
+  cursor:pointer; color:var(--text-muted); font-size:16px;
+  display:flex; align-items:center; justify-content:center;
+}
+/* ── Tables ── */
+.twrap { overflow-x: auto; margin: 10px 0 22px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th {
+  text-align:left; padding:7px 11px;
+  font-size:10.5px; font-weight:600; text-transform:uppercase;
+  letter-spacing:0.06em; color:var(--text-subtle);
+  background:var(--surface-2); border-bottom:1px solid var(--border);
+}
+td { padding:8px 11px; border-bottom:1px solid var(--border); vertical-align:top; }
+tr:last-child td { border-bottom:none; }
+code {
+  font-family:'JetBrains Mono',monospace; font-size:11.5px;
+  background:var(--code-bg); padding:1px 5px; border-radius:3px;
+  color:var(--accent);
+}
+/* ── Assessment ── */
+.agrid {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(250px,1fr));
+  gap:14px; margin:14px 0 28px;
+}
+.acard {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:10px; padding:14px;
+}
+.acard h4 { font-family:'Outfit',sans-serif; font-size:13.5px; font-weight:600; margin-bottom:10px; }
+.acard ul { list-style:none; padding:0; display:flex; flex-direction:column; gap:5px; }
+.acard li { font-size:12.5px; color:var(--text-muted); padding-left:14px; position:relative; }
+.acard li::before { content:'→'; position:absolute; left:0; color:var(--accent); font-size:10px; top:2px; }
+.badge {
+  display:inline-block; padding:1px 7px; border-radius:10px;
+  font-size:11px; font-weight:500;
+}
+.bh { background:var(--danger-soft); color:var(--danger); }
+.bm { background:var(--warn-soft); color:var(--warn); }
+.bl { background:var(--ok-soft); color:var(--ok); }
+.bi { background:var(--surface-2); color:var(--text-subtle); }
+/* ── Mobile ── */
+#menu-btn {
+  display:none; position:fixed; top:12px; right:16px; z-index:200;
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:8px; padding:7px 10px; cursor:pointer;
+  color:var(--text); font-family:inherit; font-size:16px;
+}
+@media(max-width:768px){
+  body { padding-left:0; padding-right:0; }
+  #sidebar { transform:translateX(-100%); transition:transform 0.2s; }
+  #sidebar.open { transform:translateX(0); }
+  #main { margin-left:0; padding:24px 16px 60px; }
+  #menu-btn { display:flex; }
+  .agrid { grid-template-columns:1fr; }
+  .stack-grid { grid-template-columns:repeat(2,1fr); }
+}
+</style>
+
+<button id="menu-btn" aria-label="Menu">☰</button>
+
+<div id="sidebar">
+  <div class="sidebar-logo">Portfolio <span>Arch</span></div>
+  <div class="sidebar-sub">AS-IS · November 2026</div>
+  <nav>
+    <div class="nav-group">Structure</div>
+    <ul>
+      <li><a href="#overview" class="nl">System Overview</a></li>
+      <li><a href="#components" class="nl">Components</a></li>
+      <li><a href="#database" class="nl">Database Schema</a></li>
+    </ul>
+    <div class="nav-group">Flows</div>
+    <ul>
+      <li><a href="#sequences" class="nl">Sequence Diagrams</a></li>
+    </ul>
+    <div class="nav-group">Operations</div>
+    <ul>
+      <li><a href="#deployment" class="nl">Deployment</a></li>
+      <li><a href="#security" class="nl">Security</a></li>
+    </ul>
+    <div class="nav-group">Assessment</div>
+    <ul>
+      <li><a href="#assessment" class="nl">Recommendations</a></li>
+    </ul>
+  </nav>
+  <button id="theme-btn" onclick="toggleTheme()">◑ Toggle theme</button>
+</div>
+
+<main id="main">
+  <div class="page-header">
+    <h1>Portfolio Dashboard Architecture</h1>
+    <p class="sub">AS-IS technical reference · Full-stack NSE/BSE + US equity tracker</p>
+    <div class="chips">
+      <span class="chip">Go 1.26 + Echo v4</span>
+      <span class="chip">React 18 + Vite 8</span>
+      <span class="chip">MongoDB 7 + PostgreSQL 17</span>
+      <span class="chip">Google Cloud Run · europe-west1</span>
+      <span class="chip">OpenTelemetry</span>
+    </div>
+  </div>
+
+  <!-- 01 OVERVIEW -->
+  <section id="overview">
+    <div class="sec-hdr"><span class="sec-num">01</span><h2>System Overview</h2></div>
+    <div class="stack-grid">
+      <div class="stack-card"><div class="stack-layer lfe">Frontend</div><div class="stack-tech">React 18 + Vite 8</div><div class="stack-detail">TypeScript · React Router 7 · Recharts 2</div></div>
+      <div class="stack-card"><div class="stack-layer lbe">Backend</div><div class="stack-tech">Go 1.26 + Echo v4</div><div class="stack-detail">Cobra CLI · oapi-codegen strict-server</div></div>
+      <div class="stack-card"><div class="stack-layer ldb">Primary DB</div><div class="stack-tech">MongoDB 7 Atlas</div><div class="stack-detail">Replica set rs0 · 7 collections</div></div>
+      <div class="stack-card"><div class="stack-layer ldb">Gold DB</div><div class="stack-tech">PostgreSQL 17</div><div class="stack-detail">pgx v5 · embedded SQL migrations</div></div>
+      <div class="stack-card"><div class="stack-layer linf">Hosting</div><div class="stack-tech">Cloud Run</div><div class="stack-detail">europe-west1 · 0–4 instances · 512 MiB</div></div>
+      <div class="stack-card"><div class="stack-layer lobs">Tracing</div><div class="stack-tech">OpenTelemetry</div><div class="stack-detail">OTLP/HTTP → Grafana Tempo (optional)</div></div>
+    </div>
+    <h3>High-Level System Architecture</h3>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">Components + Communication Flows</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+graph TB
+    subgraph Clients
+        UB["User Browser"]
+        AB["Admin Browser"]
+    end
+    subgraph FEHost["Frontend — CDN / Static host"]
+        SPA["React 18 SPA\nVite Build · TypeScript\nRecharts · React Router 7"]
+    end
+    subgraph GCR["Google Cloud Run — europe-west1"]
+        API["portfolio-dashboard-api\nGo 1.26 · Echo v4\n0–4 instances · 512 MiB"]
+        JOB["pd-snapshot (Cloud Run Job)\nDaily cron · snapshot subcommand"]
+        MIG["portfolio-dashboard-migrate\nOne-shot per deploy"]
+    end
+    subgraph Data["Data Layer"]
+        MONGO[("MongoDB 7 Atlas\nReplica set rs0\nDB: portfolio")]
+        PG[("PostgreSQL 17\nGold transactions\n& daily prices")]
+    end
+    subgraph Ext["External"]
+        YF["Yahoo Finance v8\nquery1.finance.yahoo.com\n5-min TTL cache"]
+        TEMPO["Grafana Tempo\nOTLP/HTTP (optional)"]
+    end
+    subgraph GHCI["GitHub Actions CI/CD"]
+        LINT["lint.yml · pr-rules.yml"]
+        DEPLOY["deploy-cloudrun.yml\nKeyless WIF → gcloud run deploy"]
+    end
+
+    UB --> FEHost
+    AB --> FEHost
+    SPA -->|"HTTPS /api/*\nCookie + X-Requested-With"| API
+    API -->|"mongo-driver TLS"| MONGO
+    API -->|"pgx TLS (gold only)"| PG
+    API -->|"HTTPS"| YF
+    API -.->|"OTLP/HTTP"| TEMPO
+    JOB --> MONGO
+    JOB --> YF
+    MIG --> MONGO
+    GHCI -->|"push: main"| DEPLOY
+    DEPLOY --> GCR
+</pre>
+      </div>
+    </div>
+    <h3>C4 Container Diagram</h3>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">Container View — Boundaries and Relationships</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+graph LR
+    subgraph People
+        U["Portfolio User"]
+        A["Admin / Super-Admin"]
+    end
+    subgraph WebApp["Web App — CDN"]
+        FE["React 18 SPA\nTypescript · Vite 8\nRecharts · React Router 7"]
+    end
+    subgraph APITier["API Tier — Cloud Run"]
+        BE["Go Backend\nEcho v4 · Cobra\noapi-codegen strict-server\nOpenTelemetry"]
+    end
+    subgraph DBTier["Databases"]
+        MDB["MongoDB 7 Atlas\nReplica set rs0\nHoldings · Snapshots · Users\nTransactions · Sessions"]
+        PGS["PostgreSQL 17\nGold transactions\nDaily gold prices"]
+    end
+    YFI["Yahoo Finance v8\nEquity prices · Forex rates"]
+
+    U -->|"Uses"| FE
+    A -->|"Uses"| FE
+    FE -->|"HTTPS REST\nJSON · Cookie auth\nCSRF header"| BE
+    BE -->|"mongo-driver TLS"| MDB
+    BE -->|"pgx v5 TLS\n(optional — gold)"| PGS
+    BE -->|"HTTPS\n5-min cache"| YFI
+</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 COMPONENTS -->
+  <section id="components">
+    <div class="sec-hdr"><span class="sec-num">02</span><h2>Component Architecture</h2></div>
+    <h3>Backend Layers</h3>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">Backend — HTTP → Controller → Service → Persistence → Domain</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+graph TB
+    subgraph HTTP["HTTP Layer · internal/httpserver"]
+        ECHO["Echo v4 Router\nserver.go"]
+        CSRF["CSRFCheck\nX-Requested-With gate"]
+        AUTHGW["AuthGate\nSession + Role + Gold gate"]
+    end
+    subgraph CTL["Controllers · internal/controllers"]
+        C1["auth.go — Login · Logout · Recovery · Onboarding"]
+        C2["holdings.go — CRUD + opening status enrichment"]
+        C3["transactions.go — Ledger endpoints + import"]
+        C4["history.go — Snapshots + paste + patch-regions"]
+        C5["market.go — Prices · Forex · Profile"]
+        C6["admin.go — Act-as portfolio ops"]
+        C7["gold.go — Gold CRUD · Metrics · Missing prices"]
+        C8["summary.go — Summary + XIRR"]
+    end
+    subgraph SVC["Services · internal/services"]
+        S1["holdings.go — Owner CRUD · opening event seeding"]
+        S2["transactions.go — Ledger CRUD · healSnapshots on backdate"]
+        S3["ledger.go — RecomputePosition (pure avg-cost function)"]
+        S4["price.go — Yahoo Finance v8 · 5-min in-memory cache"]
+        S5["portfolio.go — Summary · Prices · holdingQuote"]
+        S6["snapshot.go — IST trading-day · BuildSnapshot/Run"]
+        S7["overall.go — OverallPoints · INR+EUR daily series"]
+        S8["gold.go · gold_metrics.go — Physical gold XIRR · overlay"]
+    end
+    subgraph PERSIST["Persistence · internal/persistence"]
+        P1["HoldingStore — scopedFilter user_id"]
+        P2["TransactionStore"]
+        P3["UserStore · SessionStore"]
+        P4["SnapshotStore — ErrCronProtected"]
+        P5["OverallStore — AttachOverall gate"]
+        P6["GoldDao (Postgres) — WHERE user_id"]
+        P7["MigrationStore — step status + lease"]
+    end
+    subgraph DOM["Domain · internal/domain"]
+        D1["holding.go · transaction.go · snapshot.go"]
+        D2["user.go · session.go · gold.go"]
+    end
+
+    HTTP --> CTL
+    CTL --> SVC
+    SVC --> PERSIST
+    SVC --> DOM
+    PERSIST --> DOM
+</pre>
+      </div>
+    </div>
+    <div class="twrap">
+      <table>
+        <thead><tr><th>Layer Rule</th><th>Detail</th></tr></thead>
+        <tbody>
+          <tr><td>Controllers: HTTP only</td><td>No business logic, no bson, no DB calls</td></tr>
+          <tr><td>Services: Business logic only</td><td>No *echo.Context, no bson; use PriceFetcher interface</td></tr>
+          <tr><td>Persistence: Mongo/Postgres only</td><td>All bson/SQL here; returns domain types</td></tr>
+          <tr><td>Domain: Pure structs</td><td>No DB tags, no HTTP tags</td></tr>
+          <tr><td>Ownership scoping</td><td><code>scopedFilter(userId)</code> on every holdings/txn query — mismatches return 404</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Frontend Architecture</h3>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">Frontend — Feature-folder React SPA</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+graph TB
+    APP["App.tsx — BrowserRouter + AuthProvider + route tree"]
+    subgraph Features["features/"]
+        AUTH["auth/ — AuthContext · guards\nLogin · Signup · Onboarding · Profile"]
+        DASH["dashboard/ — DashboardPage\nactAs props · opening-date gate"]
+        HOLD["holdings/ — useHoldings · HoldingsTable\nAddEditModal · TransactionsModal"]
+        HIST["history/ — HistoryPage · HistoryTable\nHistoryModals · HistoryChartPage"]
+        DIV["dividends/ — DividendsPage\nAnalytics · ImportModal"]
+        GOLD["gold/ — GoldPage (RequireGold)\nTxnModal · Metrics · Prices"]
+        ADM["admin/ — AdminUserList · AdminUserView\nManageAdmins · ActAsShell · useAdminActions"]
+    end
+    subgraph UI2["ui2/ — UI 2.0 (ui_mode flag)"]
+        UI2OVR["overview/ — OverviewDashboard\nUi2Holdings · Ui2SummaryCards · OverallPerformance"]
+        UI2HIST["history/ — Ui2History · DailyRecords · FxPrompt"]
+        UI2TXN["transactions/ — TradeImport · InvestmentDelta"]
+    end
+    subgraph Shared["lib/ + components/"]
+        CLIENT["lib/api/client.ts\nTyped fetch wrapper\ncredentials + CSRF header"]
+        SCHEMA["lib/api/schema.gen.ts\nGenerated OpenAPI types\nnpm run gen:api"]
+        COMPS["components/ — Charts · SummaryCards\nThemePicker · AppShell · CommandPalette"]
+        LIBUTIL["lib/ — currency · rate · csv\ntoast · formDates · uiMode · pagination"]
+    end
+
+    APP --> Features
+    APP --> UI2
+    Features --> Shared
+    UI2 --> Shared
+</pre>
+      </div>
+    </div>
+    <h3>API Contract Regeneration</h3>
+    <div class="twrap">
+      <table>
+        <thead><tr><th>Step</th><th>Source</th><th>Output</th><th>Command</th></tr></thead>
+        <tbody>
+          <tr><td>Edit spec</td><td><code>api/specs/portfolio-api.yaml</code> (components source of truth)</td><td>—</td><td>—</td></tr>
+          <tr><td>Regen backend</td><td><code>api/specs/openapi.yaml</code> (root)</td><td><code>api/models.gen.go</code> + <code>api/server.gen.go</code></td><td><code>go generate -tags tools ./...</code></td></tr>
+          <tr><td>Regen frontend</td><td>Same spec via openapi-typescript</td><td><code>frontend/src/lib/api/schema.gen.ts</code></td><td><code>npm run gen:api</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 03 DATABASE -->
+  <section id="database">
+    <div class="sec-hdr"><span class="sec-num">03</span><h2>Database Schema</h2></div>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">MongoDB Entity Relationships</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+erDiagram
+    users {
+        ObjectID _id PK
+        string username UK
+        string role "user|admin|superadmin"
+        string region "india|europe|us"
+        bool gold_enabled
+        bool premium
+        string ui_mode "v1|v2"
+        bool must_change_password
+    }
+    sessions {
+        string _id PK "base64url 32 bytes"
+        ObjectID user_id FK
+        time expires_at "TTL index — auto-expire"
+    }
+    holdings {
+        ObjectID _id PK
+        ObjectID user_id FK
+        string symbol "e.g. TCS.NS AAPL"
+        string script UK "unique per user"
+        string currency "INR|USD|EUR"
+        float stocks_owned "DERIVED from ledger"
+        float avg_cost_price "DERIVED"
+        float realized_pnl "DERIVED"
+        float total_dividends "DERIVED"
+    }
+    transactions {
+        ObjectID _id PK
+        ObjectID user_id FK
+        ObjectID holding_id FK
+        string type "opening|buy|sell|dividend|split|bonus|merger"
+        time date
+        time opening_date "nil=unset"
+        float quantity
+        float amount "total cash, fees folded in"
+    }
+    portfolio_snapshots {
+        ObjectID _id PK
+        ObjectID user_id FK
+        string date UK "YYYY-MM-DD IST trading day"
+        string source "cron|manual"
+        json buckets "per-currency invested+current"
+        json lines "per-stock closes"
+    }
+    portfolio_overall {
+        ObjectID _id PK
+        ObjectID user_id FK
+        datetime date UK
+        float eur_inr "EUR-to-INR rate; absent if unfetched"
+        datetime fx_date "date rate was fetched; absent if carried"
+        bool fx_carried "true when rate is a carry-forward"
+        float stocks_invested_inr "total invested in INR"
+        float stocks_current_inr "total current value in INR"
+        datetime updated_at "version for optimistic concurrency"
+    }
+
+    users ||--o{ sessions : "has"
+    users ||--o{ holdings : "owns"
+    users ||--o{ portfolio_snapshots : "has"
+    users ||--o{ portfolio_overall : "has"
+    holdings ||--o{ transactions : "ledger"
+</pre>
+      </div>
+    </div>
+    <h3>MongoDB Collections & Indexes</h3>
+    <div class="twrap">
+      <table>
+        <thead><tr><th>Collection</th><th>Key Indexes</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td><code>holdings</code></td><td><code>{user_id, script}</code> unique · <code>symbol</code> · <code>exchange</code></td><td>position fields are derived — never written directly</td></tr>
+          <tr><td><code>transactions</code></td><td><code>{user_id, holding_id, date}</code> · <code>holding_id</code> · <code>{user_id, date DESC, created_at DESC}</code></td><td>immutable ledger; replay → avg-cost position</td></tr>
+          <tr><td><code>users</code></td><td><code>username</code> unique · <code>role</code> · <code>{region, role}</code></td><td>bcrypt password + bcrypt answer hashes</td></tr>
+          <tr><td><code>sessions</code></td><td><code>user_id</code> · <code>expires_at</code> (TTL)</td><td>MongoDB TTL index auto-deletes expired docs</td></tr>
+          <tr><td><code>portfolio_snapshots</code></td><td><code>{user_id, date}</code> unique · <code>date</code></td><td>IST trading-day key; ErrCronProtected on delete</td></tr>
+          <tr><td><code>portfolio_overall</code></td><td><code>{user_id, date}</code> unique</td><td>aggregated daily totals + stored EUR/INR rate</td></tr>
+          <tr><td><code>migrations</code></td><td><code>_id</code> (step version YYYYMMDD_NN)</td><td>in_progress / done / failed + 2-min renewable lease</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>PostgreSQL Tables (Gold)</h3>
+    <div class="twrap">
+      <table>
+        <thead><tr><th>Table</th><th>Key Columns</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td><code>gold_transactions</code></td><td><code>id BIGSERIAL PK</code> · <code>user_id TEXT</code> · <code>txn_date DATE</code> · <code>weight_grams NUMERIC(12,3)</code> · <code>bill_amount NUMERIC(14,2)</code> · <code>chennai_rate NUMERIC(14,2)</code></td><td>user_id = Mongo ObjectID hex; no FK constraint. Index: (user_id, txn_date). Derived cols (GST 3%, nett/gram) computed at read time only.</td></tr>
+          <tr><td><code>gold_daily_prices</code></td><td><code>PK(user_id, price_date)</code> · <code>price_per_gram NUMERIC(14,2)</code></td><td>one jeweler rate per user per day</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>In-Memory Cache</h3>
+    <div class="twrap">
+      <table>
+        <thead><tr><th>Data</th><th>Store</th><th>TTL</th><th>Caveat</th></tr></thead>
+        <tbody>
+          <tr><td>Stock + ETF prices</td><td><code>PriceService.cache</code> (sync.RWMutex map)</td><td>5 min</td><td>Per-instance — multiple Cloud Run replicas warm up independently</td></tr>
+          <tr><td>Forex rates</td><td>Same map</td><td>5 min</td><td>EUR/INR, USD/INR</td></tr>
+          <tr><td>Sessions</td><td>MongoDB <code>sessions</code></td><td>30 days sliding</td><td>No in-memory session cache; Mongo hit per authenticated request</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 04 SEQUENCES -->
+  <section id="sequences">
+    <div class="sec-hdr"><span class="sec-num">04</span><h2>Sequence Diagrams</h2></div>
+    <h3>User Login</h3>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">Authentication — Login Flow</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+sequenceDiagram
+    actor User
+    participant SPA as React SPA
+    participant API as Backend API
+    participant DB as MongoDB
+
+    User->>SPA: Enter username + password
+    SPA->>API: POST /api/auth/login {username, password} X-Requested-With: portfolio-dashboard
+    API->>API: CSRFCheck: verify header — 403 if missing
+    API->>DB: UserStore.FindByUsername()
+    DB-->>API: user doc
+    API->>API: bcrypt.CompareHashAndPassword + lockout check
+    API->>DB: SessionStore.Create(sessionId, userId, 30d)
+    DB-->>API: ok
+    API-->>SPA: 200 {user} Set-Cookie: pd_session=id; HttpOnly; Secure; SameSite=None
+    SPA->>SPA: AuthContext.setUser()
+    SPA-->>User: Redirect to dashboard
+    Note over API: must_change_password=true means only onboarding routes allowed
+</pre>
+      </div>
+    </div>
+    <h3>Adding a Transaction</h3>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">Transaction — Ledger Write + Position Recompute + Snapshot Heal</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+sequenceDiagram
+    actor User
+    participant SPA as React SPA
+    participant API as Backend API
+    participant TS as TransactionsService
+    participant LS as ledger.go
+    participant SR as snapshot_recompute.go
+    participant DB as MongoDB
+
+    User->>SPA: Fill transaction form
+    SPA->>API: POST /api/holdings/:id/transactions {type:"buy", quantity:10, amount:5000}
+    API->>TS: Create(ctx, holdingId, userId, input)
+    TS->>TS: Validate type shape
+    TS->>DB: TransactionStore.Insert(txn)
+    TS->>DB: TransactionStore.ListByHolding(holdingId)
+    DB-->>TS: all ledger events
+    TS->>LS: RecomputePosition(transactions)
+    LS->>LS: Sort: opening first, then by date. Avg-cost replay: buy/sell/dividend/split/bonus/merger
+    LS-->>TS: Position {stocks_owned, avg_cost_price, realized_pnl, total_dividends}
+    TS->>DB: HoldingStore.UpdatePosition()
+    TS->>SR: healSnapshots(userId, backdateFrom)
+    SR->>DB: SnapshotStore.ListFrom(backdateFrom)
+    SR->>SR: Replay each holding as-of row date against stored closes
+    SR->>DB: SnapshotStore.BulkUpsert(healed rows)
+    API-->>SPA: 201 {transaction}
+    SPA-->>User: Updated ledger view
+</pre>
+      </div>
+    </div>
+    <h3>Price Fetch + Portfolio Valuation</h3>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">Prices — Yahoo Finance Cache + Currency Conversion + Summary</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+sequenceDiagram
+    participant SPA as React SPA
+    participant API as Backend API
+    participant PS as PriceService
+    participant Cache as In-Memory Cache
+    participant YF as Yahoo Finance v8
+
+    SPA->>API: GET /api/summary
+    API->>DB: HoldingStore.ListByUser(userId)
+    DB-->>API: holdings
+    loop For each unique symbol
+        API->>PS: GetPrice(ctx, symbol)
+        PS->>Cache: RLock lookup
+        alt Cache hit under 5 min
+            Cache-->>PS: CachedQuote
+        else Miss or expired
+            PS->>YF: GET query1.finance.yahoo.com/v8/finance/quote
+            YF-->>PS: price + currency
+            PS->>Cache: Lock and store with timestamp
+        end
+        PS-->>API: Quote
+    end
+    API->>PS: GetForexRate("EURINR=X") cached 5 min
+    API->>API: holdingQuote — normalize to holding currency. USD quote on EUR holding gets converted at live rate
+    API->>API: Bucket by currency INR/EUR/USD. Sum invested + current. Compute unrealised PnL per bucket. Convert to INR grand total
+    API-->>SPA: 200 {summary: {inr, eur, usd, total_inr}}
+    Note over Cache: Per-instance cache. Multiple replicas warm up independently on scale-out.
+</pre>
+      </div>
+    </div>
+    <h3>Admin Impersonation</h3>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">Admin Act-As — Viewing Another User's Portfolio</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+sequenceDiagram
+    actor Admin
+    participant SPA as React SPA
+    participant MW as AuthGate
+    participant API as Backend API
+    participant DB as MongoDB
+
+    Admin->>SPA: Navigate to /admin/users/:targetId
+    SPA->>API: GET /api/admin/users/:targetId
+    MW->>MW: Verify caller.IsAdmin(). Verify target.role == "user". Verify target.region == caller.region
+    API->>DB: UserStore.FindById(targetId)
+    DB-->>API: targetUser
+    API-->>SPA: targetUser profile
+    SPA->>SPA: Render AdminUserView with actAsUserId and actAsLabel
+    Admin->>SPA: Request holdings view
+    SPA->>API: GET /api/admin/users/:targetId/holdings
+    MW->>MW: Role + region scope check on every request
+    API->>DB: HoldingStore.ListByUser(targetId)
+    DB-->>API: target holdings
+    API-->>SPA: Target portfolio data
+    Note over SPA,API: All act-as endpoints mirror normal endpoints under /api/admin/users/:id/*. Same service methods, different userId passed in.
+</pre>
+      </div>
+    </div>
+    <h3>Dashboard Loading</h3>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">Dashboard — Parallel Data Fetch + Opening Date Gate</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+sequenceDiagram
+    actor User
+    participant SPA as React SPA
+    participant AUTH as AuthContext
+    participant API as Backend API
+
+    User->>SPA: Navigate to /
+    SPA->>AUTH: Check user state
+    AUTH->>API: GET /api/auth/me
+    API-->>AUTH: user or 401
+    AUTH-->>SPA: user state
+
+    SPA->>SPA: Check ui_mode flag. v2 renders OverviewDashboard, v1 renders DashboardPage
+
+    par Parallel fetch
+        SPA->>API: GET /api/holdings
+        API-->>SPA: holdings + opening status
+    and
+        SPA->>API: GET /api/prices
+        API-->>SPA: holdings with live prices
+    and
+        SPA->>API: GET /api/summary
+        API-->>SPA: per-currency totals
+    end
+
+    SPA->>SPA: Check for holding with opening event but nil opening_date
+    alt Opening dates missing
+        SPA-->>User: OpeningDateModal (blocking prompt)
+        User->>SPA: Set opening dates
+        SPA->>API: PUT /api/holdings/:id {opening_date}
+    end
+    SPA-->>User: Dashboard rendered with HoldingsTable + SummaryCards + Charts
+</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 DEPLOYMENT -->
+  <section id="deployment">
+    <div class="sec-hdr"><span class="sec-num">05</span><h2>Deployment Architecture</h2></div>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">CI/CD Pipeline — GitHub Actions to Cloud Run</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+flowchart LR
+    subgraph GH["GitHub"]
+        PUSH["push: main\nbackend/** changed"]
+        PR["Pull Request"]
+    end
+    subgraph CI["GitHub Actions"]
+        LINT["lint.yml\ngofmt + golangci-lint\ntsc + vitest + playwright\nmarkdownlint + yamllint"]
+        PRRULES["pr-rules.yml\ngitmoji title check\nsection structure\nno uid in Go lines"]
+        DEPLOY_P["deploy-cloudrun.yml\nkeyless WIF auth\ndocker build + push + deploy"]
+        DEPLOY_D["deploy-dev.yml\ndev label trigger"]
+    end
+    subgraph GCP["Google Cloud Platform"]
+        GAR["Artifact Registry\nDocker images"]
+        API_P["portfolio-dashboard-api\nproduction"]
+        API_D["portfolio-dashboard-api-dev\ndev"]
+        MIG_J["portfolio-dashboard-migrate\none-shot per deploy"]
+        SNAP_J["pd-snapshot\nCloud Run Job\ndaily cron"]
+        SM["Secret Manager\nMONGODB_URI · POSTGRES_URI\nCORS_ALLOWED_ORIGINS\nOTEL credentials"]
+    end
+
+    PR --> LINT
+    PR --> PRRULES
+    PUSH --> DEPLOY_P
+    PR -->|dev label| DEPLOY_D
+    DEPLOY_P -->|docker push| GAR
+    DEPLOY_P --> API_P
+    DEPLOY_P -->|repoint-job.sh| SNAP_J
+    DEPLOY_P -->|run-migrations.sh| MIG_J
+    DEPLOY_D --> GAR
+    DEPLOY_D --> API_D
+    API_P -.->|reads secrets| SM
+    MIG_J -.->|reads secrets| SM
+    SNAP_J -.->|reads secrets| SM
+</pre>
+      </div>
+    </div>
+    <h3>Environments</h3>
+    <div class="twrap">
+      <table>
+        <thead><tr><th>Environment</th><th>Service</th><th>MongoDB DB</th><th>Trigger</th></tr></thead>
+        <tbody>
+          <tr><td>Local</td><td>localhost:8080</td><td>portfolio (Docker Compose)</td><td><code>make backend / make frontend</code></td></tr>
+          <tr><td>Dev</td><td>portfolio-dashboard-api-dev</td><td>portfolio_dev (Atlas)</td><td>dev label on PR</td></tr>
+          <tr><td>Production</td><td>portfolio-dashboard-api</td><td>portfolio (Atlas)</td><td>push to main (backend/** changed)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Migration System (PD-057)</h3>
+    <p style="font-size:13.5px;color:var(--text-muted);margin:8px 0 16px;">Steps ordered by <code>YYYYMMDD_NN</code> version. Each step claims a 2-min renewable lease, saves cursor between batches, records status in <code>migrations</code> collection. Failed or held steps block subsequent steps. <code>run-migrations.sh</code> invokes the Cloud Run job after each deploy and waits for completion.</p>
+  </section>
+
+  <!-- 06 SECURITY -->
+  <section id="security">
+    <div class="sec-hdr"><span class="sec-num">06</span><h2>Security Architecture</h2></div>
+    <div class="dbox">
+      <div class="dbox-hdr"><span class="dbox-title">AuthGate — Request Authorization Flow</span><button class="dbox-exp" onclick="expand(this)">⤢ Expand</button></div>
+      <div class="dbox-body">
+<pre class="mermaid">
+flowchart TD
+    REQ["Incoming Request"]
+    CSRF{"X-Requested-With\n= portfolio-dashboard?\n(state-changing only)"}
+    CSRF_FAIL["403 Forbidden"]
+    PUBLIC{"Public route?"}
+    SESS{"Session cookie\npd_session valid?"}
+    SESS_FAIL["401 Unauthorized"]
+    USER_LOAD["Load user from DB\nCheck is_hidden\nSlide expiry if under 29 days"]
+    ONBOARD{"must_change\n_password?"}
+    ONBOARD_OK{"Onboarding\nroute?"}
+    ONBOARD_FAIL["403 Forbidden"]
+    TIER{"Route tier?"}
+    ADM{"IsAdmin()?"}
+    SA{"IsSuperAdmin()?"}
+    TIER_FAIL["403 Forbidden"]
+    GOLD{"Gold route and\ngold_enabled?"}
+    GOLD_FAIL["404 Not Found"]
+    HANDLER["Handler\nscopedFilter(userId)\non all DB queries"]
+
+    REQ -->|POST/PUT/DELETE/PATCH| CSRF
+    REQ -->|GET/HEAD/OPTIONS| PUBLIC
+    CSRF -->|header missing| CSRF_FAIL
+    CSRF -->|header present| PUBLIC
+    PUBLIC -->|yes| HANDLER
+    PUBLIC -->|no| SESS
+    SESS -->|invalid or expired| SESS_FAIL
+    SESS --> USER_LOAD
+    USER_LOAD --> ONBOARD
+    ONBOARD -->|yes| ONBOARD_OK
+    ONBOARD_OK -->|no| ONBOARD_FAIL
+    ONBOARD_OK -->|yes| HANDLER
+    ONBOARD -->|no| TIER
+    TIER -->|admin tier| ADM
+    ADM -->|no| TIER_FAIL
+    TIER -->|superadmin tier| SA
+    SA -->|no| TIER_FAIL
+    ADM -->|yes| GOLD
+    SA -->|yes| GOLD
+    TIER -->|user tier| GOLD
+    GOLD -->|disabled| GOLD_FAIL
+    GOLD -->|ok| HANDLER
+</pre>
+      </div>
+    </div>
+    <h3>Security Controls</h3>
+    <div class="twrap">
+      <table>
+        <thead><tr><th>Control</th><th>Implementation</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>Session auth</td><td><code>pd_session</code> cookie · HttpOnly · Secure · SameSite=None · 30-day sliding</td><td>Opaque base64url(32 bytes); MongoDB TTL auto-expiry</td></tr>
+          <tr><td>CSRF mitigation</td><td><code>X-Requested-With: portfolio-dashboard</code> on all state-changing requests</td><td>Custom header pattern enforced by CSRFCheck + lib/api/client.ts</td></tr>
+          <tr><td>Password hashing</td><td>bcrypt (golang.org/x/crypto)</td><td>Also bcrypt for all security question answers</td></tr>
+          <tr><td>Login failures</td><td><code>login_failures</code> counter; <strong>no timed lockout</strong> — login failures do not lock the account (DD-001 §8)</td><td>No IP-level rate limiting either</td></tr>
+          <tr><td>Recovery lockout</td><td>3 wrong answers → <code>locked=true</code> on User document; also blocks login</td><td>Admin reset via API or break-glass CLI</td></tr>
+          <tr><td>Tenant isolation</td><td><code>scopedFilter(userId)</code> on every Mongo query</td><td>Mismatches return 404 — no data enumeration</td></tr>
+          <tr><td>Secrets management</td><td>GCP Secret Manager</td><td>No secrets in code; CI uses keyless WIF (no stored JSON keys)</td></tr>
+          <tr><td>Gold feature gate</td><td>503 (no Postgres) → 404 (user flag disabled) → WHERE user_id</td><td>404 to avoid feature enumeration</td></tr>
+          <tr><td>Admin scope</td><td>Region check: <code>target.region == caller.region</code></td><td>Super-admin bypasses; admin cannot act-as another admin</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Security Findings</h3>
+    <div class="twrap">
+      <table>
+        <thead><tr><th>Finding</th><th>Severity</th><th>Recommendation</th></tr></thead>
+        <tbody>
+          <tr><td>No IP-based login rate limiting</td><td><span class="badge bm">Medium</span></td><td>Add Echo RateLimiter or Cloud Armor rule on <code>POST /auth/login</code></td></tr>
+          <tr><td>No Content-Security-Policy</td><td><span class="badge bl">Low</span></td><td>Add CSP header at CDN / frontend host</td></tr>
+          <tr><td>SameSite=None required</td><td><span class="badge bl">Low</span></td><td>Fully mitigated by X-Requested-With check; document the dependency explicitly</td></tr>
+          <tr><td>Orphaned Postgres rows on user delete</td><td><span class="badge bl">Low</span></td><td>No FK to MongoDB users; add cleanup in admin delete endpoint</td></tr>
+          <tr><td>Yahoo Finance unauthenticated</td><td><span class="badge bi">Info</span></td><td>No credentials at risk; add stale-price alerting for schema-change detection</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 07 ASSESSMENT -->
+  <section id="assessment">
+    <div class="sec-hdr"><span class="sec-num">07</span><h2>Assessment &amp; Recommendations</h2></div>
+    <div class="agrid">
+      <div class="acard">
+        <h4 style="color:var(--ok)">✓ Strengths</h4>
+        <ul>
+          <li>Ledger-derived positions (avg-cost, auditable, replayable)</li>
+          <li>Strong API contract (OpenAPI spec + codegen)</li>
+          <li>Multi-tenant by construction (scopedFilter)</li>
+          <li>Idempotent daily snapshots with healSnapshots</li>
+          <li>OTel tracing with zero-overhead no-op when disabled</li>
+          <li>Keyless CI/CD via Workload Identity Federation</li>
+          <li>Feature-flagged UI migration (ui_mode per user)</li>
+          <li>Migration system with lease + cursor + status tracking</li>
+        </ul>
+      </div>
+      <div class="acard">
+        <h4 style="color:var(--warn)">⚠ Technical Debt</h4>
+        <ul>
+          <li>Price cache not distributed — per-replica only</li>
+          <li>Yahoo Finance unofficial v8 API (no SLA, no fallback)</li>
+          <li>healSnapshots synchronous on ledger write (O(n) rewrites)</li>
+          <li>No session cache — MongoDB hit per authenticated request</li>
+          <li>UI1 + UI2 maintained in parallel</li>
+          <li>Frontend deploy not tracked in repo CI</li>
+          <li>No audit log for admin act-as mutations</li>
+        </ul>
+      </div>
+      <div class="acard">
+        <h4 style="color:var(--danger)">✕ Single Points of Failure</h4>
+        <ul>
+          <li>Yahoo Finance (no fallback price provider)</li>
+          <li>MongoDB Atlas (single cluster, single region)</li>
+          <li>Daily snapshot job (no retry/alerting on failure)</li>
+          <li>Cloud Run region (europe-west1 only)</li>
+          <li>Postgres (no HA for gold DB)</li>
+        </ul>
+      </div>
+      <div class="acard">
+        <h4 style="color:var(--accent)">→ Top Recommendations</h4>
+        <ul>
+          <li>Add login rate limiting (Cloud Armor or Echo)</li>
+          <li>Set min-instances=1 to remove cold starts</li>
+          <li>Deepen /healthz to check MongoDB ping → 503</li>
+          <li>Add frontend deploy workflow to repo</li>
+          <li>Async healSnapshots (202 + background job)</li>
+          <li>Add secondary price provider fallback</li>
+          <li>Add snapshot job failure alerting</li>
+          <li>Audit log for admin act-as mutations</li>
+        </ul>
+      </div>
+    </div>
+    <h3>API Surface (90+ Endpoints)</h3>
+    <div class="twrap">
+      <table>
+        <thead><tr><th>Domain</th><th>Endpoints</th><th>Auth Tier</th></tr></thead>
+        <tbody>
+          <tr><td>Auth</td><td>login, signup, logout, recover, me, password, profile, security-questions, onboarding</td><td>Mixed (public + user)</td></tr>
+          <tr><td>Holdings</td><td>CRUD · classification · opening status enrichment</td><td>User</td></tr>
+          <tr><td>Transactions</td><td>Ledger CRUD · import preview/apply · investment-delta · per-holding + flat list</td><td>User</td></tr>
+          <tr><td>Dividends</td><td>List · CRUD · import preview/apply</td><td>User</td></tr>
+          <tr><td>History</td><td>List · add · paste · patch-regions · delete · overall · fx-missing/refetch</td><td>User</td></tr>
+          <tr><td>Market</td><td>prices · summary · xirr · market price · forex · market profile</td><td>User</td></tr>
+          <tr><td>Gold</td><td>Transactions CRUD · daily prices · missing-dates · metrics</td><td>User + gold_enabled flag</td></tr>
+          <tr><td>Admin</td><td>User management + complete act-as portfolio mirror (~40 endpoints)</td><td>Admin / Super-admin</td></tr>
+          <tr><td>Branding</td><td>GET branding (public) · PUT branding (super-admin)</td><td>Mixed</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- Lightbox -->
+<div id="lb" onclick="closeLb(event)">
+  <div id="lb-inner">
+    <button id="lb-close" onclick="document.getElementById('lb').classList.remove('open')">✕</button>
+    <div id="lb-title"></div>
+    <div id="lb-diagram"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  // Theme
+  try {
+    var saved = localStorage.getItem('arch-theme');
+    if (saved) document.documentElement.setAttribute('data-theme', saved);
+  } catch(e) {}
+
+  window.toggleTheme = function() {
+    var root = document.documentElement;
+    var cur = root.getAttribute('data-theme');
+    var isDark = cur === 'dark' || (!cur && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var next = isDark ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('arch-theme', next); } catch(e) {}
+  };
+
+  // Mobile menu
+  document.getElementById('menu-btn').addEventListener('click', function() {
+    document.getElementById('sidebar').classList.toggle('open');
+  });
+  document.querySelectorAll('.nl').forEach(function(a) {
+    a.addEventListener('click', function() {
+      if (window.innerWidth <= 768) document.getElementById('sidebar').classList.remove('open');
+    });
+  });
+
+  // Active nav on scroll
+  var sections = document.querySelectorAll('section[id]');
+  var navLinks = document.querySelectorAll('.nl');
+  var io = new IntersectionObserver(function(entries) {
+    entries.forEach(function(e) {
+      if (e.isIntersecting) {
+        var id = e.target.id;
+        navLinks.forEach(function(l) {
+          l.classList.toggle('active', l.getAttribute('href') === '#' + id);
+        });
+      }
+    });
+  }, {rootMargin: '-15% 0px -75% 0px'});
+  sections.forEach(function(s) { io.observe(s); });
+
+  // Lightbox expand — polls for SVG in case Mermaid hasn't finished rendering yet
+  window.expand = function(btn) {
+    var wrap = btn.closest('.dbox');
+    var title = wrap.querySelector('.dbox-title').textContent;
+    var pre = wrap.querySelector('pre.mermaid');
+    document.getElementById('lb-title').textContent = title;
+    var lb = document.getElementById('lb-diagram');
+    lb.innerHTML = '';
+    document.getElementById('lb').classList.add('open');
+
+    function tryShow(attempts) {
+      var svg = pre ? pre.querySelector('svg') : null;
+      if (svg) {
+        var clone = svg.cloneNode(true);
+        clone.style.maxWidth = '100%';
+        clone.style.height = 'auto';
+        lb.innerHTML = '';
+        lb.appendChild(clone);
+      } else if (attempts > 0) {
+        setTimeout(function() { tryShow(attempts - 1); }, 100);
+      } else {
+        var p = document.createElement('pre');
+        p.textContent = pre ? pre.textContent : '';
+        p.style.overflow = 'auto';
+        lb.innerHTML = '';
+        lb.appendChild(p);
+      }
+    }
+    tryShow(20); // up to 2 s
+  };
+
+  window.closeLb = function(e) {
+    if (e.target === document.getElementById('lb')) {
+      document.getElementById('lb').classList.remove('open');
+    }
+  };
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') document.getElementById('lb').classList.remove('open');
+  });
+})();
+</script>
