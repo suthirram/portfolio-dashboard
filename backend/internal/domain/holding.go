@@ -26,9 +26,13 @@ type Holding struct {
 	// Classification is the holding's sector/type metadata (PRD-013). nil on
 	// legacy and imported holdings, which read as needs-review.
 	Classification *Classification `bson:"classification,omitempty" json:"-"`
-	Notes          string          `bson:"notes,omitempty" json:"notes,omitempty"`
-	CreatedAt      time.Time       `bson:"created_at" json:"created_at"`
-	UpdatedAt      time.Time       `bson:"updated_at" json:"updated_at"`
+	// SchemeCode is the AMFI scheme code from mfapi.in, set automatically on
+	// create for Indian mutual fund holdings (instrumentType == MUTUALFUND).
+	// nil on all other holdings and on MFs where the lookup found no match.
+	SchemeCode *int      `bson:"scheme_code,omitempty" json:"scheme_code,omitempty"`
+	Notes      string    `bson:"notes,omitempty" json:"notes,omitempty"`
+	CreatedAt  time.Time `bson:"created_at" json:"created_at"`
+	UpdatedAt  time.Time `bson:"updated_at" json:"updated_at"`
 }
 
 // HoldingWithPrice adds live market data to a Holding

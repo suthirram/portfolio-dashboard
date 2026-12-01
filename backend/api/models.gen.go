@@ -1132,6 +1132,9 @@ type Holding struct {
 	// RealizedPnl Profit/loss from shares already sold, in the holding's currency (derived, average cost)
 	RealizedPnl *float64 `json:"realized_pnl,omitempty"`
 
+	// SchemeCode AMFI scheme code from mfapi.in; set automatically for Indian mutual fund holdings
+	SchemeCode *int `json:"scheme_code,omitempty"`
+
 	// Script Display name (e.g. "TCS", "GOLD BEES")
 	Script *string `json:"script,omitempty"`
 
@@ -1263,6 +1266,9 @@ type HoldingWithPrice struct {
 	// RealizedPnl Profit/loss from shares already sold, in the holding's currency (derived, average cost)
 	RealizedPnl    *float64 `json:"realized_pnl,omitempty"`
 	RealizedPnlEur *float64 `json:"realized_pnl_eur,omitempty"`
+
+	// SchemeCode AMFI scheme code from mfapi.in; set automatically for Indian mutual fund holdings
+	SchemeCode *int `json:"scheme_code,omitempty"`
 
 	// Script Display name (e.g. "TCS", "GOLD BEES")
 	Script *string `json:"script,omitempty"`

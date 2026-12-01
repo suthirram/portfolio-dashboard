@@ -220,7 +220,7 @@ func TestGetForexRate_BuildsCorrectSymbol(t *testing.T) {
 }
 
 func TestNewPriceServiceSetsProductionDefaults(t *testing.T) {
-	ps := NewPriceService(nil)
+	ps := NewPriceService(nil, nil)
 
 	if ps.client == nil {
 		t.Fatal("client is nil")

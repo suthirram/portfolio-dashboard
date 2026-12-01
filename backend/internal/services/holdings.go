@@ -23,6 +23,7 @@ type HoldingsService struct {
 	store    *persistence.HoldingStore
 	txns     *persistence.TransactionStore
 	profiles ProfileFetcher // nil: holdings are saved unclassified (needs-review)
+	prices   PriceFetcher   // nil: scheme_code lookup skipped on create
 	logger   *zap.Logger
 }
 
@@ -30,9 +31,10 @@ type HoldingsService struct {
 // opening-balance fields (stocks_owned/avg_cost_price/realized_pnl) be recorded
 // as an `opening` ledger event so the holding's derived position stays a
 // projection of its ledger. profiles classifies holdings by sector on create
-// and on symbol/type edits (DD-013 §2).
-func NewHoldingsService(store *persistence.HoldingStore, txns *persistence.TransactionStore, profiles ProfileFetcher, logger *zap.Logger) *HoldingsService {
-	return &HoldingsService{store: store, txns: txns, profiles: profiles, logger: logger}
+// and on symbol/type edits (DD-013 §2). prices resolves scheme_code for Indian
+// mutual fund holdings.
+func NewHoldingsService(store *persistence.HoldingStore, txns *persistence.TransactionStore, profiles ProfileFetcher, prices PriceFetcher, logger *zap.Logger) *HoldingsService {
+	return &HoldingsService{store: store, txns: txns, profiles: profiles, prices: prices, logger: logger}
 }
 
 func (s *HoldingsService) log(ctx context.Context) *zap.Logger {
@@ -123,6 +125,14 @@ func (s *HoldingsService) Create(ctx context.Context, userId primitive.ObjectID,
 		return api.Holding{}, err
 	}
 	holding.Classification = classification
+
+	// Resolve AMFI scheme code for Indian mutual fund holdings.
+	// A lookup failure is non-fatal: the holding saves without a scheme_code.
+	if s.prices != nil {
+		if quote, qErr := s.prices.GetQuote(ctx, holding.Symbol); qErr == nil && quote.SchemeCode != nil {
+			holding.SchemeCode = quote.SchemeCode
+		}
+	}
 
 	if err := s.store.Insert(ctx, holding); err != nil {
 		logger.Error("create holding failed",

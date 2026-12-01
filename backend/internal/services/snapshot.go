@@ -18,6 +18,12 @@ import (
 	"portfolio-dashboard/internal/persistence"
 )
 
+// navFetcher is satisfied by PriceService when mfapi is wired in.
+// A type assertion on PriceFetcher lets tests stay stub-simple.
+type navFetcher interface {
+	GetNavForDate(ctx context.Context, holding domain.Holding, date time.Time) (float64, bool, error)
+}
+
 // SnapshotService builds and persists daily portfolio snapshots
 // (PRD-002 / DD-002). It composes the holding store with a PriceFetcher
 // the same way PortfolioService does, so the snapshot job benefits from
@@ -268,8 +274,11 @@ func (s *SnapshotService) priceFor(
 		)
 		return 0, cur, dateStr
 	case p <= 0:
-		// Zero quote with no error (thin trading / data glitch): treated as
-		// worthless, but logged so a silent current=0 is diagnosable.
+		// Zero quote with no error — try mfapi for Indian MF holdings before
+		// giving up, since Yahoo NAV data can lag by several days.
+		if nav, ok := s.mfNavForDate(ctx, logger, holding, date); ok {
+			return nav, cur, dateStr
+		}
 		logger.Warn("snapshot: zero price with no error; assuming current price 0",
 			zap.String("user_id", userId.Hex()),
 			zap.String("script", holding.Script),
@@ -279,6 +288,24 @@ func (s *SnapshotService) priceFor(
 	default:
 		return p, cur, dateStr
 	}
+}
+
+// mfNavForDate tries mfapi for the holding's NAV on date.
+// Returns (nav, true) on success, (0, false) when unavailable or not applicable.
+func (s *SnapshotService) mfNavForDate(ctx context.Context, logger *zap.Logger, holding domain.Holding, date time.Time) (float64, bool) {
+	nf, ok := s.prices.(navFetcher)
+	if !ok || holding.SchemeCode == nil {
+		return 0, false
+	}
+	nav, found, err := nf.GetNavForDate(ctx, holding, date)
+	if err != nil {
+		logger.Warn("snapshot: mfapi NAV fetch failed",
+			zap.String("symbol", holding.Symbol),
+			zap.Error(err),
+		)
+		return 0, false
+	}
+	return nav, found
 }
 
 // isWeekend reports whether the snapshot date falls on a Saturday or Sunday

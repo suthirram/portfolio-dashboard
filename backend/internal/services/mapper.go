@@ -94,6 +94,7 @@ func HoldingToAPI(h domain.Holding) api.Holding {
 		TotalDividends: &h.TotalDividends,
 		Currency:       &currency,
 		Notes:          &h.Notes,
+		SchemeCode:     h.SchemeCode,
 		Classification: ClassificationToAPI(h),
 		CreatedAt:      &h.CreatedAt,
 		UpdatedAt:      &h.UpdatedAt,

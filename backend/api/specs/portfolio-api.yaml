@@ -724,6 +724,10 @@ components:
           description: Currency in which avg_cost_price and realized_pnl are denominated
         notes:
           type: string
+        scheme_code:
+          type: integer
+          nullable: true
+          description: AMFI scheme code from mfapi.in; set automatically for Indian mutual fund holdings
         has_opening:
           type: boolean
           description: Whether an opening-balance event seeds this holding (drives the opening-date prompt)

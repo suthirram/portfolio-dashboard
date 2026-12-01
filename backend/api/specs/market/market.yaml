@@ -26,6 +26,14 @@ price:
                   format: double
                 currency:
                   type: string
+                instrument_type:
+                  type: string
+                  nullable: true
+                  description: Yahoo Finance instrumentType (e.g. "MUTUALFUND", "EQUITY")
+                scheme_code:
+                  type: integer
+                  nullable: true
+                  description: AMFI scheme code from mfapi.in; non-null only for Indian MFs
       "400":
         $ref: "../portfolio-api.yaml#/components/responses/BadRequest"
       "502":

@@ -95,7 +95,7 @@ func runSnapshot(cmd *cobra.Command, _ []string) error {
 
 	store := persistence.New(database)
 	store.AttachOverall()
-	priceSvc := services.NewPriceService(logger)
+	priceSvc := services.NewPriceService(logger, services.NewMfapiClient())
 	snapSvc := services.NewSnapshotService(store.Holdings, store.Snapshots, store.Users, priceSvc, logger)
 	snapSvc.Overall = store.Overall
 	snapSvc.Closes = priceSvc

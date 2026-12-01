@@ -16,6 +16,8 @@ import (
 	"go.uber.org/zap"
 
 	"go.opentelemetry.io/otel/attribute"
+
+	"portfolio-dashboard/internal/domain"
 )
 
 // cachedPrice holds a price with a timestamp for TTL-based invalidation.
@@ -30,12 +32,15 @@ type Quote struct {
 	Price              float64
 	Currency           string
 	PreviousClosePrice *float64
+	InstrumentType     string
+	SchemeCode         *int
 }
 
 // PriceService fetches live quotes from Yahoo Finance with a TTL cache.
 type PriceService struct {
 	client   *http.Client
 	baseURL  string
+	mfapi    *MfapiClient
 	cache    map[string]cachedPrice
 	cacheMu  sync.RWMutex
 	cacheTTL time.Duration
@@ -43,10 +48,11 @@ type PriceService struct {
 }
 
 // NewPriceService builds a PriceService with sensible defaults.
-func NewPriceService(logger *zap.Logger) *PriceService {
+func NewPriceService(logger *zap.Logger, mfapi *MfapiClient) *PriceService {
 	return &PriceService{
 		client:   &http.Client{Timeout: 12 * time.Second},
 		baseURL:  "https://query1.finance.yahoo.com",
+		mfapi:    mfapi,
 		cache:    make(map[string]cachedPrice),
 		cacheTTL: 5 * time.Minute,
 		logger:   logger,
@@ -72,6 +78,8 @@ type yahooChartResp struct {
 				PreviousClose      *float64 `json:"previousClose"`
 				ChartPreviousClose *float64 `json:"chartPreviousClose"`
 				GmtOffset          int64    `json:"gmtoffset"`
+				InstrumentType     string   `json:"instrumentType"`
+				LongName           string   `json:"longName"`
 			} `json:"meta"`
 			// Timestamp and Indicators carry daily candles for period queries
 			// (GetDailyCloses); a range=1d quote ignores them.
@@ -173,6 +181,27 @@ func (s *PriceService) GetDailyCloses(ctx context.Context, symbol string, from, 
 	return closes, nil
 }
 
+// GetNavForDate returns the NAV/close for a holding on a specific date.
+// For Indian MF holdings with a SchemeCode, mfapi.in is tried first.
+// Falls back to Yahoo's daily-close series when mfapi has no data for that date.
+func (s *PriceService) GetNavForDate(ctx context.Context, holding domain.Holding, date time.Time) (float64, bool, error) {
+	dateStr := date.UTC().Format("2006-01-02")
+	if holding.SchemeCode != nil && s.mfapi != nil {
+		if nav, ok, err := s.mfapi.GetNav(ctx, *holding.SchemeCode, dateStr); err == nil && ok {
+			return nav, true, nil
+		}
+	}
+	// Yahoo fallback: fetch a week's closes and pick the requested day.
+	closes, err := s.GetDailyCloses(ctx, holding.Symbol, date.AddDate(0, 0, -1), date.AddDate(0, 0, 1))
+	if err != nil {
+		return 0, false, err
+	}
+	if price, ok := closes[dateStr]; ok {
+		return price, true, nil
+	}
+	return 0, false, nil
+}
+
 func (s *PriceService) cacheGet(symbol string) (cachedPrice, bool) {
 	s.cacheMu.RLock()
 	defer s.cacheMu.RUnlock()
@@ -206,7 +235,24 @@ func (s *PriceService) fetch(ctx context.Context, symbol string) (_ Quote, retEr
 	if !validPreviousClose(previousClose) {
 		previousClose = nil
 	}
-	return Quote{Price: meta.RegularMarketPrice, Currency: meta.Currency, PreviousClosePrice: previousClose}, nil
+	quote := Quote{
+		Price:              meta.RegularMarketPrice,
+		Currency:           meta.Currency,
+		PreviousClosePrice: previousClose,
+		InstrumentType:     meta.InstrumentType,
+	}
+	if meta.InstrumentType == "MUTUALFUND" && s.mfapi != nil && isIndianMF(symbol) {
+		if code, ok, err := s.mfapi.SearchScheme(ctx, meta.LongName); err == nil && ok {
+			quote.SchemeCode = &code
+		}
+	}
+	return quote, nil
+}
+
+// isIndianMF reports whether symbol is a BSE/NSE-listed mutual fund ticker.
+func isIndianMF(symbol string) bool {
+	return len(symbol) > 3 &&
+		(symbol[len(symbol)-3:] == ".BO" || symbol[len(symbol)-3:] == ".NS")
 }
 
 func validPreviousClose(price *float64) bool {
