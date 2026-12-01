@@ -187,10 +187,27 @@ func (s *PriceService) GetDailyCloses(ctx context.Context, symbol string, from, 
 // For Indian MF holdings with a SchemeCode, mfapi.in is tried first.
 // Falls back to Yahoo's daily-close series when mfapi has no data for that date.
 func (s *PriceService) GetNavForDate(ctx context.Context, holding domain.Holding, date time.Time) (float64, bool, error) {
+	logger := s.log()
 	dateStr := date.UTC().Format("2006-01-02")
 	if holding.SchemeCode != nil && s.mfapi != nil {
-		if nav, ok, err := s.mfapi.GetNav(ctx, *holding.SchemeCode, dateStr); err == nil && ok {
+		nav, ok, err := s.mfapi.GetNav(ctx, *holding.SchemeCode, dateStr)
+		switch {
+		case err != nil:
+			logger.Warn("mfapi NAV fetch failed; falling back to Yahoo",
+				zap.String("symbol", holding.Symbol),
+				zap.Int("scheme_code", *holding.SchemeCode),
+				zap.String("date", dateStr),
+				zap.Error(err),
+			)
+		case ok:
+			logger.Debug("NAV from mfapi", zap.String("symbol", holding.Symbol), zap.String("date", dateStr), zap.Float64("nav", nav))
 			return nav, true, nil
+		default:
+			logger.Debug("mfapi has no NAV for date; falling back to Yahoo",
+				zap.String("symbol", holding.Symbol),
+				zap.Int("scheme_code", *holding.SchemeCode),
+				zap.String("date", dateStr),
+			)
 		}
 	}
 	// Yahoo fallback: fetch a week's closes and pick the requested day.
@@ -199,6 +216,7 @@ func (s *PriceService) GetNavForDate(ctx context.Context, holding domain.Holding
 		return 0, false, err
 	}
 	if price, ok := closes[dateStr]; ok {
+		logger.Debug("NAV from Yahoo fallback", zap.String("symbol", holding.Symbol), zap.String("date", dateStr), zap.Float64("nav", price))
 		return price, true, nil
 	}
 	return 0, false, nil
@@ -245,8 +263,14 @@ func (s *PriceService) fetch(ctx context.Context, symbol string) (_ Quote, retEr
 		LongName:           meta.LongName,
 	}
 	if meta.InstrumentType == "MUTUALFUND" && s.mfapi != nil && isIndianMF(symbol) {
-		if code, ok, err := s.mfapi.SearchScheme(ctx, meta.LongName); err == nil && ok {
+		logger := s.log()
+		if code, ok, err := s.mfapi.SearchScheme(ctx, meta.LongName); err != nil {
+			logger.Warn("scheme_code lookup failed", zap.String("symbol", symbol), zap.String("name", meta.LongName), zap.Error(err))
+		} else if !ok {
+			logger.Debug("scheme_code not found in mfapi", zap.String("symbol", symbol), zap.String("name", meta.LongName))
+		} else {
 			quote.SchemeCode = &code
+			logger.Info("scheme_code resolved", zap.String("symbol", symbol), zap.Int("scheme_code", code))
 		}
 	}
 	return quote, nil

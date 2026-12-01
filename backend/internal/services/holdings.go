@@ -129,8 +129,11 @@ func (s *HoldingsService) Create(ctx context.Context, userId primitive.ObjectID,
 	// Resolve AMFI scheme code for Indian mutual fund holdings.
 	// A lookup failure is non-fatal: the holding saves without a scheme_code.
 	if s.prices != nil {
-		if quote, qErr := s.prices.GetQuote(ctx, holding.Symbol); qErr == nil && quote.SchemeCode != nil {
+		if quote, qErr := s.prices.GetQuote(ctx, holding.Symbol); qErr != nil {
+			logger.Warn("scheme_code lookup skipped on create: price fetch failed", zap.String("symbol", holding.Symbol), zap.Error(qErr))
+		} else if quote.SchemeCode != nil {
 			holding.SchemeCode = quote.SchemeCode
+			logger.Info("scheme_code resolved on create", zap.String("symbol", holding.Symbol), zap.Int("scheme_code", *quote.SchemeCode))
 		}
 	}
 
@@ -318,11 +321,17 @@ func (s *HoldingsService) autoSchemeCode(ctx context.Context, userId, id primiti
 		return updated
 	}
 	quote, qErr := s.prices.GetQuote(ctx, updated.Symbol)
-	if qErr != nil || quote.SchemeCode == nil {
+	if qErr != nil {
+		logger.Warn("scheme_code lookup skipped: price fetch failed", zap.String("id", idHex), zap.String("symbol", updated.Symbol), zap.Error(qErr))
+		return updated
+	}
+	if quote.SchemeCode == nil {
+		logger.Debug("scheme_code not resolved: mfapi returned no code", zap.String("id", idHex), zap.String("symbol", updated.Symbol))
 		return updated
 	}
 	schemeUpdated, sErr := s.store.SetSchemeCodeForSymbol(ctx, userId, id, updated.Symbol, *quote.SchemeCode)
 	if sErr == nil {
+		logger.Info("scheme_code stored on edit", zap.String("id", idHex), zap.String("symbol", updated.Symbol), zap.Int("scheme_code", *quote.SchemeCode))
 		return schemeUpdated
 	}
 	if !errors.Is(sErr, persistence.ErrNotFound) {
