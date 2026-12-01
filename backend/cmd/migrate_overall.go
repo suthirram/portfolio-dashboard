@@ -47,7 +47,7 @@ func runMigrateOverall(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	backfill := services.NewOverallBackfill(store.Snapshots, store.Overall, services.NewPriceService(logger), logger)
+	backfill := services.NewOverallBackfill(store.Snapshots, store.Overall, services.NewPriceService(logger, services.NewMfapiClient()), logger)
 	opts := services.OverallBackfillOptions{DryRun: flagOverallDryRun, Rebuild: flagOverallRebuild}
 	for _, userId := range userIds {
 		report, err := backfill.RunUser(ctx, userId, opts)

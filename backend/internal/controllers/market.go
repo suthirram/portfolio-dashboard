@@ -22,12 +22,22 @@ func (h *Controller) GetPrices(ctx context.Context, _ api.GetPricesRequestObject
 
 func (h *Controller) GetMarketPrice(ctx context.Context, request api.GetMarketPriceRequestObject) (api.GetMarketPriceResponseObject, error) {
 	symbol := request.Params.Symbol
-	price, currency, err := h.priceService.GetPrice(ctx, symbol)
+	quote, err := h.priceService.GetQuote(ctx, symbol)
 	if err != nil {
 		errMsg := err.Error()
 		return api.GetMarketPrice502JSONResponse{BadGatewayJSONResponse: api.BadGatewayJSONResponse{Error: &errMsg}}, nil
 	}
-	return api.GetMarketPrice200JSONResponse{Symbol: &symbol, Price: &price, Currency: &currency}, nil
+	var instrumentType *string
+	if quote.InstrumentType != "" {
+		instrumentType = &quote.InstrumentType
+	}
+	return api.GetMarketPrice200JSONResponse{
+		Symbol:         &symbol,
+		Price:          &quote.Price,
+		Currency:       &quote.Currency,
+		InstrumentType: instrumentType,
+		SchemeCode:     quote.SchemeCode,
+	}, nil
 }
 
 // GetMarketProfile answers 200 even when Yahoo is unavailable (the status says

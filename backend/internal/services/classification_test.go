@@ -258,7 +258,7 @@ func TestHoldingsService_Create_ClassifiesBeforeInsert(t *testing.T) {
 			mtest.CreateSuccessResponse(), // insert
 		)
 		store := persistence.New(mt.DB)
-		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil)
+		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil, nil)
 
 		got, err := service.Create(context.Background(), userId, api.HoldingInput{Script: "TCS", Symbol: new("tcs.ns"), Exchange: "NSE", Type: "stock"})
 		if err != nil {
@@ -278,7 +278,7 @@ func TestHoldingsService_Create_ClassifiesBeforeInsert(t *testing.T) {
 		profiles := &stubProfiles{profile: CompanyProfile{Status: ProfileUnavailable, SessionUnavailable: true}}
 		mt.AddMockResponses(mtest.CreateSuccessResponse()) // insert only: no sector, no owner lookup
 		store := persistence.New(mt.DB)
-		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil)
+		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil, nil)
 
 		got, err := service.Create(context.Background(), primitive.NewObjectID(), api.HoldingInput{Script: "TCS", Symbol: new("TCS.NS"), Exchange: "NSE", Type: "stock"})
 		if err != nil {
@@ -300,7 +300,7 @@ func TestHoldingsService_Create_ClassifiesBeforeInsert(t *testing.T) {
 		profiles := &stubProfiles{}
 		mt.AddMockResponses(mtest.CreateSuccessResponse())
 		store := persistence.New(mt.DB)
-		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil)
+		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil, nil)
 
 		if _, err := service.Create(context.Background(), primitive.NewObjectID(), api.HoldingInput{Script: "Private", Exchange: "OTHER", Type: "stock"}); err != nil {
 			t.Fatalf("Create: %v", err)
@@ -327,7 +327,7 @@ func TestHoldingsService_Update_Reclassification(t *testing.T) {
 			mtest.CreateSuccessResponse(bson.E{Key: "value", Value: classifiedHoldingDoc(userId, holdingId, "ITC.NS", renamed)}),
 		)
 		store := persistence.New(mt.DB)
-		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil)
+		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil, nil)
 
 		got, found, err := service.Update(context.Background(), userId, holdingId.Hex(), api.HoldingInput{Script: "ITC", Symbol: new("ITC.NS"), Exchange: "NSE", Type: "stock", Notes: new("long term")})
 		if err != nil || !found {
@@ -352,7 +352,7 @@ func TestHoldingsService_Update_Reclassification(t *testing.T) {
 			mtest.CreateSuccessResponse(bson.E{Key: "value", Value: classifiedHoldingDoc(userId, holdingId, "HINDUNILVR.NS", reclassified)}),
 		)
 		store := persistence.New(mt.DB)
-		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil)
+		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil, nil)
 
 		got, found, err := service.Update(context.Background(), userId, holdingId.Hex(), api.HoldingInput{Script: "HUL", Symbol: new("HINDUNILVR.NS"), Exchange: "NSE", Type: "stock"})
 		if err != nil || !found {
@@ -398,7 +398,7 @@ func TestHoldingsService_Update_Reclassification(t *testing.T) {
 			mtest.CreateSuccessResponse(bson.E{Key: "value", Value: reclassified}),
 		)
 		store := persistence.New(mt.DB)
-		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil)
+		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil, nil)
 
 		got, found, err := service.Update(context.Background(), userId, holdingId.Hex(), api.HoldingInput{Script: "Nifty BeES", Symbol: new("NIFTYBEES.NS"), Exchange: "NSE", Type: "etf"})
 		if err != nil || !found {
@@ -420,7 +420,7 @@ func TestHoldingsService_Update_Reclassification(t *testing.T) {
 		profiles := &stubProfiles{}
 		mt.AddMockResponses(mtest.CreateCursorResponse(0, mt.DB.Name()+".holdings", mtest.FirstBatch))
 		store := persistence.New(mt.DB)
-		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil)
+		service := NewHoldingsService(store.Holdings, store.Transactions, profiles, nil, nil)
 
 		_, found, err := service.Update(context.Background(), primitive.NewObjectID(), primitive.NewObjectID().Hex(), api.HoldingInput{Script: "X", Symbol: new("X.NS"), Exchange: "NSE", Type: "stock"})
 		if err != nil || found {
@@ -509,7 +509,7 @@ func TestHoldingsService_ConfirmClassification(t *testing.T) {
 			mtest.CreateSuccessResponse(bson.E{Key: "value", Value: confirmed}),
 		)
 		store := persistence.New(mt.DB)
-		service := NewHoldingsService(store.Holdings, store.Transactions, nil, nil)
+		service := NewHoldingsService(store.Holdings, store.Transactions, nil, nil, nil)
 
 		got, found, err := service.ConfirmClassification(context.Background(), userId, holdingId.Hex(), "stock", new("fmcg"))
 		if err != nil || !found {
@@ -538,7 +538,7 @@ func TestHoldingsService_ConfirmClassification(t *testing.T) {
 			mtest.CreateSuccessResponse(bson.E{Key: "value", Value: itc}),
 		)
 		store := persistence.New(mt.DB)
-		service := NewHoldingsService(store.Holdings, store.Transactions, nil, nil)
+		service := NewHoldingsService(store.Holdings, store.Transactions, nil, nil, nil)
 
 		if _, _, err := service.ConfirmClassification(context.Background(), userId, holdingId.Hex(), "stock", new("consumer defensive")); err != nil {
 			t.Fatalf("ConfirmClassification: %v", err)
@@ -555,7 +555,7 @@ func TestHoldingsService_ConfirmClassification(t *testing.T) {
 	mt.Run("another owner's holding is not found", func(mt *mtest.T) {
 		mt.AddMockResponses(mtest.CreateCursorResponse(0, mt.DB.Name()+".holdings", mtest.FirstBatch))
 		store := persistence.New(mt.DB)
-		service := NewHoldingsService(store.Holdings, store.Transactions, nil, nil)
+		service := NewHoldingsService(store.Holdings, store.Transactions, nil, nil, nil)
 
 		_, found, err := service.ConfirmClassification(context.Background(), primitive.NewObjectID(), primitive.NewObjectID().Hex(), "stock", nil)
 		if err != nil || found {
@@ -570,7 +570,7 @@ func TestHoldingsService_ConfirmClassification(t *testing.T) {
 			mtest.CreateSuccessResponse(bson.E{Key: "value", Value: nil}),
 		)
 		store := persistence.New(mt.DB)
-		service := NewHoldingsService(store.Holdings, store.Transactions, nil, nil)
+		service := NewHoldingsService(store.Holdings, store.Transactions, nil, nil, nil)
 
 		_, _, err := service.ConfirmClassification(context.Background(), userId, holdingId.Hex(), "etf", nil)
 		if !errors.Is(err, ErrClassificationConflict) {

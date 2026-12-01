@@ -1540,6 +1540,8 @@ export interface components {
              */
             currency: "INR" | "EUR";
             notes?: string;
+            /** @description AMFI scheme code from mfapi.in; set automatically for Indian mutual fund holdings */
+            scheme_code?: number | null;
             /** @description Whether an opening-balance event seeds this holding (drives the opening-date prompt) */
             has_opening?: boolean;
             /**
@@ -3427,6 +3429,10 @@ export interface operations {
                         /** Format: double */
                         price?: number;
                         currency?: string;
+                        /** @description Yahoo Finance instrumentType (e.g. "MUTUALFUND", "EQUITY") */
+                        instrument_type?: string | null;
+                        /** @description AMFI scheme code from mfapi.in; non-null only for Indian MFs */
+                        scheme_code?: number | null;
                     };
                 };
             };

@@ -5675,9 +5675,15 @@ type GetMarketPriceResponseObject interface {
 }
 
 type GetMarketPrice200JSONResponse struct {
-	Currency *string  `json:"currency,omitempty"`
-	Price    *float64 `json:"price,omitempty"`
-	Symbol   *string  `json:"symbol,omitempty"`
+	Currency *string `json:"currency,omitempty"`
+
+	// InstrumentType Yahoo Finance instrumentType (e.g. "MUTUALFUND", "EQUITY")
+	InstrumentType *string  `json:"instrument_type,omitempty"`
+	Price          *float64 `json:"price,omitempty"`
+
+	// SchemeCode AMFI scheme code from mfapi.in; non-null only for Indian MFs
+	SchemeCode *int    `json:"scheme_code,omitempty"`
+	Symbol     *string `json:"symbol,omitempty"`
 }
 
 func (response GetMarketPrice200JSONResponse) VisitGetMarketPriceResponse(w http.ResponseWriter) error {

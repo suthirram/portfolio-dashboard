@@ -22,7 +22,7 @@ type overallBackfillStep struct {
 }
 
 func newOverallBackfillStep(store *persistence.Store, logger *zap.Logger) overallBackfillStep {
-	backfill := services.NewOverallBackfill(store.Snapshots, store.Overall, services.NewPriceService(logger), logger)
+	backfill := services.NewOverallBackfill(store.Snapshots, store.Overall, services.NewPriceService(logger, services.NewMfapiClient()), logger)
 	return overallBackfillStep{store: store, backfill: backfill, logger: logger}
 }
 
