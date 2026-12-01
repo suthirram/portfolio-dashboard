@@ -237,6 +237,9 @@ func (s *HoldingsService) Update(ctx context.Context, userId primitive.ObjectID,
 	if input.Notes != nil {
 		update = append(update, bson.E{Key: "notes", Value: *input.Notes})
 	}
+	if input.SchemeCode != nil {
+		update = append(update, bson.E{Key: "scheme_code", Value: *input.SchemeCode})
+	}
 
 	updated, err := s.store.UpdateScopedAndReturn(ctx, userId, id, update)
 	if err != nil {

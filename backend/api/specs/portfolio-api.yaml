@@ -784,6 +784,10 @@ components:
           format: date
           nullable: true
           description: Effective date of the opening balance; sets the holding's opening event date when provided
+        scheme_code:
+          type: integer
+          nullable: true
+          description: AMFI scheme code (mfapi.in); set automatically on create for Indian MF/ETF symbols, overridable on update
 
     HoldingWithPrice:
       allOf:
