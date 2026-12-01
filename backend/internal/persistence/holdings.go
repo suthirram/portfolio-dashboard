@@ -207,6 +207,7 @@ func (s *HoldingStore) ListMFWithoutSchemeCode(ctx context.Context, userId primi
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 	filter := scopedFilter(userId, bson.M{
+		"type":        bson.M{"$in": []string{"etf", "mutual_fund"}},
 		"symbol":      bson.M{"$regex": `\.(BO|NS)$`},
 		"scheme_code": bson.M{"$exists": false},
 	})
