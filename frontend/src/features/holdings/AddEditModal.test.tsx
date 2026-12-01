@@ -152,3 +152,71 @@ describe('AddEditModal numeric input', () => {
     expect(api.createHolding).not.toHaveBeenCalled()
   })
 })
+
+describe('AddEditModal scheme_code AMFI field', () => {
+  beforeEach(() => { vi.clearAllMocks() })
+
+  const mfHolding = (schemeCode?: number): HoldingWithPrice => ({
+    id: 'h-mf',
+    script: 'ICICI Nifty Next 50',
+    symbol: '0p0000xuys.BO',
+    type: 'mutual_fund',
+    currency: 'INR',
+    stocks_owned: 100,
+    avg_cost_price: 64,
+    realized_pnl: 0,
+    ...(schemeCode != null ? { scheme_code: schemeCode } : {}),
+  })
+
+  it('renders read-only when scheme_code is already set', () => {
+    render(<AddEditModal holding={mfHolding(120716)} onClose={() => {}} onSaved={() => {}} />)
+    const input = screen.getByLabelText('AMFI Scheme Code') as HTMLInputElement
+    expect(input.readOnly).toBe(true)
+    expect(input).toHaveValue(120716)
+    expect(screen.queryByText(/api\.mfapi\.in/)).toBeNull()
+  })
+
+  it('renders editable with lookup guide when scheme_code is absent', () => {
+    render(<AddEditModal holding={mfHolding()} onClose={() => {}} onSaved={() => {}} />)
+    const input = screen.getByLabelText('AMFI Scheme Code') as HTMLInputElement
+    expect(input.readOnly).toBe(false)
+    expect(screen.getByText(/api\.mfapi\.in/)).toBeInTheDocument()
+  })
+
+  it('submits the existing code unchanged when field is read-only', async () => {
+    render(<AddEditModal holding={mfHolding(120716)} onClose={() => {}} onSaved={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(api.updateHolding).toHaveBeenCalledOnce())
+    expect(api.updateHolding).toHaveBeenCalledWith('h-mf',
+      expect.objectContaining({ scheme_code: 120716 }), undefined)
+  })
+
+  it('submits a user-entered code when field was blank', async () => {
+    render(<AddEditModal holding={mfHolding()} onClose={() => {}} onSaved={() => {}} />)
+    fireEvent.change(screen.getByLabelText('AMFI Scheme Code'), { target: { value: '120716' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(api.updateHolding).toHaveBeenCalledOnce())
+    expect(api.updateHolding).toHaveBeenCalledWith('h-mf',
+      expect.objectContaining({ scheme_code: 120716 }), undefined)
+  })
+
+  it('omits scheme_code from the payload when the field is left blank', async () => {
+    render(<AddEditModal holding={mfHolding()} onClose={() => {}} onSaved={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(api.updateHolding).toHaveBeenCalledOnce())
+    const [, payload] = vi.mocked(api.updateHolding).mock.calls[0]
+    expect(payload).not.toHaveProperty('scheme_code')
+  })
+
+  it('is hidden for non-Indian holdings', () => {
+    const stock: HoldingWithPrice = { id: 'h2', script: 'Apple', symbol: 'AAPL', type: 'stock', currency: 'INR', stocks_owned: 1, avg_cost_price: 150, realized_pnl: 0 }
+    render(<AddEditModal holding={stock} onClose={() => {}} onSaved={() => {}} />)
+    expect(screen.queryByLabelText('AMFI Scheme Code')).toBeNull()
+  })
+
+  it('is hidden for Indian stocks (not ETF/MF)', () => {
+    const stock: HoldingWithPrice = { id: 'h3', script: 'TCS', symbol: 'TCS.NS', type: 'stock', currency: 'INR', stocks_owned: 10, avg_cost_price: 3400, realized_pnl: 0 }
+    render(<AddEditModal holding={stock} onClose={() => {}} onSaved={() => {}} />)
+    expect(screen.queryByLabelText('AMFI Scheme Code')).toBeNull()
+  })
+})
