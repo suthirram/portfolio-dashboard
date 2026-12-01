@@ -33,6 +33,7 @@ type Quote struct {
 	Currency           string
 	PreviousClosePrice *float64
 	InstrumentType     string
+	LongName           string
 	SchemeCode         *int
 }
 
@@ -240,6 +241,7 @@ func (s *PriceService) fetch(ctx context.Context, symbol string) (_ Quote, retEr
 		Currency:           meta.Currency,
 		PreviousClosePrice: previousClose,
 		InstrumentType:     meta.InstrumentType,
+		LongName:           meta.LongName,
 	}
 	if meta.InstrumentType == "MUTUALFUND" && s.mfapi != nil && isIndianMF(symbol) {
 		if code, ok, err := s.mfapi.SearchScheme(ctx, meta.LongName); err == nil && ok {

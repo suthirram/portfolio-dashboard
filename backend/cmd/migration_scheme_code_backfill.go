@@ -25,19 +25,22 @@ const schemeCodeBatch = 50
 // retry them (the filter still matches). The cursor is a stringified batch count.
 type schemeCodeBackfillStep struct {
 	store  *persistence.Store
-	prices services.PriceFetcher
+	prices *services.PriceService
+	mfapi  *services.MfapiClient
 	logger *zap.Logger
 }
 
 func newSchemeCodeBackfillStep(store *persistence.Store, logger *zap.Logger) schemeCodeBackfillStep {
+	mfapi := services.NewMfapiClient()
 	return schemeCodeBackfillStep{
 		store:  store,
-		prices: services.NewPriceService(logger, services.NewMfapiClient()),
+		prices: services.NewPriceService(logger, mfapi),
+		mfapi:  mfapi,
 		logger: logger,
 	}
 }
 
-func (schemeCodeBackfillStep) Version() string { return "20261201_02" }
+func (schemeCodeBackfillStep) Version() string { return "20261201_03" }
 
 func (s schemeCodeBackfillStep) Run(ctx context.Context, cursor *string) (*string, error) {
 	userIds, err := sectorBackfillUsers(ctx, s.store.Users, primitive.ObjectID{})
@@ -57,8 +60,12 @@ func (s schemeCodeBackfillStep) Run(ctx context.Context, cursor *string) (*strin
 				// Save progress: return a cursor so the runner calls us again.
 				return schemeCodeCursor(cursor), nil
 			}
-			// GetQuote → Yahoo gives LongName → mfapi SearchScheme internally.
-			// Same path as HoldingsService.Create so informal Script names never drive the lookup.
+			// Fetch Yahoo quote to get the proper LongName (e.g. "ICICI Prudential
+			// Nifty Next 50 Index Fund - Direct Plan - Growth"). This is more
+			// reliable than holding.Script (user-entered, often informal).
+			// We call mfapi.SearchScheme directly with LongName, bypassing the
+			// instrumentType gate in GetQuote — the DB type already tells us this
+			// is an ETF/MF and should have a scheme code.
 			quote, err := s.prices.GetQuote(ctx, holding.Symbol)
 			if err != nil {
 				s.logger.Warn("scheme_code backfill: price fetch failed",
@@ -68,21 +75,34 @@ func (s schemeCodeBackfillStep) Run(ctx context.Context, cursor *string) (*strin
 				continue
 			}
 			matched++
-			if quote.SchemeCode == nil {
-				s.logger.Info("scheme_code backfill: no match from mfapi",
+			searchTerm := quote.LongName
+			if searchTerm == "" {
+				searchTerm = holding.Script
+			}
+			code, ok, err := s.mfapi.SearchScheme(ctx, searchTerm)
+			if err != nil {
+				s.logger.Warn("scheme_code backfill: mfapi search failed",
 					zap.String("symbol", holding.Symbol),
-					zap.String("script", holding.Script),
+					zap.String("search_term", searchTerm),
+					zap.Error(err),
 				)
 				continue
 			}
-			if err := s.store.Holdings.SetSchemeCode(ctx, userId, holding.ID, *quote.SchemeCode); err != nil {
+			if !ok {
+				s.logger.Info("scheme_code backfill: no match from mfapi",
+					zap.String("symbol", holding.Symbol),
+					zap.String("search_term", searchTerm),
+				)
+				continue
+			}
+			if err := s.store.Holdings.SetSchemeCode(ctx, userId, holding.ID, code); err != nil {
 				return nil, fmt.Errorf("set scheme_code on %s: %w", holding.ID.Hex(), err)
 			}
 			written++
 			s.logger.Info("scheme_code backfill: wrote",
 				zap.String("symbol", holding.Symbol),
-				zap.String("script", holding.Script),
-				zap.Int("scheme_code", *quote.SchemeCode),
+				zap.String("search_term", searchTerm),
+				zap.Int("scheme_code", code),
 			)
 		}
 	}

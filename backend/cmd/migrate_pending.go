@@ -23,7 +23,7 @@ func migrationSteps(store *persistence.Store, logger *zap.Logger) []migration.St
 		newSectorBackfillStep(store, logger),     // 20261116_01
 		newUiModeStep(store, logger),             // 20261118_01
 		newOverallBackfillStep(store, logger),    // 20261118_02
-		newSchemeCodeBackfillStep(store, logger), // 20261201_02
+		newSchemeCodeBackfillStep(store, logger), // 20261201_03
 	}
 }
 
