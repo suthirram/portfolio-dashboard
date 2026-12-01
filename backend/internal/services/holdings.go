@@ -294,6 +294,24 @@ func (s *HoldingsService) Update(ctx context.Context, userId primitive.ObjectID,
 		}
 	}
 
+	// Auto-resolve AMFI scheme code when unset or when the symbol changed.
+	// Skipped when the caller explicitly supplied a scheme_code (their value
+	// was already written above). Non-fatal: a lookup failure leaves the stored
+	// scheme_code unchanged.
+	if s.prices != nil && input.SchemeCode == nil {
+		symbolChanged := s.profiles != nil && identityChanged(previous, updated)
+		if updated.SchemeCode == nil || symbolChanged {
+			if quote, qErr := s.prices.GetQuote(ctx, updated.Symbol); qErr == nil && quote.SchemeCode != nil {
+				schemeDoc := bson.D{{Key: "scheme_code", Value: *quote.SchemeCode}}
+				if schemeUpdated, sErr := s.store.UpdateScopedAndReturn(ctx, userId, id, schemeDoc); sErr == nil {
+					updated = schemeUpdated
+				} else {
+					logger.Error("store scheme_code on edit failed", zap.String("id", idHex), zap.Error(sErr))
+				}
+			}
+		}
+	}
+
 	logger.Info("holding updated", zap.String("id", idHex))
 	return HoldingToAPI(updated), true, nil
 }
