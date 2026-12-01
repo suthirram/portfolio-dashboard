@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.uber.org/zap"
@@ -40,7 +41,7 @@ func newSchemeCodeBackfillStep(store *persistence.Store, logger *zap.Logger) sch
 	}
 }
 
-func (schemeCodeBackfillStep) Version() string { return "20261201_04" }
+func (schemeCodeBackfillStep) Version() string { return "20261201_06" }
 
 func (s schemeCodeBackfillStep) Run(ctx context.Context, cursor *string) (*string, error) {
 	userIds, err := sectorBackfillUsers(ctx, s.store.Users, primitive.ObjectID{})
@@ -79,7 +80,12 @@ func (s schemeCodeBackfillStep) Run(ctx context.Context, cursor *string) (*strin
 			if searchTerm == "" {
 				searchTerm = holding.Script
 			}
-			code, ok, err := s.mfapi.SearchScheme(ctx, searchTerm)
+			// 0P... Yahoo tickers give abbreviated LongNames (e.g. "UTI Nifty 50
+			// Index Fund Dir Gr"). Three attempts in order:
+			//   1. Full LongName
+			//   2. First 5 words of LongName (strips trailing "Dir Gr", "Idx DirGr")
+			//   3. holding.Script (user-entered; informal but often recognisable)
+			code, ok, err := s.searchWithFallback(ctx, searchTerm, holding.Script)
 			if err != nil {
 				s.logger.Warn("scheme_code backfill: mfapi search failed",
 					zap.String("symbol", holding.Symbol),
@@ -113,6 +119,43 @@ func (s schemeCodeBackfillStep) Run(ctx context.Context, cursor *string) (*strin
 		zap.Int("written", written),
 	)
 	return nil, nil // nil cursor = step complete
+}
+
+// searchWithFallback tries up to three queries in order, returning on the first
+// hit. This handles 0P Yahoo tickers whose LongName Yahoo abbreviates:
+//  1. full LongName
+//  2. first 5 words (strips trailing "Dir Gr", "Idx DirGr", etc.)
+//  3. user-entered script (informal but often recognisable by mfapi)
+func (s schemeCodeBackfillStep) searchWithFallback(ctx context.Context, longName, script string) (int, bool, error) {
+	for _, term := range searchCandidates(longName, script) {
+		code, ok, err := s.mfapi.SearchScheme(ctx, term)
+		if err != nil {
+			return 0, false, err
+		}
+		if ok {
+			return code, true, nil
+		}
+	}
+	return 0, false, nil
+}
+
+func searchCandidates(longName, script string) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s != "" && !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	add(longName)
+	words := strings.Fields(longName)
+	if len(words) > 5 {
+		add(strings.Join(words[:5], " "))
+	}
+	add(script)
+	return out
 }
 
 func schemeCodeCursor(cursor *string) *string {
