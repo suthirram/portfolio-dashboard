@@ -299,21 +299,36 @@ func (s *HoldingsService) Update(ctx context.Context, userId primitive.ObjectID,
 	// was already written above). Non-fatal: a lookup failure leaves the stored
 	// scheme_code unchanged.
 	if s.prices != nil && input.SchemeCode == nil {
-		symbolChanged := s.profiles != nil && identityChanged(previous, updated)
-		if updated.SchemeCode == nil || symbolChanged {
-			if quote, qErr := s.prices.GetQuote(ctx, updated.Symbol); qErr == nil && quote.SchemeCode != nil {
-				schemeDoc := bson.D{{Key: "scheme_code", Value: *quote.SchemeCode}}
-				if schemeUpdated, sErr := s.store.UpdateScopedAndReturn(ctx, userId, id, schemeDoc); sErr == nil {
-					updated = schemeUpdated
-				} else {
-					logger.Error("store scheme_code on edit failed", zap.String("id", idHex), zap.Error(sErr))
-				}
-			}
-		}
+		updated = s.autoSchemeCode(ctx, userId, id, idHex, previous, updated)
 	}
 
 	logger.Info("holding updated", zap.String("id", idHex))
 	return HoldingToAPI(updated), true, nil
+}
+
+// autoSchemeCode auto-resolves the AMFI scheme code for the holding when it is
+// missing or when the symbol changed. The write is guarded on the current
+// symbol (compare-and-set) so a concurrent symbol edit cannot associate this
+// lookup's code with a different fund. ErrNotFound on the write means the
+// symbol raced ahead — treated as a benign no-op, not an error.
+func (s *HoldingsService) autoSchemeCode(ctx context.Context, userId, id primitive.ObjectID, idHex string, previous, updated domain.Holding) domain.Holding {
+	logger := s.log(ctx)
+	symbolChanged := s.profiles != nil && identityChanged(previous, updated)
+	if updated.SchemeCode != nil && !symbolChanged {
+		return updated
+	}
+	quote, qErr := s.prices.GetQuote(ctx, updated.Symbol)
+	if qErr != nil || quote.SchemeCode == nil {
+		return updated
+	}
+	schemeUpdated, sErr := s.store.SetSchemeCodeForSymbol(ctx, userId, id, updated.Symbol, *quote.SchemeCode)
+	if sErr == nil {
+		return schemeUpdated
+	}
+	if !errors.Is(sErr, persistence.ErrNotFound) {
+		logger.Error("store scheme_code on edit failed", zap.String("id", idHex), zap.Error(sErr))
+	}
+	return updated
 }
 
 // setOpeningDate stamps the holding's opening event with date as its effective
