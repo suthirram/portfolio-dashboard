@@ -25,6 +25,7 @@ type cachedPrice struct {
 	price              float64
 	currency           string
 	previousClosePrice *float64
+	schemeCode         *int
 	fetchedAt          time.Time
 }
 
@@ -116,7 +117,7 @@ func (s *PriceService) GetQuote(ctx context.Context, symbol string) (_ Quote, re
 			zap.String("symbol", symbol),
 			zap.Float64("price", c.price),
 		)
-		return Quote{Price: c.price, Currency: c.currency, PreviousClosePrice: c.previousClosePrice}, nil
+		return Quote{Price: c.price, Currency: c.currency, PreviousClosePrice: c.previousClosePrice, SchemeCode: c.schemeCode}, nil
 	}
 
 	quote, err := s.fetch(ctx, symbol)
@@ -216,7 +217,7 @@ func (s *PriceService) cacheGet(symbol string) (cachedPrice, bool) {
 func (s *PriceService) cacheSet(symbol string, quote Quote) {
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
-	s.cache[symbol] = cachedPrice{price: quote.Price, currency: quote.Currency, previousClosePrice: quote.PreviousClosePrice, fetchedAt: time.Now()}
+	s.cache[symbol] = cachedPrice{price: quote.Price, currency: quote.Currency, previousClosePrice: quote.PreviousClosePrice, schemeCode: quote.SchemeCode, fetchedAt: time.Now()}
 }
 
 func (s *PriceService) fetch(ctx context.Context, symbol string) (_ Quote, retErr error) {

@@ -189,6 +189,15 @@ func (s *HoldingStore) CanonicalizeCurrency(ctx context.Context) (int64, error) 
 	return result.ModifiedCount, nil
 }
 
+// SetSchemeCodeForSymbol stamps schemeCode onto the holding, but only while
+// its symbol still matches — a compare-and-set that prevents a concurrent
+// symbol edit from associating the wrong fund's AMFI code with the new symbol.
+// Returns ErrNotFound when nothing matched (symbol changed, wrong owner, or
+// wrong id); callers should treat ErrNotFound as a benign race, not an error.
+func (s *HoldingStore) SetSchemeCodeForSymbol(ctx context.Context, userId, id primitive.ObjectID, symbol string, schemeCode int) (domain.Holding, error) {
+	return s.findAndSet(ctx, scopedFilter(userId, bson.M{"_id": id, "symbol": symbol}), bson.M{"scheme_code": schemeCode})
+}
+
 // SetSchemeCode stamps schemeCode onto the holding owned by userId.
 // Used by the scheme_code backfill migration; does not return the updated doc.
 func (s *HoldingStore) SetSchemeCode(ctx context.Context, userId, id primitive.ObjectID, schemeCode int) error {
