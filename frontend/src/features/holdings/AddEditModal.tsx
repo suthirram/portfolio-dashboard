@@ -27,11 +27,18 @@ interface FormState {
   realized_pnl: number | string
   notes: string
   currency: Currency
+  scheme_code: string
 }
 
 const empty: FormState = {
   script: '', symbol: '', exchange: 'NSE', type: 'stock',
   stocks_owned: '', avg_cost_price: '', realized_pnl: '', notes: '', currency: 'INR',
+  scheme_code: '',
+}
+
+function isIndianMFOrETF(symbol: string, type: HoldingType): boolean {
+  return (type === 'mutual_fund' || type === 'etf') &&
+    (symbol.endsWith('.BO') || symbol.endsWith('.NS'))
 }
 
 interface LivePrice {
@@ -85,6 +92,7 @@ export default function AddEditModal({ holding, onClose, onSaved, userId, ownerH
         realized_pnl: holding.realized_pnl ?? '',
         notes: holding.notes || '',
         currency: holding.currency || 'INR',
+        scheme_code: holding.scheme_code != null ? String(holding.scheme_code) : '',
       })
     } else {
       setForm(empty)
@@ -129,6 +137,7 @@ export default function AddEditModal({ holding, onClose, onSaved, userId, ownerH
 
     setLoading(true)
     try {
+      const schemeCodeNum = form.scheme_code.trim() !== '' ? parseInt(form.scheme_code, 10) : undefined
       const payload: HoldingInput = {
         script: form.script.trim(),
         symbol: form.symbol.trim(),
@@ -143,6 +152,7 @@ export default function AddEditModal({ holding, onClose, onSaved, userId, ownerH
         realized_pnl: realizedPnL,
         currency: form.currency,
         notes: form.notes.trim(),
+        ...(isEdit && schemeCodeNum != null && !Number.isNaN(schemeCodeNum) ? { scheme_code: schemeCodeNum } : {}),
       }
       const saved = holding?.id ? await api.updateHolding(holding.id, payload, userId) : await api.createHolding(payload, userId)
       onPersisted?.()
@@ -274,6 +284,23 @@ export default function AddEditModal({ holding, onClose, onSaved, userId, ownerH
               <label htmlFor="holding-notes" style={LABEL}>Notes</label>
               <textarea id="holding-notes" style={{ ...INPUT, resize: 'vertical', minHeight: 60 }} value={form.notes} onChange={set('notes')} placeholder="Optional notes…" />
             </div>
+
+            {isEdit && isIndianMFOrETF(form.symbol, form.type) && (
+              <div>
+                <label htmlFor="holding-scheme-code" style={LABEL}>AMFI Scheme Code</label>
+                <input
+                  id="holding-scheme-code"
+                  type="number"
+                  style={INPUT}
+                  value={form.scheme_code}
+                  onChange={set('scheme_code')}
+                  placeholder="e.g. 140088"
+                />
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                  Look up: <code style={{ userSelect: 'all' }}>api.mfapi.in/mf/search?q=fund+name</code>
+                </div>
+              </div>
+            )}
           </div>
 
           {err && <div style={{ color: 'var(--red)', fontSize: 12, marginTop: 10 }}>{err}</div>}

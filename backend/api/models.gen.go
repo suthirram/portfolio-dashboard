@@ -1211,7 +1211,10 @@ type HoldingInput struct {
 	OpeningDate *openapi_types.Date `json:"opening_date,omitempty"`
 
 	// RealizedPnl Opening realized P&L seed (legacy carry); new sells derive this from the ledger
-	RealizedPnl *float64         `json:"realized_pnl,omitempty"`
+	RealizedPnl *float64 `json:"realized_pnl,omitempty"`
+
+	// SchemeCode AMFI scheme code (mfapi.in); set automatically on create for Indian MF/ETF symbols, overridable on update
+	SchemeCode  *int             `json:"scheme_code,omitempty"`
 	Script      string           `json:"script"`
 	StocksOwned *float64         `json:"stocks_owned,omitempty"`
 	Symbol      *string          `json:"symbol,omitempty"`

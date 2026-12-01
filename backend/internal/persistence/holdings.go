@@ -189,6 +189,46 @@ func (s *HoldingStore) CanonicalizeCurrency(ctx context.Context) (int64, error) 
 	return result.ModifiedCount, nil
 }
 
+// SetSchemeCode stamps schemeCode onto the holding owned by userId.
+// Used by the scheme_code backfill migration; does not return the updated doc.
+func (s *HoldingStore) SetSchemeCode(ctx context.Context, userId, id primitive.ObjectID, schemeCode int) error {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	res, err := s.col.UpdateOne(ctx,
+		scopedFilter(userId, bson.M{"_id": id}),
+		bson.M{"$set": bson.M{"scheme_code": schemeCode}},
+	)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ListMFWithoutSchemeCode returns all holdings for userId that are Indian MF
+// symbols (.BO or .NS suffix) and have no scheme_code stored yet.
+func (s *HoldingStore) ListMFWithoutSchemeCode(ctx context.Context, userId primitive.ObjectID) ([]domain.Holding, error) {
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	filter := scopedFilter(userId, bson.M{
+		"type":        bson.M{"$in": []string{"etf", "mutual_fund"}},
+		"symbol":      bson.M{"$regex": `\.(BO|NS)$`},
+		"scheme_code": bson.M{"$exists": false},
+	})
+	cur, err := s.col.Find(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = cur.Close(ctx) }()
+	var holdings []domain.Holding
+	if err := cur.All(ctx, &holdings); err != nil {
+		return nil, err
+	}
+	return holdings, nil
+}
+
 // MoveAliases makes keys aliases of holdingId only: pulled from userId's
 // other holdings, added to this one (DD-005 §2.3).
 func (s *HoldingStore) MoveAliases(ctx context.Context, userId, holdingId primitive.ObjectID, keys []string) error {

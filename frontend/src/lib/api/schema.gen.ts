@@ -1590,6 +1590,8 @@ export interface components {
              * @description Effective date of the opening balance; sets the holding's opening event date when provided
              */
             opening_date?: string | null;
+            /** @description AMFI scheme code (mfapi.in); set automatically on create for Indian MF/ETF symbols, overridable on update */
+            scheme_code?: number | null;
         };
         Error: {
             error?: string;
