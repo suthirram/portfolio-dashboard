@@ -194,11 +194,17 @@ func (s *HoldingStore) CanonicalizeCurrency(ctx context.Context) (int64, error) 
 func (s *HoldingStore) SetSchemeCode(ctx context.Context, userId, id primitive.ObjectID, schemeCode int) error {
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
-	_, err := s.col.UpdateOne(ctx,
+	res, err := s.col.UpdateOne(ctx,
 		scopedFilter(userId, bson.M{"_id": id}),
 		bson.M{"$set": bson.M{"scheme_code": schemeCode}},
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // ListMFWithoutSchemeCode returns all holdings for userId that are Indian MF
