@@ -37,7 +37,7 @@ func newSchemeCodeBackfillStep(store *persistence.Store, logger *zap.Logger) sch
 	}
 }
 
-func (schemeCodeBackfillStep) Version() string { return "20261201_01" }
+func (schemeCodeBackfillStep) Version() string { return "20261201_02" }
 
 func (s schemeCodeBackfillStep) Run(ctx context.Context, cursor *string) (*string, error) {
 	userIds, err := sectorBackfillUsers(ctx, s.store.Users, primitive.ObjectID{})
