@@ -291,14 +291,17 @@ export default function AddEditModal({ holding, onClose, onSaved, userId, ownerH
                 <input
                   id="holding-scheme-code"
                   type="number"
-                  style={INPUT}
+                  style={{ ...INPUT, ...(holding?.scheme_code != null ? { color: 'var(--text-muted)', cursor: 'default' } : {}) }}
                   value={form.scheme_code}
                   onChange={set('scheme_code')}
                   placeholder="e.g. 140088"
+                  readOnly={holding?.scheme_code != null}
                 />
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                  Look up: <code style={{ userSelect: 'all' }}>api.mfapi.in/mf/search?q=fund+name</code>
-                </div>
+                {holding?.scheme_code == null && (
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                    Look up: <code style={{ userSelect: 'all' }}>api.mfapi.in/mf/search?q=fund+name</code>
+                  </div>
+                )}
               </div>
             )}
           </div>
