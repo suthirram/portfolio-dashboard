@@ -57,7 +57,7 @@ it('opens a breakdown dialog for every card', () => {
   fireEvent.click(dialogOpener('Total profit & loss'))
   dialog = within(screen.getByRole('dialog', { name: 'Profit and loss breakdown' }))
   // Column headers include P/L %.
-  expect(dialog.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Asset', 'Unrealised', 'Realised', 'P/L %'])
+  expect(dialog.getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Asset', 'Unrealised', 'Realised', 'P/L %'])
   // EUR equities: unrealised €20 on invested €80 = +25.00%.
   expect(dialog.getByRole('row', { name: /EUR equities/ })).toHaveTextContent('+€20.00€3.00+25.00%')
   // Gold row present for reference; card total excludes it. Gold: ₹1000 on ₹4000 = +25.00%.
