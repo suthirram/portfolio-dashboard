@@ -195,8 +195,8 @@ func TestTransactionsService_InvestmentDelta(t *testing.T) {
 		}
 	})
 
-	mt.Run("a year before 2020 or after this year is invalid", func(mt *mtest.T) {
-		for _, year := range []int{2019, 2027} {
+	mt.Run("a year before 2000 or after this year is invalid", func(mt *mtest.T) {
+		for _, year := range []int{1999, 2027} {
 			if _, err := service(mt).InvestmentDelta(context.Background(), userId, year, nil); !errors.Is(err, ErrValidation) {
 				t.Errorf("year %d: err %v; want ErrValidation", year, err)
 			}
