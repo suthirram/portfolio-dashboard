@@ -22,7 +22,7 @@ beforeEach(() => {
   state.mode = 'ui2'
   state.goldEnabled = false
   state.rows = [{
-    id: 'inr', script: 'Example', currency: 'INR', stocks_owned: 1, avg_cost_price: 80,
+    id: 'inr', symbol: 'EXAMPLE.NS', script: 'Example', currency: 'INR', stocks_owned: 1, avg_cost_price: 80,
     cost_price: 80, current_value: 100, unrealized_pnl: 20, current_price: 100, previous_close_price: 100,
     realized_pnl: 5, total_dividends: 2,
   }]
@@ -38,17 +38,28 @@ const withGold = (metrics: Partial<GoldMetrics>) => {
   vi.mocked(api.getGoldMetrics).mockResolvedValueOnce(metrics as GoldMetrics)
 }
 
-it('uses the dashboard values and shows a failed quote as an unavailable valuation', () => {
+it('falls back to cost when a quote fails and warns the user with the broken symbol', () => {
   state.rows[0] = { ...state.rows[0], price_error: 'No quote', current_value: 0, unrealized_pnl: -80 }
   mount()
-  expect(card('Portfolio value').queryByText('₹100.00')).toBeNull()
-  expect(card('Portfolio value').getByText('—', { selector: '.u2-summary-amount' })).toBeVisible()
-  // The unknown valuation withholds the combined P/L but not its known parts.
+  // cost_price (₹80) replaces the missing live price — no longer shown as —
+  const valueArticle = summary().getByRole('heading', { name: 'Portfolio value' }).closest('article')!
+  expect(valueArticle.querySelector('.u2-summary-amount')).toHaveTextContent('₹80.00')
+  expect(valueArticle.querySelector('.u2-summary-amount')).not.toHaveTextContent('—')
+  // Warning banner names the broken symbol
+  const banner = screen.getByRole('alert', { name: 'Price fetch error' })
+  expect(banner).toHaveTextContent('EXAMPLE.NS')
+  expect(banner).toHaveTextContent('shown at cost')
+  // Unrealised is zero (no live price) rather than the backend's −₹80
   expect(card('Total profit & loss').getByText('Realised').nextElementSibling).toHaveTextContent('+₹5.00')
-  expect(card('Total profit & loss').getByText(/^Unrealised/).nextElementSibling).toHaveTextContent('—')
+  expect(card('Total profit & loss').getByText(/^Unrealised/).nextElementSibling).toHaveTextContent('+₹0.00')
   expect(card('Dividend income').getByText('₹2.00')).toBeVisible()
   fireEvent.click(summary().getByRole('button', { name: 'View breakdown · Portfolio value' }))
-  expect(within(screen.getByRole('dialog')).getByRole('row', { name: /INR equities/ })).toHaveTextContent('₹80.00—')
+  expect(within(screen.getByRole('dialog')).getByRole('row', { name: /INR equities/ })).toHaveTextContent('₹80.00₹80.00')
+})
+
+it('shows no price-error banner when all quotes succeed', () => {
+  mount()
+  expect(screen.queryByRole('alert', { name: 'Price fetch error' })).toBeNull()
 })
 
 it('keeps a sold-out position at zero value with its realised gains and dividends', () => {
