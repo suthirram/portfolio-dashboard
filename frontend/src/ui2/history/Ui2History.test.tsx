@@ -141,7 +141,7 @@ describe('UI_2.0 History page', () => {
     expect(dialog).toHaveTextContent('Invested₹1,200.00')
     expect(dialog).toHaveTextContent('Snapshot value₹1,300.00')
     expect(within(dialog).getAllByRole('columnheader').map(header => header.textContent))
-      .toEqual(['Holding', 'Quantity', 'Value'])
+      .toEqual(['Holding', 'Quantity', 'Price', 'Value'])
     expect(within(dialog).getByRole('rowheader', { name: 'TCS' })).toBeInTheDocument()
     expect(dialog).toHaveTextContent('₹1,300.00')
     fireEvent.keyDown(document, { key: 'Escape' })
