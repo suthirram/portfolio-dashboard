@@ -29,7 +29,7 @@ const ready = { counts: { ready: 2, duplicate: 1, invalid: 0, total: 3 }, names,
 beforeEach(() => {
   vi.clearAllMocks()
   mockApi.previewDividendImport.mockResolvedValueOnce(needsJlp).mockResolvedValueOnce(ready)
-  mockApi.importDividends.mockResolvedValue({ imported: 2, duplicates: [{ line: 2, date: '2020-01-01', share_name: 'TCS', amount: 300 }], batch_id: 'b', warnings: [] })
+  mockApi.importDividends.mockResolvedValue({ imported: 2, duplicates: [{ line: 2, date: '2020-01-01', share_name: 'TCS', amount: 300 }], warnings: [] })
 })
 
 const renderModal = () => render(<DividendImportModal currency="INR" holdings={holdings} onClose={vi.fn()} onImported={vi.fn()} />)
