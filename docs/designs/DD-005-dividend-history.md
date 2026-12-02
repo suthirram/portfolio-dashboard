@@ -24,7 +24,7 @@ why they lose once every dividend must belong to a holding:
 | Free-text share names need not match a holding | Owner requires a holding for every dividend — gone. |
 | Bulk import would recompute + heal per row | Batch import recomputes each affected holding **once**; and dividends never change snapshot buckets, so **no heal** is needed (§2.5). Same cost in either design. |
 | Atomic multi-document writes | Needed in either design (dividends change holding totals) — §2.6. |
-| Import metadata pollutes `Transaction` | One optional `import` sub-document, same pattern as `ratio` / `realized_seed` / `opening_date`. |
+| Import metadata pollutes `Transaction` | Originally one optional `import` sub-document; removed as write-only dead code in issue #251 — no reader ever used it. |
 | An import bug corrupts the source of truth | A dividend event only adds to `TotalDividends`; it never moves quantity, average cost or the oversell check. |
 
 What the ledger gives for free, and a second collection would have to
@@ -41,22 +41,11 @@ re-implement:
 
 ### 2.1 Domain changes
 
-`internal/domain/transaction.go` — optional import metadata on `Transaction`:
-
-```go
-// ImportMeta records where a CSV-imported event came from (PRD-005). Audit
-// only: never a key, never authoritative — the sheet's cumulative in
-// particular is a running total, not an identity.
-type ImportMeta struct {
- BatchId         string   `bson:"batch_id"`                   // one per confirmed import
- Line            int      `bson:"line"`                       // 1-based file line (header = 1)
- SheetName       string   `bson:"sheet_name"`                 // Share Name as written in the sheet
- SheetCumulative *float64 `bson:"sheet_cumulative,omitempty"` // CUMULATIVE cell, if present
-}
-
-// on Transaction:
- Import *ImportMeta `bson:"import,omitempty" json:"-"`
-```
+`internal/domain/transaction.go` — no import sub-document is persisted. The
+`ImportMeta` type and the `Import *ImportMeta` field on `Transaction` were
+removed in issue #251: `batch_id`, `line`, `sheet_name` and `sheet_cumulative`
+were write-only (never read by any query, screen or API consumer). Migration
+step `20261202_01` runs `$unset: {import: ""}` on existing documents.
 
 `internal/domain/holding.go` — confirmed name aliases:
 
@@ -246,10 +235,9 @@ the History overlay are pure functions in their own files
   same pipeline as `Preview` **inside one Mongo transaction** (§2.6), so it
   re-validates against the database as it is at commit time. Any invalid row
   or unresolved name → `ImportInvalidError` carrying the fresh preview →
-  422, nothing written. Otherwise, in the transaction: `InsertMany(fresh)`
-  (with `ImportMeta`), `MoveAliases` for every **confirmed** name, and
-  `recomputeAndPersist` once per affected holding. Returns `{imported,
-  duplicates, batch_id}`.
+  422, nothing written. Otherwise, in the transaction: `InsertMany(fresh)`,
+  `MoveAliases` for every **confirmed** name, and `recomputeAndPersist` once
+  per affected holding. Returns `{imported, duplicates, warnings}`.
 * **`DeleteAll(ctx, userId, currency) (int64, error)`** — in one transaction:
   `DeleteDividends`, then `recomputeAndPersist` for each affected holding. A
   holding that no longer exists (an orphan dividend left by a failed cascade)
@@ -357,7 +345,7 @@ DividendNameResolution: { sheet_name, rows: int, status: auto|confirmed|needs_co
 DividendImportRowStatus: { line, status: ready|duplicate|invalid, holding_id?, reason? }
 DividendImportPreview:  { counts: {ready, duplicate, invalid, total}, names: DividendNameResolution[],
                           rows: DividendImportRowStatus[], warnings: [{line, message}] }
-DividendImportResult:   { imported: int, duplicates: DividendImportRow[], batch_id: string, warnings: [...] }
+DividendImportResult:   { imported: int, duplicates: DividendImportRow[], warnings: [...] }
 DividendRow:            { id, holding_id, script, symbol, date (date), amount, currency, notes?, cumulative, holding_cumulative }
 DividendView:           { rows: DividendRow[], summary, by_year[], by_month[], by_holding[] }
 ```
