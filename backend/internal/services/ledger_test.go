@@ -100,6 +100,8 @@ func TestRecomputePosition_SplitDropsAvgCost(t *testing.T) {
 
 func TestRecomputePosition_BonusDropsAvgCost(t *testing.T) {
 	t.Parallel()
+	// 2:1 bonus (ratio=2): for every 2 shares held, receive 1 new share.
+	// 10 shares → 10 + 10/2 = 15 shares; basis unchanged → avg = 1000/15.
 	txns := []domain.Transaction{
 		tx(domain.TxnBuy, 0, 10, 1000),
 		{Type: domain.TxnBonus, Date: day(1), CreatedAt: day(1), Ratio: 2},
@@ -108,7 +110,7 @@ func TestRecomputePosition_BonusDropsAvgCost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err: %v", err)
 	}
-	assertPos(t, got, 20, 50, 0, 0)
+	assertPos(t, got, 15, 1000.0/15, 0, 0)
 }
 
 func TestRecomputePosition_DividendsAccumulate(t *testing.T) {

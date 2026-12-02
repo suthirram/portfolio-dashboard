@@ -120,7 +120,7 @@ function ClassicHoldingLedger({ holding, onClose, onChanged, userId }: LedgerPro
 
           {isCorporate && (
             <div style={{ marginTop: 12 }}>
-              <label style={LABEL}>Ratio (new shares per old, e.g. 2 = 2-for-1)</label>
+              <label style={LABEL}>Ratio (e.g. 2 = 2:1 bonus, 1 new share per 2 held)</label>
               <DecimalInput style={INPUT} value={form.ratio}
                 onValueChange={value => setForm(previousForm => ({ ...previousForm, ratio: value }))} placeholder="2" />
             </div>

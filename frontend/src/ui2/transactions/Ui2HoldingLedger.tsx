@@ -32,7 +32,7 @@ export function Ui2HoldingLedger({ holding, onClose, onChanged, userId }: Ledger
       {form.type !== 'dividend' && <label>Price / share ({currencySign}, optional)<DecimalInput value={form.price} onValueChange={price => recompute({ price })} /></label>}
       {impliedCostPerShare !== null && <p className="ui2-note ui2-form-full">Implied cost/share: {money(impliedCostPerShare)}</p>}
     </>}
-    {isCorporate && <label>Ratio (new shares per old)<DecimalInput value={form.ratio} onValueChange={ratio => setForm(previousForm => ({ ...previousForm, ratio }))} /></label>}
+    {isCorporate && <label>Ratio (e.g. 2 = 2:1 bonus, 1 new share per 2 held)<DecimalInput value={form.ratio} onValueChange={ratio => setForm(previousForm => ({ ...previousForm, ratio }))} /></label>}
     {isOpening && <label>Realised P&amp;L seed ({currencySign})<DecimalInput allowNegative value={form.realized}
       onValueChange={realized => setForm(previousForm => ({ ...previousForm, realized }))} /></label>}
     {isMerger && <p className="ui2-note ui2-form-full">Merger records an audit event. Record a sell and a buy for changes to the position.</p>}
