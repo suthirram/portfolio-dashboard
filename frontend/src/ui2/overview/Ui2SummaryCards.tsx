@@ -154,10 +154,15 @@ export function Ui2SummaryCards({ summary, assets, daily }: Props) {
     </>,
     returns: <>
       <table className="ui2-table u2-summary-table" aria-label="Returns by asset group">
-        <thead><tr><th scope="col">Asset</th><th scope="col">Unrealised</th><th scope="col">Realised</th></tr></thead>
-        <tbody>{assets.map(asset => <tr key={asset.label}><td>{asset.label}</td>
-          <td className={tone(asset.unrealised)}>{signedMoney(asset.unrealised, asset.currency)}</td>
-          <td>{money(asset.realised, asset.currency)}</td></tr>)}</tbody>
+        <thead><tr><th scope="col">Asset</th><th scope="col">Unrealised</th><th scope="col">Realised</th><th scope="col">P/L %</th></tr></thead>
+        <tbody>{assets.map(asset => {
+          const pct = usable(asset.unrealised) && usable(asset.invested) && asset.invested > 0
+            ? 100 * asset.unrealised / asset.invested : null
+          return <tr key={asset.label}><td>{asset.label}</td>
+            <td className={tone(asset.unrealised)}>{signedMoney(asset.unrealised, asset.currency)}</td>
+            <td>{money(asset.realised, asset.currency)}</td>
+            <td className={signTone(pct)}>{signedPercent(pct)}</td></tr>
+        })}</tbody>
       </table>
       <p className="ui2-note">Card total covers equities only. Gold is shown for reference in its original currency. Dividends are shown separately.</p>
     </>,
