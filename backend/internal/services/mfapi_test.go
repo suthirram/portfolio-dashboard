@@ -128,7 +128,7 @@ func TestMfapiClient_GetNav(t *testing.T) {
 	})
 
 	t.Run("invalid date returns error", func(t *testing.T) {
-		c := NewMfapiClient()
+		c := NewMfapiClient(nil)
 		_, _, err := c.GetNav(context.Background(), 120684, "not-a-date")
 		if err == nil {
 			t.Fatal("expected error for invalid date")

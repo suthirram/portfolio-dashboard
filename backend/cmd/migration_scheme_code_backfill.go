@@ -32,7 +32,7 @@ type schemeCodeBackfillStep struct {
 }
 
 func newSchemeCodeBackfillStep(store *persistence.Store, logger *zap.Logger) schemeCodeBackfillStep {
-	mfapi := services.NewMfapiClient()
+	mfapi := services.NewMfapiClient(logger)
 	return schemeCodeBackfillStep{
 		store:  store,
 		prices: services.NewPriceService(logger, mfapi),

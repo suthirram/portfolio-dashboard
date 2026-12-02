@@ -63,7 +63,7 @@ func New(db *mongo.Database, logger *zap.Logger, cookieSecure bool) *Controller 
 func NewWithProfiles(db *mongo.Database, logger *zap.Logger, cookieSecure bool, profiles services.ProfileFetcher) *Controller {
 	store := persistence.New(db)
 	store.AttachOverall()
-	return newWithDeps(store, services.NewPriceService(logger, services.NewMfapiClient()), profiles, logger, cookieSecure)
+	return newWithDeps(store, services.NewPriceService(logger, services.NewMfapiClient(logger)), profiles, logger, cookieSecure)
 }
 
 // newWithDeps assembles the per-domain services around a pre-built store,
