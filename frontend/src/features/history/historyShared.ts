@@ -105,10 +105,10 @@ export const GOLD_PALETTE: Record<ThemeName, { invested: string; current: string
   cyberpunk: { invested: '#ffe600', current: '#ffb300' }, // neon yellow / amber
 }
 
-// Year selector lower bound. Lets users browse back through 2020 even
+// Year selector lower bound. Lets users browse back through 2000 even
 // before any snapshot exists for that year — useful for manually pasting
 // backfilled history.
-export const MIN_YEAR = 2020
+export const MIN_YEAR = 2000
 
 export const MONTHS = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',

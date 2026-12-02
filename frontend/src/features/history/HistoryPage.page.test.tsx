@@ -75,15 +75,15 @@ describe('HistoryPage', () => {
     })
   })
 
-  it('month navigator spans January 2020 → the current month regardless of snapshot range', async () => {
+  it('month navigator spans January 2000 → the current month regardless of snapshot range', async () => {
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: /^Month: June 2026/ }))
-    // Back year by year to 2020, and no further.
-    for (let clicks = 0; clicks < 6; clicks++) fireEvent.click(screen.getByRole('button', { name: 'Previous year' }))
-    expect(screen.getByRole('button', { name: 'January 2020' })).toBeEnabled()
+    // Back year by year to 2000, and no further.
+    for (let clicks = 0; clicks < 26; clicks++) fireEvent.click(screen.getByRole('button', { name: 'Previous year' }))
+    expect(screen.getByRole('button', { name: 'January 2000' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Previous year' })).toBeDisabled()
     // Forward to 2026: months after June have no rows yet.
-    for (let clicks = 0; clicks < 6; clicks++) fireEvent.click(screen.getByRole('button', { name: 'Next year' }))
+    for (let clicks = 0; clicks < 26; clicks++) fireEvent.click(screen.getByRole('button', { name: 'Next year' }))
     expect(screen.getByRole('button', { name: 'June 2026' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'July 2026' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled()
