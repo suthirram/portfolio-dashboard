@@ -112,11 +112,11 @@ describe('formatting', () => {
     expect(signedFixed(-0.234)).toBe('−0.23')
   })
 
-  it('lists every month from January 2020 to the current month', () => {
+  it('lists every month from January 2000 to the current month', () => {
     const options = monthOptions({ year: 2026, month0: 10 })
-    expect(options[0]).toEqual({ year: 2020, month0: 0, label: 'January 2020' })
+    expect(options[0]).toEqual({ year: 2000, month0: 0, label: 'January 2000' })
     expect(options[options.length - 1]).toEqual({ year: 2026, month0: 10, label: 'November 2026' })
-    expect(options).toHaveLength(6 * 12 + 11)
+    expect(options).toHaveLength(26 * 12 + 11)
     expect(longMonthLabel(2026, 1)).toBe('February 2026')
   })
 })
