@@ -229,9 +229,10 @@ export default function DashboardPage({ actAsUserId, actAsLabel }: Props) {
       }
       assets.push({ label: currency + ' equities', currency,
         invested: sum(holding => nativeView(currency, holding.cost_price, holding.cost_price_eur).primary),
-        current: sum(holding => (holding.stocks_owned ?? 0) === 0 ? 0 : holding.price_error ? undefined
+        current: sum(holding => (holding.stocks_owned ?? 0) === 0 ? 0 : holding.price_error
+          ? nativeView(currency, holding.cost_price, holding.cost_price_eur).primary
           : nativeView(currency, holding.current_value, holding.current_value_eur).primary),
-        unrealised: sum(holding => (holding.stocks_owned ?? 0) === 0 ? 0 : holding.price_error ? undefined
+        unrealised: sum(holding => (holding.stocks_owned ?? 0) === 0 ? 0 : holding.price_error ? 0
           : nativeView(currency, holding.unrealized_pnl, holding.unrealized_pnl_eur).primary),
         realised: sum(holding => holding.realized_pnl ?? 0),
         income: sum(holding => holding.total_dividends ?? 0) })
@@ -416,6 +417,12 @@ export default function DashboardPage({ actAsUserId, actAsLabel }: Props) {
           computedDayChangeInr={computedDayChangeByCurrency.INR}
           computedDayChangeEur={computedDayChangeByCurrency.EUR}
         />}
+
+        {enriched.some(holding => (holding.stocks_owned ?? 0) > 0 && !!holding.price_error) && (
+          <aside className="classification-banner price-error-banner" role="alert" aria-label="Price fetch error">
+            <span>⚠ Price unavailable: <strong>{enriched.filter(holding => (holding.stocks_owned ?? 0) > 0 && !!holding.price_error).map(holding => holding.symbol).join(', ')}</strong> — current value shown at cost</span>
+          </aside>
+        )}
 
         {needsReview.length > 0 && <aside className="classification-banner" aria-label="Classification review">
           <span>{needsReview.length} {needsReview.length === 1 ? 'holding needs' : 'holdings need'} review</span>
