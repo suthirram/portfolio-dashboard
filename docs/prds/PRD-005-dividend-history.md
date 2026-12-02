@@ -66,7 +66,7 @@ dividend income, and History does not show it at all.
 | `Date` | yes | **Day-first** `DD/MM/YYYY`: `1/2/2020` = 1 Feb 2020, `12/5/2023` = 12 May 2023. Also `DD-MM-YYYY`, `DD.MM.YYYY`, ISO `YYYY-MM-DD`. Must be a real calendar date, not in the future (IST). |
 | `Share Name` | yes | Non-empty. Usually the holding's **script name** (display name), occasionally a symbol. Resolved to a holding of the tab's currency (§6). |
 | `Dividend` | yes | Number > 0 — total cash received for that row. `₹`, `€`, thousands separators and spaces are stripped (`"1,250.50"` ok). |
-| `CUMULATIVE` | no | Running total across all holdings in the sheet. **Never authoritative and never a key.** Kept as import metadata and used only for the consistency warning (§7.2). |
+| `CUMULATIVE` | no | Running total across all holdings in the sheet. **Never authoritative and never a key.** Used only for the consistency warning (§7.2); not persisted. |
 
 * First non-blank line is the header; names are matched case- and
   whitespace-insensitively, in any order. Blank lines are skipped.
@@ -266,7 +266,7 @@ Act-as reuses the existing admin authorization (region scope, 404 on miss).
 |---|---|---|
 | 1 | Storage | Dividends are ledger events in the existing `transactions` collection (`type = dividend`), referencing the holding by id. Owner preferred this after debate; a separate collection had no remaining advantage once every dividend must belong to a holding (DD-005 §1). |
 | 2 | Currency | From the active tab; shown clearly during import. |
-| 3 | Cumulative | Calculated dynamically, overall per tab and per holding; sheet value kept as metadata only. |
+| 3 | Cumulative | Calculated dynamically, overall per tab and per holding; sheet value used only for the consistency warning and not persisted (issue #251). |
 | 4 | Dates | Day-first `DD/MM/YYYY`. |
 | 5 | Duplicates | Occurrence-based on holding + date + amount; CSV only. |
 | 6 | Invalid rows | All-or-nothing in v1. |
