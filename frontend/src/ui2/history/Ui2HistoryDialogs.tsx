@@ -237,12 +237,13 @@ export function Ui2BreakdownDialog({ row, region, onClose }: {
         ? <p className="ui2-subtitle ui2-breakdown-empty">No {region} holdings recorded for this day.</p>
         : (
           <table className="ui2-table ui2-dialog-table">
-            <thead><tr><th scope="col">Holding</th><th scope="col">Quantity</th><th scope="col">Value</th></tr></thead>
+            <thead><tr><th scope="col">Holding</th><th scope="col">Quantity</th><th scope="col">Price</th><th scope="col">Value</th></tr></thead>
             <tbody>
               {holdings.map(holding => (
                 <tr key={`${holding.symbol} ${holding.script}`}>
                   <th scope="row">{holding.script || holding.symbol}</th>
                   <td>{QUANTITY.format(holding.quantity)}</td>
+                  <td>{fmtCurrency(holding.close_price, symbol)}</td>
                   <td>{fmtCurrency(holding.current ?? holding.quantity * holding.close_price, symbol)}</td>
                 </tr>
               ))}
