@@ -2037,7 +2037,6 @@ export interface components {
         DividendImportResult: {
             imported: number;
             duplicates: components["schemas"]["DividendImportRow"][];
-            batch_id: string;
             warnings: components["schemas"]["DividendImportWarning"][];
         };
         HistoryRegionSnapshot: {
