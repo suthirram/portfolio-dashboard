@@ -83,7 +83,7 @@ describe('HistoryPage', () => {
     expect(screen.getByRole('button', { name: 'January 2000' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Previous year' })).toBeDisabled()
     // Forward to 2026: months after June have no rows yet.
-    for (let clicks = 0; clicks < 6; clicks++) fireEvent.click(screen.getByRole('button', { name: 'Next year' }))
+    for (let clicks = 0; clicks < 26; clicks++) fireEvent.click(screen.getByRole('button', { name: 'Next year' }))
     expect(screen.getByRole('button', { name: 'June 2026' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'July 2026' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled()
