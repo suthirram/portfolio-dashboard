@@ -20,7 +20,7 @@ import (
 // day holds as invested.
 
 // minInvestmentDeltaYear is the chart's first year (the frontend's MIN_YEAR).
-const minInvestmentDeltaYear = 2020
+const minInvestmentDeltaYear = 2000
 
 // goldColumn is the chart column of the physical-gold ledger.
 const goldColumn = "GOLD"
