@@ -19,7 +19,7 @@ import TradeImportModal from '../../features/transactions/TradeImportModal'
 import { stockIconStyle } from '../overview/holdingIcon'
 import { money } from '../overview/Ui2SummaryCards'
 import { formatDate } from '../../lib/formDates'
-import { formatQuantity } from '../../lib/currency'
+import { canonicalCurrency, formatQuantity } from '../../lib/currency'
 import './transactions.css'
 
 const TYPE_TONE: Record<string, string> = {
@@ -225,7 +225,7 @@ export function Ui2TransactionsPage({ actAsUserId, actAsLabel }: Props) {
                     const holding = holdingMap.get(txn.holding_id ?? '')
                     const sym = holding?.symbol ?? txn.symbol ?? ''
                     const icon = sym.split('.')[0].slice(0, 4)
-                    const currency = txn.currency ?? holding?.currency ?? 'INR'
+                    const currency = canonicalCurrency(txn.currency ?? holding?.currency)
                     const implied = impliedCostPerShare(txn)
                     return (
                       <tr key={txn.id}>
