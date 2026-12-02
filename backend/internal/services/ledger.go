@@ -104,11 +104,16 @@ func RecomputePosition(txns []domain.Transaction) (Position, error) {
 			}
 		case domain.TxnSell:
 			sell(t)
-		case domain.TxnSplit, domain.TxnBonus:
-			// quantity ×Ratio, basis invariant ⇒ running average tracks
-			// totalBasis/totalQty automatically.
+		case domain.TxnSplit:
+			// 2-for-1 split: ratio=2 → quantity ×2, basis invariant.
 			if t.Ratio > 0 {
 				totalQty *= t.Ratio
+			}
+		case domain.TxnBonus:
+			// 2:1 bonus: for every 2 held, receive 1 new share; ratio=2 → qty += qty/2.
+			// Basis is invariant, so avg cost falls proportionally.
+			if t.Ratio > 0 {
+				totalQty += totalQty / t.Ratio
 			}
 		case domain.TxnDividend:
 			dividendCents += domain.AmountCents(t.Amount)
