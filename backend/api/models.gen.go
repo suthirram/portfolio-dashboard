@@ -750,7 +750,6 @@ type DividendImportPreview struct {
 
 // DividendImportResult defines model for DividendImportResult.
 type DividendImportResult struct {
-	BatchId    string                  `json:"batch_id"`
 	Duplicates []DividendImportRow     `json:"duplicates"`
 	Imported   int                     `json:"imported"`
 	Warnings   []DividendImportWarning `json:"warnings"`

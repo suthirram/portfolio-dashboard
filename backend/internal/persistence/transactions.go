@@ -254,6 +254,21 @@ func (s *TransactionStore) InsertMany(ctx context.Context, txns []domain.Transac
 	return err
 }
 
+// UnsetImport removes the import sub-document from every transaction that
+// carries one (owner-agnostic; migration 20261202_01).
+func (s *TransactionStore) UnsetImport(ctx context.Context) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	result, err := s.col.UpdateMany(ctx,
+		bson.M{"import": bson.M{"$exists": true}},
+		bson.M{"$unset": bson.M{"import": ""}},
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.ModifiedCount, nil
+}
+
 // DeleteDividends removes userId's dividend events in one currency and
 // returns the holdings they belonged to, for recompute.
 func (s *TransactionStore) DeleteDividends(ctx context.Context, userId primitive.ObjectID, currency string) ([]primitive.ObjectID, int64, error) {

@@ -166,13 +166,12 @@ func (e *ImportInvalidError) Error() string {
 
 // toTransaction builds the ledger event for a new imported dividend. The
 // ObjectID is assigned here, in sheet order (DD-005 §2.2).
-func (r importRow) toTransaction(userId primitive.ObjectID, batchId string, now time.Time) domain.Transaction {
+func (r importRow) toTransaction(userId primitive.ObjectID, now time.Time) domain.Transaction {
 	return domain.Transaction{
 		ID: primitive.NewObjectID(), UserID: userId, HoldingID: r.holding.ID,
 		// Same helpers as hand-entered events, so both store one format (Task 3A)
 		// and one precision: cents, exactly what every total sums.
 		Type: domain.TxnDividend, Date: r.day, Amount: domain.RoundCents(r.sheetRow.Amount), Currency: ledgerCurrency(*r.holding),
-		Import:    &domain.ImportMeta{BatchId: batchId, Line: r.sheetRow.Line, SheetName: r.sheetRow.ShareName, SheetCumulative: r.sheetRow.Cumulative},
 		CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -203,13 +202,12 @@ func (s *DividendsService) Import(ctx context.Context, userId primitive.ObjectID
 		if plan.preview.Counts.Invalid > 0 {
 			return &ImportInvalidError{Preview: plan.preview}
 		}
-		batchId := primitive.NewObjectID().Hex()
 		now := time.Now().UTC()
 		dividends := make([]domain.Transaction, 0, len(plan.fresh))
 		var affected []primitive.ObjectID
 		seen := map[primitive.ObjectID]bool{}
 		for _, row := range plan.fresh {
-			dividends = append(dividends, row.toTransaction(userId, batchId, now))
+			dividends = append(dividends, row.toTransaction(userId, now))
 			if !seen[row.holding.ID] {
 				seen[row.holding.ID] = true
 				affected = append(affected, row.holding.ID)
@@ -228,7 +226,7 @@ func (s *DividendsService) Import(ctx context.Context, userId primitive.ObjectID
 				return err
 			}
 		}
-		result = api.DividendImportResult{Imported: len(dividends), Duplicates: importRowsOf(plan.duplicates), BatchId: batchId, Warnings: plan.preview.Warnings}
+		result = api.DividendImportResult{Imported: len(dividends), Duplicates: importRowsOf(plan.duplicates), Warnings: plan.preview.Warnings}
 		return nil
 	})
 	if err != nil {
@@ -238,7 +236,7 @@ func (s *DividendsService) Import(ctx context.Context, userId primitive.ObjectID
 		return api.DividendImportResult{}, err
 	}
 	logger.Info("dividends imported", zap.Int("imported", result.Imported),
-		zap.Int("duplicates", len(result.Duplicates)), zap.String("batch_id", result.BatchId))
+		zap.Int("duplicates", len(result.Duplicates)))
 	return result, nil
 }
 

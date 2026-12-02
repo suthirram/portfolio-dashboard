@@ -131,7 +131,7 @@ func TestImport(t *testing.T) {
 func TestImportRow_ToTransactionRoundsToCents(t *testing.T) {
 	holding := &domain.Holding{ID: primitive.NewObjectID(), Currency: "INR"}
 	row := importRow{sheetRow: api.DividendImportRow{Line: 2, ShareName: "TCS", Amount: 1.004}, day: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), holding: holding}
-	if got := row.toTransaction(primitive.NewObjectID(), "batch", time.Now()).Amount; got != 1.0 {
+	if got := row.toTransaction(primitive.NewObjectID(), time.Now()).Amount; got != 1.0 {
 		t.Errorf("imported amount = %v, want 1 (rounded to cents)", got)
 	}
 }
