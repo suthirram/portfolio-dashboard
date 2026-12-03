@@ -117,8 +117,15 @@ func RecomputePosition(txns []domain.Transaction) (Position, error) {
 			}
 		case domain.TxnDividend:
 			dividendCents += domain.AmountCents(t.Amount)
-		case domain.TxnMerger:
-			// no-op on the position; recorded for audit only
+		case domain.TxnMerger, domain.TxnDemerger:
+			// Cost transfers to the target holding(s); no disposal, no realized
+			// gain/loss. Guard on Legs: a legacy merger row that pre-dates this
+			// change has no Legs and must remain a no-op so old ledgers replay
+			// identically.
+			if len(t.Legs) > 0 {
+				totalQty = 0
+				totalBasis = 0
+			}
 		}
 		settle(false)
 	}
