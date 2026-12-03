@@ -28,10 +28,12 @@ export function applyUiMode(mode: UiMode) {
 }
 
 // initUiMode applies the stored mode before first paint (main.tsx).
+// null means never visited — default to ui2.
 export function initUiMode() {
   let stored: string | null = null
   try { stored = window.localStorage?.getItem(STORAGE_KEY) ?? null } catch { /* private mode / jsdom */ }
   if (stored === UI_V2 || stored === UI_2) document.documentElement.dataset.ui = stored
+  else if (stored === null) document.documentElement.dataset.ui = UI_2
 }
 
 // isUiV2 reads the live glass mode, for code outside React (notify).
@@ -44,9 +46,9 @@ export function useUiRevamp(): boolean {
   return Boolean(useAuthOptional()?.user?.ui_revamp)
 }
 
-// useUiMode is the signed-in account's interface; classic while signed out.
+// useUiMode is the signed-in account's interface; ui2 while signed out.
 export function useUiMode(): UiMode {
-  return useAuthOptional()?.user?.ui_mode ?? 'classic'
+  return useAuthOptional()?.user?.ui_mode ?? 'ui2'
 }
 
 // UiModeSync keeps <html data-ui> in step with the signed-in account. While

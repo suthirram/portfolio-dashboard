@@ -48,6 +48,11 @@ describe('ui mode', () => {
     expect(document.documentElement.dataset.ui).toBe('v2')
   })
 
+  it('defaults to ui2 when nothing is stored', () => {
+    initUiMode()
+    expect(document.documentElement.dataset.ui).toBe('ui2')
+  })
+
   it('follows the signed-in account', () => {
     auth.value = { user: { ui_mode: 'ui2' }, loading: false }
     const { rerender } = render(<UiModeSync />)
