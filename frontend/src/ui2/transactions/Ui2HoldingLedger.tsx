@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { TransactionType } from '../../types'
+import type { Holding, TransactionType } from '../../types'
 import { DecimalInput } from '../../components/DecimalInput'
 import { formatDate } from '../../lib/formDates'
 import { NEW_TYPES, TYPE_LABEL, useHoldingLedger, type LedgerProps } from '../../features/holdings/useHoldingLedger'
@@ -14,7 +14,8 @@ export function Ui2HoldingLedger({ holding, onClose, onChanged, userId }: Ledger
   const { theme: activeTheme } = useTheme({ premium: auth?.user?.premium })
   const [editor, setEditor] = useState(false)
   const { currencySign, transactions, loading, err, form, setForm, editingId, saving, confirm, setConfirm, resetForm,
-    recompute, startEdit, submit, remove, money, formatQuantity, isCorporate, isMerger, isOpening, impliedCostPerShare
+    recompute, startEdit, submit, remove, money, formatQuantity, isCorporate, isMergerOrDemerger, isOpening, impliedCostPerShare,
+    allHoldings, setLeg, initLegs,
   } = useHoldingLedger({ holding, userId, onChanged })
   const ledgerForm = <form className="ui2-form ui2-asset-form" onSubmit={async event => {
     if (await submit(event)) setEditor(false)
@@ -24,7 +25,7 @@ export function Ui2HoldingLedger({ holding, onClose, onChanged, userId }: Ledger
         {(isOpening ? ['opening'] : NEW_TYPES).map(type => <option key={type} value={type}>{TYPE_LABEL[type]}</option>)}
       </select></label>
       <label>Date<input type="date" required value={form.date} onChange={event => setForm(previousForm => ({ ...previousForm, date: event.target.value }))} /></label>
-    {!isCorporate && !isMerger && <>
+    {!isCorporate && !isMergerOrDemerger && <>
       {form.type !== 'dividend' && <>
         <label>Shares (not used for dividends)<DecimalInput value={form.quantity} onValueChange={quantity => recompute({ quantity })} /></label>
       </>}
@@ -35,7 +36,10 @@ export function Ui2HoldingLedger({ holding, onClose, onChanged, userId }: Ledger
     {isCorporate && <label>Ratio (e.g. 2 = 2:1 bonus, 1 new share per 2 held)<DecimalInput value={form.ratio} onValueChange={ratio => setForm(previousForm => ({ ...previousForm, ratio }))} /></label>}
     {isOpening && <label>Realised P&amp;L seed ({currencySign})<DecimalInput allowNegative value={form.realized}
       onValueChange={realized => setForm(previousForm => ({ ...previousForm, realized }))} /></label>}
-    {isMerger && <p className="ui2-note ui2-form-full">Merger records an audit event. Record a sell and a buy for changes to the position.</p>}
+    {isMergerOrDemerger && <Ui2MergerLegsForm
+      type={form.type} legs={form.legs} allHoldings={allHoldings}
+      sourceHoldingId={holding.id} setLeg={setLeg} initLegs={initLegs}
+    />}
     <label className="ui2-form-full">Notes<input value={form.notes} onChange={event => setForm(previousForm => ({ ...previousForm, notes: event.target.value }))} /></label>
     <p className="ui2-note ui2-form-full">A buy is the total debited and a sell the total credited, fees included.</p>
     {err && <p role="alert" className="ui2-form-error ui2-form-full">{err}</p>}
@@ -77,12 +81,63 @@ export function Ui2HoldingLedger({ holding, onClose, onChanged, userId }: Ledger
           <tr key={transaction.id}>
             <td>{transaction.date ? formatDate(transaction.date) : '—'}</td><td>{(TYPE_LABEL[transaction.type || ''] || transaction.type)}</td>
             <td>{formatQuantity(transaction.quantity)}</td><td>{money(transaction.amount)}</td>
-            <td><button className="ui2-btn ui2-btn-sm" onClick={() => { startEdit(transaction); setEditor(true) }}
-              aria-label={`Edit ${(TYPE_LABEL[transaction.type || ''] || transaction.type)} on ${transaction.date ? formatDate(transaction.date) : 'unknown date'}`}>Edit</button></td>
+            <td>{transaction.type === 'merger' || transaction.type === 'demerger' ? (
+              confirm === transaction.id
+                ? <>
+                    <button className="ui2-btn ui2-btn-sm" disabled={saving} onClick={() => setConfirm(null)}>Keep</button>
+                    <button className="ui2-btn ui2-btn-sm ui2-btn-danger" disabled={saving} onClick={async () => {
+                      if (await remove(transaction.id!)) setConfirm(null)
+                    }}>Delete</button>
+                  </>
+                : <button className="ui2-btn ui2-btn-sm ui2-btn-danger" onClick={() => setConfirm(transaction.id!)}
+                    aria-label={`Delete ${(TYPE_LABEL[transaction.type || ''] || transaction.type)} on ${transaction.date ? formatDate(transaction.date) : 'unknown date'}`}>Delete</button>
+            ) : (
+              <button className="ui2-btn ui2-btn-sm" onClick={() => { startEdit(transaction); setEditor(true) }}
+                aria-label={`Edit ${(TYPE_LABEL[transaction.type || ''] || transaction.type)} on ${transaction.date ? formatDate(transaction.date) : 'unknown date'}`}>Edit</button>
+            )}</td>
           </tr>)}</tbody>
         </table>
         {loading ? <p className="u2-ledger-empty">Loading…</p> : !err && !transactions.length && <p className="u2-ledger-empty">No transactions yet.</p>}
       </div>
     </>}
   </Ui2Dialog>
+}
+
+function Ui2MergerLegsForm({ type, legs, allHoldings, sourceHoldingId, setLeg, initLegs }: {
+  type: string
+  legs: Array<{ holdingId: string; quantity: string; amount: string }>
+  allHoldings: Holding[]
+  sourceHoldingId?: string
+  setLeg: (index: number, patch: { holdingId?: string; quantity?: string; amount?: string }) => void
+  initLegs: (count: number) => void
+}) {
+  const legCount = type === 'merger' ? 1 : 2
+  // Merger: source always ceases — exclude from picker.
+  // Demerger: source may continue (A→A+B shape) — include in picker.
+  const pickableHoldings = type === 'merger'
+    ? allHoldings.filter(holding => holding.id !== sourceHoldingId)
+    : allHoldings
+  if (legs.length !== legCount) { initLegs(legCount); return null }
+  return <>
+    <p className="ui2-note ui2-form-full">
+      {type === 'merger'
+        ? 'Source position zeroes. Target receives an opening entry with these shares and cost.'
+        : 'Source position zeroes. Each leg receives an opening entry. Pick this holding for a leg if the source continues (A→A+B).'}
+    </p>
+    {legs.map((leg, index) => (
+      <fieldset key={index} className="ui2-form-full" style={{ border: '1px solid var(--ui2-border)', borderRadius: 6, padding: 8, margin: 0 }}>
+        <legend style={{ fontSize: 11, padding: '0 4px' }}>Target {legCount > 1 ? index + 1 : ''}</legend>
+        <label>Holding
+          <select value={leg.holdingId} onChange={e => setLeg(index, { holdingId: e.target.value })}>
+            <option value="">— select —</option>
+            {pickableHoldings.map(holding => (
+              <option key={holding.id} value={holding.id ?? ''}>{holding.script}{holding.symbol ? ` (${holding.symbol})` : ''}{holding.id === sourceHoldingId ? ' — this holding' : ''}</option>
+            ))}
+          </select>
+        </label>
+        <label>Shares received<DecimalInput value={leg.quantity} onValueChange={value => setLeg(index, { quantity: value })} /></label>
+        <label>Cost basis<DecimalInput value={leg.amount} onValueChange={value => setLeg(index, { amount: value })} /></label>
+      </fieldset>
+    ))}
+  </>
 }

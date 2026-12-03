@@ -6,7 +6,7 @@ import { formatDate } from '../../lib/formDates'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useUiMode } from '../../lib/uiMode'
 import { Ui2HoldingLedger } from '../../ui2/transactions/Ui2HoldingLedger'
-import { NEW_TYPES, TYPE_LABEL, useHoldingLedger, type LedgerProps } from './useHoldingLedger'
+import { NEW_TYPES, IMMUTABLE_TYPES, TYPE_LABEL, useHoldingLedger, type LedgerProps } from './useHoldingLedger'
 export { TYPE_LABEL } from './useHoldingLedger'
 
 const INPUT: CSSProperties = {
@@ -23,7 +23,8 @@ export default function TransactionsModal(props: LedgerProps) {
 
 function ClassicHoldingLedger({ holding, onClose, onChanged, userId }: LedgerProps) {
   const { currencySign, transactions, loading, err, form, setForm, editingId, saving, confirm, setConfirm, resetForm,
-    recompute, startEdit, submit, remove, money, formatQuantity, runningAvgCosts, isCorporate, isMerger, isOpening, impliedCostPerShare
+    recompute, startEdit, submit, remove, money, formatQuantity, runningAvgCosts, isCorporate, isMergerOrDemerger, isOpening, impliedCostPerShare,
+    allHoldings, setLeg, initLegs,
   } = useHoldingLedger({ holding, userId, onChanged })
   const root = useRef<HTMLDivElement>(null)
   useDialogFocus(root, () => { if (!saving) onClose() })
@@ -60,7 +61,8 @@ function ClassicHoldingLedger({ holding, onClose, onChanged, userId }: LedgerPro
               ) : (
                 <select style={{ ...INPUT, cursor: 'pointer' }} value={form.type}
                   onChange={e => setForm(previousForm => ({ ...previousForm, type: e.target.value as TransactionType }))}>
-                  {NEW_TYPES.map(txnType => <option key={txnType} value={txnType}>{TYPE_LABEL[txnType]}</option>)}
+                  {(editingId ? NEW_TYPES.filter(txnType => !IMMUTABLE_TYPES.includes(txnType)) : NEW_TYPES)
+                    .map(txnType => <option key={txnType} value={txnType}>{TYPE_LABEL[txnType]}</option>)}
                 </select>
               )}
             </div>
@@ -71,7 +73,7 @@ function ClassicHoldingLedger({ holding, onClose, onChanged, userId }: LedgerPro
             </div>
           </div>
 
-          {!isCorporate && !isMerger && (
+          {!isCorporate && !isMergerOrDemerger && (
             <div style={{ display: 'grid', gridTemplateColumns: form.type === 'dividend' ? '1fr' : '1fr 1fr 1fr', gap: 12, marginTop: 12 }}>
               {form.type !== 'dividend' && (
                 <div>
@@ -126,11 +128,17 @@ function ClassicHoldingLedger({ holding, onClose, onChanged, userId }: LedgerPro
             </div>
           )}
 
-          {isMerger && (
-            <div style={{ marginTop: 12, fontSize: 11, color: 'var(--text-muted)' }}>
-              Merger is recorded for audit only; model the position effect with a sell on the old
-              holding and a buy on the new one.
-            </div>
+          {isMergerOrDemerger && (
+            <MergerLegsForm
+              type={form.type}
+              legs={form.legs}
+              allHoldings={allHoldings}
+              sourceHoldingId={holding.id}
+              setLeg={setLeg}
+              initLegs={initLegs}
+              INPUT={INPUT}
+              LABEL={LABEL}
+            />
           )}
 
           <div style={{ marginTop: 12 }}>
@@ -196,11 +204,13 @@ function ClassicHoldingLedger({ holding, onClose, onChanged, userId }: LedgerPro
                       </span>
                     ) : (
                       <span style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
-                        <button onClick={() => startEdit(transaction)} title="Edit"
-                          aria-label={`Edit ${TYPE_LABEL[transaction.type || ''] || transaction.type} on ${transaction.date ? formatDate(transaction.date) : 'no date'}`}
-                          className="btn-row btn-row-accent">
-                          <EditIcon size={12} />
-                        </button>
+                        {transaction.type !== 'merger' && transaction.type !== 'demerger' && (
+                          <button onClick={() => startEdit(transaction)} title="Edit"
+                            aria-label={`Edit ${TYPE_LABEL[transaction.type || ''] || transaction.type} on ${transaction.date ? formatDate(transaction.date) : 'no date'}`}
+                            className="btn-row btn-row-accent">
+                            <EditIcon size={12} />
+                          </button>
+                        )}
                         <button onClick={() => transaction.id && setConfirm(transaction.id)} title="Delete"
                           aria-label={`Delete ${TYPE_LABEL[transaction.type || ''] || transaction.type} on ${transaction.date ? formatDate(transaction.date) : 'no date'}`}
                           className="btn-row btn-row-danger">
@@ -233,3 +243,70 @@ const Th = ({ children, style }: { children?: React.ReactNode; style?: CSSProper
 const Td = ({ children, style, className }: { children?: React.ReactNode; style?: CSSProperties; className?: string }) => (
   <td className={className} style={{ padding: '9px 12px', textAlign: 'right', ...style }}>{children}</td>
 )
+
+interface MergerLegsFormProps {
+  type: string
+  legs: Array<{ holdingId: string; quantity: string; amount: string }>
+  allHoldings: import('../../types').Holding[]
+  sourceHoldingId?: string
+  setLeg: (index: number, patch: { holdingId?: string; quantity?: string; amount?: string }) => void
+  initLegs: (count: number) => void
+  INPUT: CSSProperties
+  LABEL: CSSProperties
+}
+
+function MergerLegsForm({ type, legs, allHoldings, sourceHoldingId, setLeg, initLegs, INPUT, LABEL }: MergerLegsFormProps) {
+  const legCount = type === 'merger' ? 1 : 2
+  // Merger: source always ceases — exclude from picker.
+  // Demerger: source may continue (A→A+B shape) — include in picker, labelled "(this holding)".
+  const pickableHoldings = type === 'merger'
+    ? allHoldings.filter(holding => holding.id !== sourceHoldingId)
+    : allHoldings
+
+  // Auto-init legs array when leg count doesn't match the type.
+  if (legs.length !== legCount) {
+    initLegs(legCount)
+    return null
+  }
+
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
+        {type === 'merger'
+          ? 'Source position zeroes out. Target holding receives an opening entry with the shares and cost below.'
+          : 'Source position zeroes out. Each leg receives an opening entry. Pick this holding for a leg if the source continues with a reduced position (A→A+B demerger).'}
+      </div>
+      {legs.map((leg, index) => (
+        <div key={index} style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 10, marginBottom: 8 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6, textTransform: 'uppercase' }}>
+            Target {legCount > 1 ? index + 1 : ''}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={LABEL}>Holding</label>
+              <select style={{ ...INPUT, cursor: 'pointer' }} value={leg.holdingId}
+                onChange={e => setLeg(index, { holdingId: e.target.value })}>
+                <option value="">— select —</option>
+                {pickableHoldings.map(holding => (
+                  <option key={holding.id} value={holding.id ?? ''}>
+                    {holding.script}{holding.symbol ? ` (${holding.symbol})` : ''}{holding.id === sourceHoldingId ? ' — this holding' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label style={LABEL}>Shares received</label>
+              <DecimalInput style={INPUT} value={leg.quantity} placeholder="0"
+                onValueChange={value => setLeg(index, { quantity: value })} />
+            </div>
+            <div>
+              <label style={LABEL}>Cost basis</label>
+              <DecimalInput style={INPUT} value={leg.amount} placeholder="0.00"
+                onValueChange={value => setLeg(index, { amount: value })} />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
