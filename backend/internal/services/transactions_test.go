@@ -476,3 +476,137 @@ func TestLedgerCurrency(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateTxnInput_MergerRequiresOneLeg(t *testing.T) {
+	today := time.Now().UTC()
+	targetId := primitive.NewObjectID().Hex()
+	tests := []struct {
+		name    string
+		input   api.TransactionInput
+		wantErr bool
+	}{
+		{
+			name:    "no legs",
+			input:   api.TransactionInput{Type: "merger", Date: today},
+			wantErr: true,
+		},
+		{
+			name: "two legs",
+			input: api.TransactionInput{
+				Type: "merger", Date: today,
+				Legs: &[]api.TransactionLeg{
+					{HoldingId: targetId, Quantity: 10, Amount: 1000},
+					{HoldingId: targetId, Quantity: 10, Amount: 1000},
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "valid one leg",
+			input: api.TransactionInput{
+				Type: "merger", Date: today,
+				Legs: &[]api.TransactionLeg{
+					{HoldingId: targetId, Quantity: 155, Amount: 10000},
+				},
+			},
+			wantErr: false,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateTxnInput(tc.input, today)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("validateTxnInput() error = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidateTxnInput_DemergerRequiresTwoLegs(t *testing.T) {
+	today := time.Now().UTC()
+	target1 := primitive.NewObjectID().Hex()
+	target2 := primitive.NewObjectID().Hex()
+	tests := []struct {
+		name    string
+		input   api.TransactionInput
+		wantErr bool
+	}{
+		{
+			name:    "no legs",
+			input:   api.TransactionInput{Type: "demerger", Date: today},
+			wantErr: true,
+		},
+		{
+			name: "one leg",
+			input: api.TransactionInput{
+				Type: "demerger", Date: today,
+				Legs: &[]api.TransactionLeg{
+					{HoldingId: target1, Quantity: 60, Amount: 5400},
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "valid two legs",
+			input: api.TransactionInput{
+				Type: "demerger", Date: today,
+				Legs: &[]api.TransactionLeg{
+					{HoldingId: target1, Quantity: 60, Amount: 5400},
+					{HoldingId: target2, Quantity: 100, Amount: 4600},
+				},
+			},
+			wantErr: false,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateTxnInput(tc.input, today)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("validateTxnInput() error = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestTransactionsService_CreateMerger_MissingTargetReturnsValidation(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+
+	mt.Run("target not found returns ErrValidation", func(mt *mtest.T) {
+		userId := primitive.NewObjectID()
+		sourceHoldingId := primitive.NewObjectID()
+		targetHoldingId := primitive.NewObjectID()
+		holdingsNS := mt.DB.Name() + ".holdings"
+
+		mt.AddMockResponses(
+			// GetScoped(source holding) — ok
+			mtest.CreateCursorResponse(0, holdingsNS, mtest.FirstBatch, bson.D{
+				{Key: "_id", Value: sourceHoldingId}, {Key: "user_id", Value: userId},
+				{Key: "currency", Value: "INR"}, {Key: "symbol", Value: "IDFC.NS"},
+			}),
+			// Insert merger txn on source
+			mtest.CreateSuccessResponse(),
+			// GetScoped(target holding) — not found (empty cursor)
+			mtest.CreateCursorResponse(0, holdingsNS, mtest.FirstBatch),
+			// DeleteScoped(merger txn rollback)
+			mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 1}),
+		)
+
+		st := persistence.New(mt.DB)
+		svc := NewTransactionsService(st.Transactions, st.Holdings, nil, nil)
+
+		qty, amt := 155.0, 10000.0
+		_, found, err := svc.Create(context.Background(), userId, sourceHoldingId.Hex(), api.TransactionInput{
+			Type: "merger",
+			Date: time.Now(),
+			Legs: &[]api.TransactionLeg{
+				{HoldingId: targetHoldingId.Hex(), Quantity: qty, Amount: amt},
+			},
+		})
+		if !found {
+			t.Fatal("found=false; want source holding located")
+		}
+		if !errors.Is(err, ErrValidation) {
+			t.Fatalf("err = %v, want ErrValidation", err)
+		}
+	})
+}

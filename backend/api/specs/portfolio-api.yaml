@@ -828,6 +828,26 @@ components:
             price_error:
               type: string
 
+    TransactionLeg:
+      type: object
+      required: [holding_id, quantity, amount]
+      properties:
+        holding_id:
+          type: string
+          description: Target holding ObjectID
+        quantity:
+          type: number
+          format: double
+          description: Shares received in this arm
+        amount:
+          type: number
+          format: double
+          description: Absolute cost basis transferred to this arm
+        txn_id:
+          type: string
+          nullable: true
+          description: Auto-created opening transaction ID on the target holding; set by the server
+
     Transaction:
       type: object
       properties:
@@ -839,7 +859,7 @@ components:
           description: Owning holding's ObjectID
         type:
           type: string
-          enum: [opening, buy, sell, dividend, split, bonus, merger]
+          enum: [opening, buy, sell, dividend, split, bonus, merger, demerger]
         date:
           type: string
           format: date-time
@@ -870,6 +890,12 @@ components:
           description: INR | EUR; legacy rows may carry another code
         notes:
           type: string
+        legs:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/TransactionLeg"
+          description: Merger (1 leg) or demerger (2 legs) target arms; null for other types
         created_at:
           type: string
           format: date-time
@@ -895,7 +921,7 @@ components:
       properties:
         type:
           type: string
-          enum: [opening, buy, sell, dividend, split, bonus, merger]
+          enum: [opening, buy, sell, dividend, split, bonus, merger, demerger]
         date:
           type: string
           format: date-time
@@ -915,6 +941,11 @@ components:
           format: double
         notes:
           type: string
+        legs:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransactionLeg"
+          description: Merger (1 leg) or demerger (2 legs) target arms
 
     PricesResponse:
       type: object

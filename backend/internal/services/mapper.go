@@ -245,6 +245,17 @@ func TransactionFromInput(input api.TransactionInput) domain.Transaction {
 	if input.Notes != nil {
 		t.Notes = *input.Notes
 	}
+	if input.Legs != nil && len(*input.Legs) > 0 {
+		t.Legs = make([]domain.TransactionLeg, 0, len(*input.Legs))
+		for _, leg := range *input.Legs {
+			hid, _ := primitive.ObjectIDFromHex(leg.HoldingId)
+			t.Legs = append(t.Legs, domain.TransactionLeg{
+				HoldingID: hid,
+				Quantity:  leg.Quantity,
+				Amount:    leg.Amount,
+			})
+		}
+	}
 	return t
 }
 
@@ -255,7 +266,7 @@ func TransactionToAPI(t domain.Transaction) api.Transaction {
 	typ := api.TransactionType(t.Type)
 	currency := t.Currency
 	date := t.Date
-	return api.Transaction{
+	out := api.Transaction{
 		Id:           &id,
 		HoldingId:    &holdingID,
 		Type:         &typ,
@@ -270,6 +281,23 @@ func TransactionToAPI(t domain.Transaction) api.Transaction {
 		CreatedAt:    &t.CreatedAt,
 		UpdatedAt:    &t.UpdatedAt,
 	}
+	if len(t.Legs) > 0 {
+		apiLegs := make([]api.TransactionLeg, 0, len(t.Legs))
+		for _, leg := range t.Legs {
+			apiLeg := api.TransactionLeg{
+				HoldingId: leg.HoldingID.Hex(),
+				Quantity:  leg.Quantity,
+				Amount:    leg.Amount,
+			}
+			if !leg.TxnID.IsZero() {
+				txnId := leg.TxnID.Hex()
+				apiLeg.TxnId = &txnId
+			}
+			apiLegs = append(apiLegs, apiLeg)
+		}
+		out.Legs = &apiLegs
+	}
+	return out
 }
 
 // TransactionWithHoldingToAPI maps a ledger event plus its owning holding's

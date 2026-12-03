@@ -1750,13 +1750,29 @@ export interface components {
              */
             sector?: string | null;
         };
+        TransactionLeg: {
+            /** @description Target holding ObjectID */
+            holding_id: string;
+            /**
+             * Format: double
+             * @description Shares received in this arm
+             */
+            quantity: number;
+            /**
+             * Format: double
+             * @description Absolute cost basis transferred to this arm
+             */
+            amount: number;
+            /** @description Auto-created opening transaction ID on the target holding; set by the server */
+            txn_id?: string | null;
+        };
         Transaction: {
             /** @description MongoDB ObjectID */
             id?: string;
             /** @description Owning holding's ObjectID */
             holding_id?: string;
             /** @enum {string} */
-            type?: "opening" | "buy" | "sell" | "dividend" | "split" | "bonus" | "merger";
+            type?: "opening" | "buy" | "sell" | "dividend" | "split" | "bonus" | "merger" | "demerger";
             /**
              * Format: date-time
              * @description Trade / ex date; orders the ledger
@@ -1790,6 +1806,8 @@ export interface components {
             /** @description INR | EUR; legacy rows may carry another code */
             currency?: string;
             notes?: string;
+            /** @description Merger (1 leg) or demerger (2 legs) target arms; null for other types */
+            legs?: components["schemas"]["TransactionLeg"][] | null;
             /** Format: date-time */
             created_at?: string;
             /** Format: date-time */
@@ -1797,7 +1815,7 @@ export interface components {
         };
         TransactionInput: {
             /** @enum {string} */
-            type: "opening" | "buy" | "sell" | "dividend" | "split" | "bonus" | "merger";
+            type: "opening" | "buy" | "sell" | "dividend" | "split" | "bonus" | "merger" | "demerger";
             /** Format: date-time */
             date: string;
             /**
@@ -1815,6 +1833,8 @@ export interface components {
             /** Format: double */
             realized_seed?: number;
             notes?: string;
+            /** @description Merger (1 leg) or demerger (2 legs) target arms */
+            legs?: components["schemas"]["TransactionLeg"][];
         };
         TransactionWithHolding: components["schemas"]["Transaction"] & {
             /** @description Owning holding's display name */
