@@ -1,6 +1,6 @@
-import { render } from '@testing-library/react'
+import { render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { applyUiMode, initUiMode, isUiV2, UiModeSync } from './uiMode'
+import { applyUiMode, initUiMode, isUiV2, UiModeSync, useUiMode } from './uiMode'
 
 type Mode = 'classic' | 'glass' | 'ui2'
 const auth = vi.hoisted(() => ({ value: null as null | { user: { ui_mode: Mode } | null; loading: boolean } }))
@@ -48,6 +48,11 @@ describe('ui mode', () => {
     expect(document.documentElement.dataset.ui).toBe('v2')
   })
 
+  it('defaults to ui2 when nothing is stored', () => {
+    initUiMode()
+    expect(document.documentElement.dataset.ui).toBe('ui2')
+  })
+
   it('follows the signed-in account', () => {
     auth.value = { user: { ui_mode: 'ui2' }, loading: false }
     const { rerender } = render(<UiModeSync />)
@@ -60,6 +65,15 @@ describe('ui mode', () => {
     auth.value = { user: { ui_mode: 'classic' }, loading: false }
     rerender(<UiModeSync />)
     expect(document.documentElement.dataset.ui).toBeUndefined()
+  })
+
+  it('useUiMode: classic outside provider, ui2 for signed-out session', () => {
+    // No provider (null context) → classic so test-only renders stay unaffected.
+    auth.value = null
+    expect(renderHook(() => useUiMode()).result.current).toBe('classic')
+    // Provider present, user signed out → ui2 (new default).
+    auth.value = { user: null, loading: false }
+    expect(renderHook(() => useUiMode()).result.current).toBe('ui2')
   })
 
   it('leaves the remembered mode alone while signed out', () => {
