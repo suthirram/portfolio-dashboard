@@ -469,6 +469,7 @@ func (e TradeImportRowType) Valid() bool {
 const (
 	TransactionTypeBonus    TransactionType = "bonus"
 	TransactionTypeBuy      TransactionType = "buy"
+	TransactionTypeDemerger TransactionType = "demerger"
 	TransactionTypeDividend TransactionType = "dividend"
 	TransactionTypeMerger   TransactionType = "merger"
 	TransactionTypeOpening  TransactionType = "opening"
@@ -482,6 +483,8 @@ func (e TransactionType) Valid() bool {
 	case TransactionTypeBonus:
 		return true
 	case TransactionTypeBuy:
+		return true
+	case TransactionTypeDemerger:
 		return true
 	case TransactionTypeDividend:
 		return true
@@ -502,6 +505,7 @@ func (e TransactionType) Valid() bool {
 const (
 	TransactionInputTypeBonus    TransactionInputType = "bonus"
 	TransactionInputTypeBuy      TransactionInputType = "buy"
+	TransactionInputTypeDemerger TransactionInputType = "demerger"
 	TransactionInputTypeDividend TransactionInputType = "dividend"
 	TransactionInputTypeMerger   TransactionInputType = "merger"
 	TransactionInputTypeOpening  TransactionInputType = "opening"
@@ -515,6 +519,8 @@ func (e TransactionInputType) Valid() bool {
 	case TransactionInputTypeBonus:
 		return true
 	case TransactionInputTypeBuy:
+		return true
+	case TransactionInputTypeDemerger:
 		return true
 	case TransactionInputTypeDividend:
 		return true
@@ -535,6 +541,7 @@ func (e TransactionInputType) Valid() bool {
 const (
 	TransactionWithHoldingTypeBonus    TransactionWithHoldingType = "bonus"
 	TransactionWithHoldingTypeBuy      TransactionWithHoldingType = "buy"
+	TransactionWithHoldingTypeDemerger TransactionWithHoldingType = "demerger"
 	TransactionWithHoldingTypeDividend TransactionWithHoldingType = "dividend"
 	TransactionWithHoldingTypeMerger   TransactionWithHoldingType = "merger"
 	TransactionWithHoldingTypeOpening  TransactionWithHoldingType = "opening"
@@ -548,6 +555,8 @@ func (e TransactionWithHoldingType) Valid() bool {
 	case TransactionWithHoldingTypeBonus:
 		return true
 	case TransactionWithHoldingTypeBuy:
+		return true
+	case TransactionWithHoldingTypeDemerger:
 		return true
 	case TransactionWithHoldingTypeDividend:
 		return true
@@ -1641,8 +1650,11 @@ type Transaction struct {
 	HoldingId *string `json:"holding_id,omitempty"`
 
 	// Id MongoDB ObjectID
-	Id    *string `json:"id,omitempty"`
-	Notes *string `json:"notes,omitempty"`
+	Id *string `json:"id,omitempty"`
+
+	// Legs Merger (1 leg) or demerger (2 legs) target arms; null for other types
+	Legs  *[]TransactionLeg `json:"legs,omitempty"`
+	Notes *string           `json:"notes,omitempty"`
 
 	// OpeningDate Opening only — user-set effective date; null until set
 	OpeningDate *openapi_types.Date `json:"opening_date,omitempty"`
@@ -1664,8 +1676,11 @@ type TransactionType string
 
 // TransactionInput defines model for TransactionInput.
 type TransactionInput struct {
-	Amount       *float64             `json:"amount,omitempty"`
-	Date         time.Time            `json:"date"`
+	Amount *float64  `json:"amount,omitempty"`
+	Date   time.Time `json:"date"`
+
+	// Legs Merger (1 leg) or demerger (2 legs) target arms
+	Legs         *[]TransactionLeg    `json:"legs,omitempty"`
 	Notes        *string              `json:"notes,omitempty"`
 	Quantity     *float64             `json:"quantity,omitempty"`
 	Ratio        *float64             `json:"ratio,omitempty"`
@@ -1675,6 +1690,21 @@ type TransactionInput struct {
 
 // TransactionInputType defines model for TransactionInput.Type.
 type TransactionInputType string
+
+// TransactionLeg defines model for TransactionLeg.
+type TransactionLeg struct {
+	// Amount Absolute cost basis transferred to this arm
+	Amount float64 `json:"amount"`
+
+	// HoldingId Target holding ObjectID
+	HoldingId string `json:"holding_id"`
+
+	// Quantity Shares received in this arm
+	Quantity float64 `json:"quantity"`
+
+	// TxnId Auto-created opening transaction ID on the target holding; set by the server
+	TxnId *string `json:"txn_id,omitempty"`
+}
 
 // TransactionWithHolding defines model for TransactionWithHolding.
 type TransactionWithHolding struct {
@@ -1692,8 +1722,11 @@ type TransactionWithHolding struct {
 	HoldingId *string `json:"holding_id,omitempty"`
 
 	// Id MongoDB ObjectID
-	Id    *string `json:"id,omitempty"`
-	Notes *string `json:"notes,omitempty"`
+	Id *string `json:"id,omitempty"`
+
+	// Legs Merger (1 leg) or demerger (2 legs) target arms; null for other types
+	Legs  *[]TransactionLeg `json:"legs,omitempty"`
+	Notes *string           `json:"notes,omitempty"`
 
 	// OpeningDate Opening only — user-set effective date; null until set
 	OpeningDate *openapi_types.Date `json:"opening_date,omitempty"`

@@ -189,7 +189,7 @@ func (s *TransactionsService) Create(ctx context.Context, userId primitive.Objec
 		}
 		return api.Transaction{}, false, err
 	}
-	if err := validateTxnInput(input, istToday()); err != nil {
+	if err := validateTxnInput(input, istToday(), holdingHex); err != nil {
 		return api.Transaction{}, true, err
 	}
 
@@ -206,8 +206,34 @@ func (s *TransactionsService) Create(ctx context.Context, userId primitive.Objec
 		logger.Error("insert transaction failed", zap.String("error", err.Error()))
 		return api.Transaction{}, true, err
 	}
+
+	if t.Type == domain.TxnMerger || t.Type == domain.TxnDemerger {
+		filledLegs, err := s.createLinkedOpenings(ctx, userId, t.Date, holding.Symbol, t.Legs)
+		if err != nil {
+			_, _ = s.txns.DeleteScoped(ctx, userId, t.ID)
+			// Recompute source: a self-referential A→A+B leg may have left the source
+			// at zero after rollback (the demerger event was present during rollback's
+			// recompute; deleting it above doesn't auto-recompute).
+			if _, reErr := recomputeAndPersist(ctx, s.holdings, s.txns, userId, hid); reErr != nil {
+				logger.Error("create merger: source recompute after rollback failed", zap.Error(reErr))
+			}
+			return api.Transaction{}, true, err
+		}
+		// Stamp the leg TxnIDs onto the stored event so Delete can clean them up.
+		if _, err := s.txns.UpdateScopedAndReturn(ctx, userId, t.ID, bson.D{{Key: "legs", Value: filledLegs}}); err != nil {
+			logger.Error("create merger: stamp legs failed", zap.Error(err))
+			s.rollbackLinkedOpenings(ctx, userId, filledLegs)
+			_, _ = s.txns.DeleteScoped(ctx, userId, t.ID)
+			return api.Transaction{}, true, err
+		}
+		t.Legs = filledLegs
+	}
+
 	if _, err := recomputeAndPersist(ctx, s.holdings, s.txns, userId, hid); err != nil {
 		// Roll back the just-inserted event (e.g. it oversold).
+		if t.Type == domain.TxnMerger || t.Type == domain.TxnDemerger {
+			s.rollbackLinkedOpenings(ctx, userId, t.Legs)
+		}
 		_, _ = s.txns.DeleteScoped(ctx, userId, t.ID)
 		if errors.Is(err, ErrOversell) {
 			return api.Transaction{}, true, err
@@ -237,7 +263,14 @@ func (s *TransactionsService) Update(ctx context.Context, userId primitive.Objec
 		}
 		return api.Transaction{}, false, err
 	}
-	if err := validateTxnInput(input, istToday()); err != nil {
+	// Merger and demerger are immutable after creation: editing or converting to/from
+	// them would require re-running cross-holding atomics that Update doesn't perform.
+	inputType := domain.TxnType(input.Type)
+	if prev.Type == domain.TxnMerger || prev.Type == domain.TxnDemerger ||
+		inputType == domain.TxnMerger || inputType == domain.TxnDemerger {
+		return api.Transaction{}, true, fmt.Errorf("%w: merger and demerger events cannot be edited; delete and recreate", ErrValidation)
+	}
+	if err := validateTxnInput(input, istToday(), prev.HoldingID.Hex()); err != nil {
 		return api.Transaction{}, true, err
 	}
 
@@ -321,6 +354,12 @@ func (s *TransactionsService) Delete(ctx context.Context, userId primitive.Objec
 		}
 		return false, err
 	}
+	if prev.Type == domain.TxnMerger || prev.Type == domain.TxnDemerger {
+		s.rollbackLinkedOpenings(ctx, userId, prev.Legs)
+		s.healAfter(ctx, userId, prev)
+		logger.Info("transaction deleted", zap.String("id", idHex))
+		return true, nil
+	}
 	logger.Info("transaction deleted", zap.String("id", idHex))
 	s.healAfter(ctx, userId, prev)
 	return true, nil
@@ -354,6 +393,86 @@ func (s *TransactionsService) restore(ctx context.Context, uid primitive.ObjectI
 	}
 }
 
+// createLinkedOpenings inserts an opening transaction on each leg's target
+// holding and stores the auto-created ID back into the leg slice. On any
+// failure it rolls back every opening already inserted. Returns the mutated
+// legs with TxnIDs filled in.
+func (s *TransactionsService) createLinkedOpenings(
+	ctx context.Context,
+	userId primitive.ObjectID,
+	sourceDate time.Time,
+	sourceSymbol string,
+	legs []domain.TransactionLeg,
+) ([]domain.TransactionLeg, error) {
+	logger := s.log(ctx)
+	filled := make([]domain.TransactionLeg, len(legs))
+	copy(filled, legs)
+
+	for i, leg := range filled {
+		if _, err := s.holdings.GetScoped(ctx, userId, leg.HoldingID); err != nil {
+			if errors.Is(err, persistence.ErrNotFound) {
+				s.rollbackLinkedOpenings(ctx, userId, filled[:i])
+				return nil, fmt.Errorf("%w: target holding %s not found", ErrValidation, leg.HoldingID.Hex())
+			}
+			s.rollbackLinkedOpenings(ctx, userId, filled[:i])
+			return nil, err
+		}
+
+		now := time.Now()
+		// Use TxnBuy (not TxnOpening) so the receipt sorts by date, not timeless-first.
+		// TxnOpening sorts before all other events regardless of Date; for A→A+B
+		// demergers the receipt on the source holding would then replay before the
+		// demerger zeroes it, leaving the source at zero instead of the new basis.
+		receipt := domain.Transaction{
+			ID:        primitive.NewObjectID(),
+			UserID:    userId,
+			HoldingID: leg.HoldingID,
+			Type:      domain.TxnBuy,
+			Date:      sourceDate,
+			Quantity:  leg.Quantity,
+			Amount:    leg.Amount,
+			Notes:     fmt.Sprintf("from corporate action with %s", sourceSymbol),
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		if err := s.txns.Insert(ctx, receipt); err != nil {
+			logger.Error("createLinkedOpenings: insert failed",
+				zap.String("holding_id", leg.HoldingID.Hex()), zap.Error(err))
+			s.rollbackLinkedOpenings(ctx, userId, filled[:i])
+			return nil, err
+		}
+		// Assign TxnID before recompute so the rollback slice has it if recompute fails.
+		filled[i].TxnID = receipt.ID
+		if _, err := recomputeAndPersist(ctx, s.holdings, s.txns, userId, leg.HoldingID); err != nil {
+			logger.Error("createLinkedOpenings: recompute failed",
+				zap.String("holding_id", leg.HoldingID.Hex()), zap.Error(err))
+			s.rollbackLinkedOpenings(ctx, userId, filled[:i+1])
+			return nil, err
+		}
+	}
+	return filled, nil
+}
+
+// rollbackLinkedOpenings deletes the openings whose TxnID is non-zero from
+// their target holdings and recomputes each. Best-effort; logs failures.
+func (s *TransactionsService) rollbackLinkedOpenings(ctx context.Context, userId primitive.ObjectID, legs []domain.TransactionLeg) {
+	logger := s.log(ctx)
+	for _, leg := range legs {
+		if leg.TxnID.IsZero() {
+			continue
+		}
+		if _, err := s.txns.DeleteScoped(ctx, userId, leg.TxnID); err != nil {
+			logger.Error("rollbackLinkedOpenings: delete failed",
+				zap.String("txn_id", leg.TxnID.Hex()), zap.Error(err))
+			continue
+		}
+		if _, err := recomputeAndPersist(ctx, s.holdings, s.txns, userId, leg.HoldingID); err != nil {
+			logger.Error("rollbackLinkedOpenings: recompute failed",
+				zap.String("holding_id", leg.HoldingID.Hex()), zap.Error(err))
+		}
+	}
+}
+
 // maxDividendAmount bounds one dividend so a mistyped cell (an account number
 // pasted into the amount) is rejected instead of stored.
 const maxDividendAmount = 1e12
@@ -372,9 +491,33 @@ func validateDividend(date time.Time, amount float64, today time.Time) error {
 	return nil
 }
 
+// inputLegs unpacks the nullable legs slice from a TransactionInput.
+func inputLegs(input api.TransactionInput) []api.TransactionLeg {
+	if input.Legs == nil {
+		return nil
+	}
+	return *input.Legs
+}
+
+// validateLeg checks one merger/demerger target arm.
+func validateLeg(leg api.TransactionLeg) error {
+	if leg.HoldingId == "" {
+		return fmt.Errorf("%w: leg missing holding_id", ErrValidation)
+	}
+	if leg.Quantity <= 0 {
+		return fmt.Errorf("%w: leg quantity must be positive", ErrValidation)
+	}
+	if leg.Amount <= 0 {
+		return fmt.Errorf("%w: leg amount must be positive", ErrValidation)
+	}
+	return nil
+}
+
 // validateTxnInput enforces the shape required by each transaction type.
 // today is the IST calendar day (istToday), a parameter so tests pin it.
-func validateTxnInput(input api.TransactionInput, today time.Time) error {
+// sourceHoldingIdHex is the hex ID of the holding the event is being created on;
+// it is used to enforce merger/demerger leg constraints.
+func validateTxnInput(input api.TransactionInput, today time.Time, sourceHoldingIdHex string) error {
 	typ := domain.TxnType(input.Type)
 	switch typ {
 	case domain.TxnBuy, domain.TxnSell:
@@ -397,8 +540,32 @@ func validateTxnInput(input api.TransactionInput, today time.Time) error {
 		if input.Ratio == nil || *input.Ratio <= 0 {
 			return fmt.Errorf("%w: %s requires a positive ratio", ErrValidation, typ)
 		}
-	case domain.TxnMerger, domain.TxnDemerger:
-		// legs validated in PR3 after codegen adds Legs to api.TransactionInput
+	case domain.TxnMerger:
+		legs := inputLegs(input)
+		if len(legs) != 1 {
+			return fmt.Errorf("%w: merger requires exactly 1 target leg", ErrValidation)
+		}
+		if err := validateLeg(legs[0]); err != nil {
+			return err
+		}
+		// Merger source always ceases — target must be a different holding.
+		if legs[0].HoldingId == sourceHoldingIdHex {
+			return fmt.Errorf("%w: merger target must be a different holding from the source", ErrValidation)
+		}
+	case domain.TxnDemerger:
+		legs := inputLegs(input)
+		if len(legs) != 2 {
+			return fmt.Errorf("%w: demerger requires exactly 2 target legs", ErrValidation)
+		}
+		for _, leg := range legs {
+			if err := validateLeg(leg); err != nil {
+				return err
+			}
+		}
+		// Two legs on the same holding are always invalid (would double-count).
+		if legs[0].HoldingId == legs[1].HoldingId {
+			return fmt.Errorf("%w: demerger legs must target distinct holdings", ErrValidation)
+		}
 	default:
 		return fmt.Errorf("%w: unknown type %q", ErrValidation, input.Type)
 	}
