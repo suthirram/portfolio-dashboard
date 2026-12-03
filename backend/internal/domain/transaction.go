@@ -33,10 +33,24 @@ const (
 	// TxnBonus behaves like a split for position math (basis invariant, avg
 	// cost drops) but is reported distinctly.
 	TxnBonus TxnType = "bonus"
-	// TxnMerger is recorded for audit but does not auto-transform the position;
-	// the user models the effect manually (sell-old + buy-new).
+	// TxnMerger records a 1→1 corporate merger. The source holding's position
+	// is zeroed; cost transfers to the target via an auto-created opening.
 	TxnMerger TxnType = "merger"
+	// TxnDemerger records a 1→2 demerger. Same source-side semantics as
+	// TxnMerger; two target openings are created.
+	TxnDemerger TxnType = "demerger"
 )
+
+// TransactionLeg is one output arm of a merger or demerger event. HoldingID is
+// the receiving holding; Quantity is the shares allotted; Amount is the absolute
+// cost basis transferred. TxnID is the auto-created opening transaction on that
+// holding — stored so the parent event can clean it up on delete.
+type TransactionLeg struct {
+	HoldingID primitive.ObjectID `bson:"holding_id" json:"holding_id"`
+	Quantity  float64            `bson:"quantity"   json:"quantity"`
+	Amount    float64            `bson:"amount"     json:"amount"`
+	TxnID     primitive.ObjectID `bson:"txn_id,omitempty" json:"txn_id,omitempty"`
+}
 
 // Transaction is one ledger event against a holding. Money is recorded as the
 // total cash Amount (debited on buy, credited on sell/dividend) — fees are
@@ -60,8 +74,11 @@ type Transaction struct {
 	// TxnOpening.
 	OpeningDate *time.Time `bson:"opening_date,omitempty" json:"opening_date,omitempty"`
 
-	Currency  string    `bson:"currency" json:"currency"` // denormalised from the holding
-	Notes     string    `bson:"notes,omitempty" json:"notes,omitempty"`
-	CreatedAt time.Time `bson:"created_at" json:"created_at"`
-	UpdatedAt time.Time `bson:"updated_at" json:"updated_at"`
+	Currency string `bson:"currency" json:"currency"` // denormalised from the holding
+	Notes    string `bson:"notes,omitempty" json:"notes,omitempty"`
+	// Legs carries the target arms for merger (1) and demerger (2) events.
+	// Nil for all other types.
+	Legs      []TransactionLeg `bson:"legs,omitempty" json:"legs,omitempty"`
+	CreatedAt time.Time        `bson:"created_at" json:"created_at"`
+	UpdatedAt time.Time        `bson:"updated_at" json:"updated_at"`
 }
