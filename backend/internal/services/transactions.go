@@ -211,6 +211,12 @@ func (s *TransactionsService) Create(ctx context.Context, userId primitive.Objec
 		filledLegs, err := s.createLinkedOpenings(ctx, userId, t.Date, holding.Symbol, t.Legs)
 		if err != nil {
 			_, _ = s.txns.DeleteScoped(ctx, userId, t.ID)
+			// Recompute source: a self-referential A→A+B leg may have left the source
+			// at zero after rollback (the demerger event was present during rollback's
+			// recompute; deleting it above doesn't auto-recompute).
+			if _, reErr := recomputeAndPersist(ctx, s.holdings, s.txns, userId, hid); reErr != nil {
+				logger.Error("create merger: source recompute after rollback failed", zap.Error(reErr))
+			}
 			return api.Transaction{}, true, err
 		}
 		// Stamp the leg TxnIDs onto the stored event so Delete can clean them up.
@@ -256,6 +262,13 @@ func (s *TransactionsService) Update(ctx context.Context, userId primitive.Objec
 			return api.Transaction{}, false, nil
 		}
 		return api.Transaction{}, false, err
+	}
+	// Merger and demerger are immutable after creation: editing or converting to/from
+	// them would require re-running cross-holding atomics that Update doesn't perform.
+	inputType := domain.TxnType(input.Type)
+	if prev.Type == domain.TxnMerger || prev.Type == domain.TxnDemerger ||
+		inputType == domain.TxnMerger || inputType == domain.TxnDemerger {
+		return api.Transaction{}, true, fmt.Errorf("%w: merger and demerger events cannot be edited; delete and recreate", ErrValidation)
 	}
 	if err := validateTxnInput(input, istToday(), prev.HoldingID.Hex()); err != nil {
 		return api.Transaction{}, true, err
@@ -406,31 +419,36 @@ func (s *TransactionsService) createLinkedOpenings(
 		}
 
 		now := time.Now()
-		opening := domain.Transaction{
+		// Use TxnBuy (not TxnOpening) so the receipt sorts by date, not timeless-first.
+		// TxnOpening sorts before all other events regardless of Date; for A→A+B
+		// demergers the receipt on the source holding would then replay before the
+		// demerger zeroes it, leaving the source at zero instead of the new basis.
+		receipt := domain.Transaction{
 			ID:        primitive.NewObjectID(),
 			UserID:    userId,
 			HoldingID: leg.HoldingID,
-			Type:      domain.TxnOpening,
+			Type:      domain.TxnBuy,
 			Date:      sourceDate,
 			Quantity:  leg.Quantity,
 			Amount:    leg.Amount,
-			Notes:     fmt.Sprintf("from merger with %s", sourceSymbol),
+			Notes:     fmt.Sprintf("from corporate action with %s", sourceSymbol),
 			CreatedAt: now,
 			UpdatedAt: now,
 		}
-		if err := s.txns.Insert(ctx, opening); err != nil {
+		if err := s.txns.Insert(ctx, receipt); err != nil {
 			logger.Error("createLinkedOpenings: insert failed",
 				zap.String("holding_id", leg.HoldingID.Hex()), zap.Error(err))
 			s.rollbackLinkedOpenings(ctx, userId, filled[:i])
 			return nil, err
 		}
+		// Assign TxnID before recompute so the rollback slice has it if recompute fails.
+		filled[i].TxnID = receipt.ID
 		if _, err := recomputeAndPersist(ctx, s.holdings, s.txns, userId, leg.HoldingID); err != nil {
 			logger.Error("createLinkedOpenings: recompute failed",
 				zap.String("holding_id", leg.HoldingID.Hex()), zap.Error(err))
 			s.rollbackLinkedOpenings(ctx, userId, filled[:i+1])
 			return nil, err
 		}
-		filled[i].TxnID = opening.ID
 	}
 	return filled, nil
 }

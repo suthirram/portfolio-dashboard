@@ -6,7 +6,7 @@ import { formatDate } from '../../lib/formDates'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useUiMode } from '../../lib/uiMode'
 import { Ui2HoldingLedger } from '../../ui2/transactions/Ui2HoldingLedger'
-import { NEW_TYPES, TYPE_LABEL, useHoldingLedger, type LedgerProps } from './useHoldingLedger'
+import { NEW_TYPES, IMMUTABLE_TYPES, TYPE_LABEL, useHoldingLedger, type LedgerProps } from './useHoldingLedger'
 export { TYPE_LABEL } from './useHoldingLedger'
 
 const INPUT: CSSProperties = {
@@ -61,7 +61,8 @@ function ClassicHoldingLedger({ holding, onClose, onChanged, userId }: LedgerPro
               ) : (
                 <select style={{ ...INPUT, cursor: 'pointer' }} value={form.type}
                   onChange={e => setForm(previousForm => ({ ...previousForm, type: e.target.value as TransactionType }))}>
-                  {NEW_TYPES.map(txnType => <option key={txnType} value={txnType}>{TYPE_LABEL[txnType]}</option>)}
+                  {(editingId ? NEW_TYPES.filter(txnType => !IMMUTABLE_TYPES.includes(txnType)) : NEW_TYPES)
+                    .map(txnType => <option key={txnType} value={txnType}>{TYPE_LABEL[txnType]}</option>)}
                 </select>
               )}
             </div>
