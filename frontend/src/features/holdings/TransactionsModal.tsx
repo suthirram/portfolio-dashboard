@@ -6,7 +6,7 @@ import { formatDate } from '../../lib/formDates'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { useUiMode } from '../../lib/uiMode'
 import { Ui2HoldingLedger } from '../../ui2/transactions/Ui2HoldingLedger'
-import { NEW_TYPES, TYPE_LABEL, useHoldingLedger, type LedgerProps } from './useHoldingLedger'
+import { NEW_TYPES, IMMUTABLE_TYPES, TYPE_LABEL, useHoldingLedger, type LedgerProps } from './useHoldingLedger'
 export { TYPE_LABEL } from './useHoldingLedger'
 
 const INPUT: CSSProperties = {
@@ -61,7 +61,8 @@ function ClassicHoldingLedger({ holding, onClose, onChanged, userId }: LedgerPro
               ) : (
                 <select style={{ ...INPUT, cursor: 'pointer' }} value={form.type}
                   onChange={e => setForm(previousForm => ({ ...previousForm, type: e.target.value as TransactionType }))}>
-                  {NEW_TYPES.map(txnType => <option key={txnType} value={txnType}>{TYPE_LABEL[txnType]}</option>)}
+                  {(editingId ? NEW_TYPES.filter(txnType => !IMMUTABLE_TYPES.includes(txnType)) : NEW_TYPES)
+                    .map(txnType => <option key={txnType} value={txnType}>{TYPE_LABEL[txnType]}</option>)}
                 </select>
               )}
             </div>
@@ -256,7 +257,11 @@ interface MergerLegsFormProps {
 
 function MergerLegsForm({ type, legs, allHoldings, sourceHoldingId, setLeg, initLegs, INPUT, LABEL }: MergerLegsFormProps) {
   const legCount = type === 'merger' ? 1 : 2
-  const otherHoldings = allHoldings.filter(holding => holding.id !== sourceHoldingId)
+  // Merger: source always ceases — exclude from picker.
+  // Demerger: source may continue (A→A+B shape) — include in picker, labelled "(this holding)".
+  const pickableHoldings = type === 'merger'
+    ? allHoldings.filter(holding => holding.id !== sourceHoldingId)
+    : allHoldings
 
   // Auto-init legs array when leg count doesn't match the type.
   if (legs.length !== legCount) {
@@ -269,7 +274,7 @@ function MergerLegsForm({ type, legs, allHoldings, sourceHoldingId, setLeg, init
       <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
         {type === 'merger'
           ? 'Source position zeroes out. Target holding receives an opening entry with the shares and cost below.'
-          : 'Source position zeroes out. Each target holding receives an opening entry.'}
+          : 'Source position zeroes out. Each leg receives an opening entry. Pick this holding for a leg if the source continues with a reduced position (A→A+B demerger).'}
       </div>
       {legs.map((leg, index) => (
         <div key={index} style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 10, marginBottom: 8 }}>
@@ -282,9 +287,9 @@ function MergerLegsForm({ type, legs, allHoldings, sourceHoldingId, setLeg, init
               <select style={{ ...INPUT, cursor: 'pointer' }} value={leg.holdingId}
                 onChange={e => setLeg(index, { holdingId: e.target.value })}>
                 <option value="">— select —</option>
-                {otherHoldings.map(holding => (
+                {pickableHoldings.map(holding => (
                   <option key={holding.id} value={holding.id ?? ''}>
-                    {holding.script} {holding.symbol ? `(${holding.symbol})` : ''}
+                    {holding.script}{holding.symbol ? ` (${holding.symbol})` : ''}{holding.id === sourceHoldingId ? ' — this holding' : ''}
                   </option>
                 ))}
               </select>
