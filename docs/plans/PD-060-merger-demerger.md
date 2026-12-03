@@ -19,8 +19,8 @@
 * **Tech stack**: Go 1.26, echo v4 + oapi-codegen strict server, mongo-driver v1,
   zap, OpenTelemetry; React 18, TypeScript 5.4, Vite, openapi-typescript.
   No new dependencies.
-* **Spec**: this plan is the design record (no separate PRD/DD for a contained
-  change of this scope).
+* **Spec**: [PRD-016](../prds/PRD-016-merger-demerger.md) is the requirements
+  document. This plan is the rollout and implementation record.
 
 ## Rules this plan follows
 
@@ -664,7 +664,28 @@ Expected: both compile cleanly.
 
 **Files:**
 
+* Modify: `backend/internal/persistence/transactions.go`
 * Modify: `backend/internal/services/transactions.go`
+
+* [ ] **Step 0: Add `StampLegs` to `TransactionStore`**
+
+WHY: services must not construct `bson.D` directly (CLAUDE.md); all MongoDB
+writes belong in `internal/persistence/`. `StampLegs` wraps the update so the
+service stays BSON-free.
+
+In `backend/internal/persistence/transactions.go`, add after `UpdateScopedAndReturn`:
+
+```go
+// StampLegs replaces the legs field on a transaction document once the linked
+// target openings have been successfully inserted (called only by Create on a
+// merger/demerger after createLinkedOpenings succeeds).
+func (ts *TransactionStore) StampLegs(ctx context.Context, userId, txnID primitive.ObjectID, legs []domain.TransactionLeg) error {
+ filter := scopedFilter(userId, bson.D{{Key: "_id", Value: txnID}})
+ update := bson.D{{Key: "$set", Value: bson.D{{Key: "legs", Value: legs}}}}
+ _, err := ts.col.UpdateOne(ctx, filter, update)
+ return err
+}
+```
 
 * [ ] **Step 1: Add `createLinkedOpenings` helper**
 
@@ -703,11 +724,17 @@ func (s *TransactionsService) createLinkedOpenings(
    return nil, err
   }
 
+  // Use TxnBuy (not TxnOpening): an opening sorts before all trades regardless
+  // of its Date field, which corrupts the average cost of any existing trades in
+  // a target holding that already had a position before the merger. A dated buy
+  // event replays in chronological order, preserving prior trade accounting.
+  // The event's Date is set to sourceDate so asOfLedger in snapshot_recompute.go
+  // includes it only on/after the action date.
   opening := domain.Transaction{
    ID:        primitive.NewObjectID(),
    UserID:    userId,
    HoldingID: leg.HoldingID,
-   Type:      domain.TxnOpening,
+   Type:      domain.TxnBuy,
    Date:      sourceDate,
    Quantity:  leg.Quantity,
    Amount:    leg.Amount,
@@ -773,9 +800,9 @@ In `Create`, after the existing `s.txns.Insert(ctx, t)` call and before
    }
    return api.Transaction{}, true, err
   }
-  // Stamp the leg TxnIDs onto the stored merger event.
-  legSet := bson.D{{Key: "legs", Value: filledLegs}}
-  if _, err := s.txns.UpdateScopedAndReturn(ctx, userId, t.ID, legSet); err != nil {
+  // Stamp the leg TxnIDs onto the stored merger event via a typed persistence
+  // method — services must not construct bson.D directly (CLAUDE.md rule).
+  if err := s.txns.StampLegs(ctx, userId, t.ID, filledLegs); err != nil {
    logger.Error("create merger: stamp legs failed", zap.Error(err))
    s.rollbackLinkedOpenings(ctx, userId, filledLegs)
    _, _ = s.txns.DeleteScoped(ctx, userId, t.ID)
@@ -783,25 +810,106 @@ In `Create`, after the existing `s.txns.Insert(ctx, t)` call and before
   }
   t.Legs = filledLegs
  }
+ // The existing recomputeAndPersist(source) call follows here. If it returns
+ // ErrOversell (a backdated merger sits before an existing sell), roll back
+ // the target openings AND the source transaction so no partial state remains.
+ if _, err := recomputeAndPersist(ctx, s.holdings, s.txns, userId, holdingID); err != nil {
+  logger.Error("create merger: source recompute failed", zap.Error(err))
+  if t.Type == domain.TxnMerger || t.Type == domain.TxnDemerger {
+   s.rollbackLinkedOpenings(ctx, userId, t.Legs)
+  }
+  _, _ = s.txns.DeleteScoped(ctx, userId, t.ID)
+  return api.Transaction{}, true, err
+ }
 ```
 
-* [ ] **Step 3: Update `Delete` to remove linked openings**
+> **Note:** replace the existing unconditional `recomputeAndPersist` call in `Create`
+> with this block rather than duplicating the call.
+
+* [ ] **Step 3: Update `Delete` to remove linked openings safely**
 
 WHY: deleting a merger without removing the target opening would leave an
-orphaned opening on the target that inflates its position permanently.
+orphaned opening on the target. If the target had subsequent sells, removing
+the opening would create an oversold position — the backend must reject that
+rather than writing a corrupt ledger.
 
-In `Delete`, after the existing `recomputeAndPersist` call succeeds and before
-the `logger.Info("transaction deleted")` line, add:
+Replace the existing simple `recomputeAndPersist`-then-return block in `Delete`
+with this for merger/demerger:
 
 ```go
  if prev.Type == domain.TxnMerger || prev.Type == domain.TxnDemerger {
+  // Validate that removing each linked opening would not cause oversell.
+  for _, leg := range prev.Legs {
+   if leg.TxnID.IsZero() {
+    continue
+   }
+   if err := s.validateNoOversellAfterRemoval(ctx, userId, leg.HoldingID, leg.TxnID); err != nil {
+    return false, err
+   }
+  }
+  // Validation passed — remove linked openings then recompute targets.
   s.rollbackLinkedOpenings(ctx, userId, prev.Legs)
   s.healAfter(ctx, userId, prev)
   return true, nil
  }
 ```
 
-* [ ] **Step 4: Compile**
+Add helper `validateNoOversellAfterRemoval` just before `rollbackLinkedOpenings`:
+
+```go
+// validateNoOversellAfterRemoval returns ErrOversell if removing txnID from
+// holdingID's ledger would leave the position negative (a subsequent sell
+// exceeds the remaining shares after the removal).
+func (s *TransactionsService) validateNoOversellAfterRemoval(
+ ctx context.Context, userId, holdingID, txnID primitive.ObjectID,
+) error {
+ txns, err := s.txns.ListByHolding(ctx, userId, holdingID)
+ if err != nil {
+  return err
+ }
+ // Filter out the transaction being removed and replay the ledger.
+ without := make([]domain.Transaction, 0, len(txns))
+ for _, txn := range txns {
+  if txn.ID != txnID {
+   without = append(without, txn)
+  }
+ }
+ _, err = RecomputePosition(without)
+ return err // nil or ErrOversell
+}
+```
+
+* [ ] **Step 4: Guard `Update` against editing merger/demerger rows**
+
+WHY: the UI hiding the edit button is not sufficient — a direct `PUT
+/transactions/:id` can mutate a merger row, detaching it from its linked
+target openings and leaving an inconsistent ledger. The backend must reject it.
+
+In `TransactionsService.Update`, at the top of the method (before any field
+mapping), add:
+
+```go
+ existing, found, err := s.Get(ctx, userId, id)
+ if err != nil || !found {
+  return api.Transaction{}, found, err
+ }
+ if existing.Type == string(domain.TxnMerger) || existing.Type == string(domain.TxnDemerger) {
+  return api.Transaction{}, true, fmt.Errorf("%w: merger and demerger transactions are immutable; delete and recreate", ErrValidation)
+ }
+```
+
+Also guard against *creating* a linked opening (`TxnBuy` with merger notes) via
+a type update: if `input.Type` is `merger` or `demerger` and the existing row
+is not, treat it the same as the inverse (a row cannot become a merger after
+the fact):
+
+```go
+ if (input.Type == string(domain.TxnMerger) || input.Type == string(domain.TxnDemerger)) {
+  return api.Transaction{}, true, fmt.Errorf("%w: cannot create a merger/demerger via PUT; use POST", ErrValidation)
+ }
+```
+
+* [ ] **Step 5: Compile**
 
 ```bash
 cd backend && go build ./...
