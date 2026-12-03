@@ -35,7 +35,7 @@ const session = vi.hoisted(() => ({ caller: null as User | null, glass: false })
 
 vi.mock('../auth/AuthContext', () => {
   const auth = () => {
-    const user = { ...(session.caller ?? superAdmin), ui_revamp: session.glass }
+    const user = { ...(session.caller ?? superAdmin), ui_revamp: session.glass, ui_mode: session.glass ? 'glass' : 'classic' as const }
     return { user, loading: false, logout: vi.fn(), refresh: refreshCaller }
   }
   return { useAuth: auth, useAuthOptional: auth }

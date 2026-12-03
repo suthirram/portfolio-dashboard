@@ -8,7 +8,7 @@ const state = vi.hoisted(() => ({ rows: [] as HoldingWithPrice[] }))
 vi.mock('./useHoldings', () => ({ useHoldings: () => ({ holdings: state.rows, enriched: state.rows, summary: null,
   xirr: null, loadingHoldings: false, loadingPrices: false, lastRefresh: null, refresh: vi.fn(), fetchPrices: vi.fn(), remove: vi.fn() }) }))
 vi.mock('../auth/AuthContext', () => {
-  const session = () => ({ user: { id: 'owner', username: 'owner', name: 'Owner', role: 'user', region: 'india', premium: false }, logout: vi.fn(), loading: false })
+  const session = () => ({ user: { id: 'owner', username: 'owner', name: 'Owner', role: 'user', region: 'india', premium: false, ui_mode: 'classic' as const }, logout: vi.fn(), loading: false })
   return { useAuth: session, useAuthOptional: session }
 })
 vi.mock('../../lib/api/client', () => ({ api: { getRegions: vi.fn().mockResolvedValue([]) } }))
