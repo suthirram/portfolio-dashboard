@@ -7,11 +7,20 @@ import { currencySymbol } from '../../lib/currency'
 
 // Ordered for the type picker; opening is managed via the holding's opening
 // balance, but is shown read-only in the list when present.
-export const NEW_TYPES: TransactionType[] = ['buy', 'sell', 'dividend', 'split', 'bonus', 'merger']
+export const NEW_TYPES: TransactionType[] = ['buy', 'sell', 'dividend', 'split', 'bonus', 'merger', 'demerger']
 
 export const TYPE_LABEL: Record<string, string> = {
   opening: 'Opening', buy: 'Buy', sell: 'Sell', dividend: 'Dividend',
-  split: 'Split', bonus: 'Bonus', merger: 'Merger',
+  split: 'Split', bonus: 'Bonus', merger: 'Merger', demerger: 'Demerger',
+}
+
+// Merger and demerger are immutable after creation — no edit, only delete+recreate.
+export const IMMUTABLE_TYPES: TransactionType[] = ['merger', 'demerger']
+
+interface LegFormState {
+  holdingId: string
+  quantity: string
+  amount: string
 }
 
 interface FormState {
@@ -23,11 +32,13 @@ interface FormState {
   ratio: string
   realized: string // opening only: realised P&L seed
   notes: string
+  legs: LegFormState[]
 }
 
 // Dates default to the IST calendar day: a UTC slice shows yesterday between
 // 00:00 and 05:30 IST.
-const emptyForm = (): FormState => ({ type: 'buy', date: todayIST(), quantity: '', price: '', amount: '', ratio: '', realized: '', notes: '' })
+const emptyLeg = (): LegFormState => ({ holdingId: '', quantity: '', amount: '' })
+const emptyForm = (): FormState => ({ type: 'buy', date: todayIST(), quantity: '', price: '', amount: '', ratio: '', realized: '', notes: '', legs: [] })
 
 export interface LedgerProps {
   // Holding, not HoldingWithPrice: every field this editor reads
@@ -52,6 +63,7 @@ export function useHoldingLedger({ holding, onChanged, userId }: Omit<LedgerProp
   const [editingId, setEditingId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [confirm, setConfirm] = useState<string | null>(null)
+  const [allHoldings, setAllHoldings] = useState<Holding[]>([])
 
   const load = useCallback(async () => {
     if (!holding.id) return
@@ -67,6 +79,13 @@ export function useHoldingLedger({ holding, onChanged, userId }: Omit<LedgerProp
   }, [holding.id, userId])
 
   useEffect(() => { void load() }, [load])
+
+  // Fetch sibling holdings for the merger/demerger leg picker on demand.
+  useEffect(() => {
+    if (form.type !== 'merger' && form.type !== 'demerger') return
+    if (allHoldings.length > 0) return
+    void api.listHoldings(userId).then(setAllHoldings).catch(() => {/* silent — picker falls back to ID input */})
+  }, [form.type, allHoldings.length, userId])
 
   const resetForm = () => {
     setForm(emptyForm())
@@ -89,6 +108,8 @@ export function useHoldingLedger({ holding, onChanged, userId }: Omit<LedgerProp
   })
 
   const startEdit = (transaction: Transaction) => {
+    // Merger and demerger are immutable; editing is not allowed.
+    if (transaction.type === 'merger' || transaction.type === 'demerger') return
     setEditingId(transaction.id || null)
     setForm({
       type: (transaction.type as TransactionType) || 'buy',
@@ -99,6 +120,7 @@ export function useHoldingLedger({ holding, onChanged, userId }: Omit<LedgerProp
       ratio: transaction.ratio != null && transaction.ratio !== 0 ? String(transaction.ratio) : '',
       realized: transaction.realized_seed != null ? String(transaction.realized_seed) : '',
       notes: transaction.notes || '',
+      legs: [],
     })
   }
 
@@ -125,6 +147,22 @@ export function useHoldingLedger({ holding, onChanged, userId }: Omit<LedgerProp
       return false
     }
 
+    // Merger/demerger: validate legs before building payload.
+    if (form.type === 'merger' || form.type === 'demerger') {
+      const expectedLegs = form.type === 'merger' ? 1 : 2
+      if (form.legs.length !== expectedLegs) {
+        setErr(`${TYPE_LABEL[form.type]} requires exactly ${expectedLegs} target holding${expectedLegs > 1 ? 's' : ''}`)
+        return false
+      }
+      for (const leg of form.legs) {
+        if (!leg.holdingId) { setErr('Select a target holding for each leg'); return false }
+        const legQty = parseDecimalInput(leg.quantity, { singleSeparator: 'decimal' })
+        if (!Number.isFinite(legQty) || legQty <= 0) { setErr('Enter shares > 0 for each leg'); return false }
+        const legAmt = parseDecimalInput(leg.amount)
+        if (!Number.isFinite(legAmt) || legAmt < 0) { setErr('Enter a valid amount for each leg'); return false }
+      }
+    }
+
     const payload: TransactionInput = {
       type: form.type,
       // Send a full RFC3339 timestamp; the backend parses date-time.
@@ -138,6 +176,13 @@ export function useHoldingLedger({ holding, onChanged, userId }: Omit<LedgerProp
     }
     if (form.type === 'opening') {
       payload.realized_seed = realizedSeed
+    }
+    if ((form.type === 'merger' || form.type === 'demerger') && form.legs.length > 0) {
+      payload.legs = form.legs.map(leg => ({
+        holding_id: leg.holdingId,
+        quantity: parseDecimalInput(leg.quantity, { singleSeparator: 'decimal' }),
+        amount: parseDecimalInput(leg.amount),
+      }))
     }
 
     setSaving(true)
@@ -209,27 +254,49 @@ export function useHoldingLedger({ holding, onChanged, userId }: Omit<LedgerProp
         case 'bonus':
           if ((transaction.ratio ?? 0) > 0) totalQuantity *= transaction.ratio!
           break
-        // dividend / merger: no position change
+        case 'merger':
+        case 'demerger':
+          if (transaction.legs && transaction.legs.length > 0) {
+            totalQuantity = 0
+            totalBasis = 0
+          }
+          break
+        // dividend: no position change
       }
       if (transaction.id) averageCostById.set(transaction.id, totalQuantity > 0 ? totalBasis / totalQuantity : 0)
     }
     return averageCostById
   })()
 
-  // Quantity/amount are irrelevant for split/bonus/merger; show ratio instead.
+  // Quantity/amount are irrelevant for split/bonus/merger/demerger; show ratio/legs instead.
   const isCorporate = form.type === 'split' || form.type === 'bonus'
-  const isMerger = form.type === 'merger'
+  const isMergerOrDemerger = form.type === 'merger' || form.type === 'demerger'
   const isOpening = form.type === 'opening'
 
   const liveQuantity = parseDecimalInput(form.quantity, { singleSeparator: 'decimal' })
   const liveAmount = parseDecimalInput(form.amount)
   const impliedCostPerShare =
-    !isCorporate && !isMerger && form.type !== 'dividend' &&
+    !isCorporate && !isMergerOrDemerger && form.type !== 'dividend' &&
     Number.isFinite(liveQuantity) && liveQuantity > 0 &&
     Number.isFinite(liveAmount) && liveAmount > 0
       ? liveAmount / liveQuantity
       : null
 
+  // Leg helpers for merger/demerger form.
+  const setLeg = (index: number, patch: Partial<LegFormState>) =>
+    setForm(previousForm => {
+      const legs = [...previousForm.legs]
+      legs[index] = { ...legs[index], ...patch }
+      return { ...previousForm, legs }
+    })
+
+  const initLegs = (count: number) =>
+    setForm(previousForm => ({
+      ...previousForm,
+      legs: Array.from({ length: count }, (_, index) => previousForm.legs[index] ?? emptyLeg()),
+    }))
+
   return { currencySign, transactions, loading, err, form, setForm, editingId, saving, confirm, setConfirm, resetForm,
-    recompute, startEdit, submit, remove, money, formatQuantity, runningAvgCosts, isCorporate, isMerger, isOpening, impliedCostPerShare }
+    recompute, startEdit, submit, remove, money, formatQuantity, runningAvgCosts, isCorporate, isMergerOrDemerger, isOpening, impliedCostPerShare,
+    allHoldings, setLeg, initLegs }
 }
