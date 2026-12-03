@@ -397,8 +397,8 @@ func validateTxnInput(input api.TransactionInput, today time.Time) error {
 		if input.Ratio == nil || *input.Ratio <= 0 {
 			return fmt.Errorf("%w: %s requires a positive ratio", ErrValidation, typ)
 		}
-	case domain.TxnMerger:
-		// recorded only; no shape requirement
+	case domain.TxnMerger, domain.TxnDemerger:
+		// legs validated in PR3 after codegen adds Legs to api.TransactionInput
 	default:
 		return fmt.Errorf("%w: unknown type %q", ErrValidation, input.Type)
 	}

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"go.mongodb.org/mongo-driver/bson/primitive"
+
 	"portfolio-dashboard/internal/domain"
 )
 
@@ -216,4 +218,79 @@ func TestRecomputePosition_OversellJudgedAtEndOfDay(t *testing.T) {
 	if _, err := RecomputePosition([]domain.Transaction{importedSell, nextDayBuy}); !errors.Is(err, ErrOversell) {
 		t.Errorf("a sell covered only the next day: err %v; want ErrOversell", err)
 	}
+}
+
+// Merger with legs: source position is zeroed; prior realized P&L is preserved.
+func TestRecomputePosition_MergerZerosPosition(t *testing.T) {
+	t.Parallel()
+	txns := []domain.Transaction{
+		tx(domain.TxnBuy, 0, 100, 10000),
+		{
+			Type: domain.TxnMerger, Date: day(5), CreatedAt: day(5),
+			Legs: []domain.TransactionLeg{{
+				HoldingID: primitive.NewObjectID(),
+				Quantity:  155,
+				Amount:    10000,
+			}},
+		},
+	}
+	pos, err := RecomputePosition(txns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPos(t, pos, 0, 0, 0, 0)
+}
+
+// Merger without legs (legacy audit row): position is unchanged — no-op.
+func TestRecomputePosition_MergerLegacyNoOp(t *testing.T) {
+	t.Parallel()
+	txns := []domain.Transaction{
+		tx(domain.TxnBuy, 0, 100, 10000),
+		{Type: domain.TxnMerger, Date: day(5), CreatedAt: day(5)},
+	}
+	pos, err := RecomputePosition(txns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPos(t, pos, 100, 100, 0, 0)
+}
+
+// Prior realized P&L from a sell before the merger is not erased.
+func TestRecomputePosition_MergerPreservesRealizedPnL(t *testing.T) {
+	t.Parallel()
+	txns := []domain.Transaction{
+		tx(domain.TxnBuy, 0, 200, 20000),
+		tx(domain.TxnSell, 1, 100, 12000), // realized = 12000 − 10000 = 2000
+		{
+			Type: domain.TxnMerger, Date: day(5), CreatedAt: day(5),
+			Legs: []domain.TransactionLeg{{
+				HoldingID: primitive.NewObjectID(), Quantity: 155, Amount: 10000,
+			}},
+		},
+	}
+	pos, err := RecomputePosition(txns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPos(t, pos, 0, 0, 2000, 0)
+}
+
+// Demerger with two legs: same source-side semantics as merger.
+func TestRecomputePosition_DemergerZerosPosition(t *testing.T) {
+	t.Parallel()
+	txns := []domain.Transaction{
+		tx(domain.TxnBuy, 0, 100, 10000),
+		{
+			Type: domain.TxnDemerger, Date: day(5), CreatedAt: day(5),
+			Legs: []domain.TransactionLeg{
+				{HoldingID: primitive.NewObjectID(), Quantity: 60, Amount: 5400},
+				{HoldingID: primitive.NewObjectID(), Quantity: 100, Amount: 4600},
+			},
+		},
+	}
+	pos, err := RecomputePosition(txns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPos(t, pos, 0, 0, 0, 0)
 }
