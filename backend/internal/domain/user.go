@@ -93,7 +93,7 @@ func ValidUiMode(mode string) bool {
 
 // EffectiveUiMode is the account's interface: the stored UiMode, or, for an
 // account the PD-059 migration has not stamped yet, glass when the legacy
-// UiRevamp switch is on and classic otherwise.
+// UiRevamp switch is on and ui2 otherwise (UI_2.0 is now the default).
 func (u *User) EffectiveUiMode() string {
 	if ValidUiMode(u.UiMode) {
 		return u.UiMode
@@ -101,5 +101,5 @@ func (u *User) EffectiveUiMode() string {
 	if u.UiRevamp {
 		return UiModeGlass
 	}
-	return UiModeClassic
+	return UiModeUi2
 }
