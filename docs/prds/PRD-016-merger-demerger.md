@@ -37,10 +37,20 @@ wrong realized P&L history, and no audit trail of what happened.
 1. **Merger**: record a merger event on the source holding that — when
    created — zeroes the source position and creates an opening entry on the
    target holding with the received quantity and transferred cost basis.
-2. **Demerger**: record a demerger event on the source holding that — when
-   created — zeroes the source position and creates an opening entry on each
-   of the two target holdings, each with their respective quantities and
-   split cost bases.
+2. **Demerger — two shapes**:
+   * **A → B + C** (source ceases): the source holding is fully wound down and
+     two new entities are listed. Source position is zeroed; each leg target is
+     a *different* holding.
+     Example: Tata Motors → TMPV + TMCV.
+   * **A → A + B** (source continues): the source retains part of the business
+     and shareholders also receive a new entity. Source position is *replaced*
+     (zeroed then restored at the new cost basis via its own leg); the second
+     leg is the new holding.
+     Example: a parent company spinning off a subsidiary while continuing to trade.
+   In both shapes the event is recorded on the source holding with two legs. For
+   A → A + B, one leg's `holding_id` equals the source holding's own id; the
+   backend creates a dated buy entry on the source (restoring it at the new
+   basis) rather than failing with a self-referential-leg error.
 3. **Correct average-cost accounting**: the target's opening entry must be
    anchored to the action's date and must not corrupt the average cost of
    trades the owner placed *before* the action date in an existing holding.
@@ -89,16 +99,28 @@ wrong realized P&L history, and no audit trail of what happened.
 3. Submits. Source position drops to 0. Target holding's ledger gains an
    opening entry for 155 shares. Both positions show the correct avg cost.
 
-### 4.2 Recording a demerger
+### 4.2 Recording a demerger (A → B + C, source ceases)
 
 1. Same flow, type **Demerger**.
 2. Two leg rows appear — each with its own holding picker, shares, and
-   cost basis. Total cost basis across both legs should sum to the source's
-   original cost (the app does not enforce this, but it is documented as the
-   correct accounting approach).
+   cost basis. Neither picker shows the source holding (it ceases to exist).
 3. Source position drops to 0. Both target holdings gain opening entries.
 
-### 4.3 Deleting a corporate action
+### 4.3 Recording a demerger (A → A + B, source continues)
+
+1. Same flow, type **Demerger**.
+2. Two leg rows appear. For leg 1 the owner selects *this holding* (the
+   source, labelled "(this holding)" in the picker) and enters the shares
+   and cost basis that remain in the continuing entity.
+3. For leg 2 the owner selects the new spun-off holding and enters the
+   received shares and their allocated basis.
+4. The source position is replaced: zeroed by the demerger event, then
+   restored at the new basis by the leg-1 dated buy entry.
+   The second holding gains its opening entry.
+5. Total cost basis across both legs should equal the source's original
+   cost (the app does not enforce this, but it is the correct accounting approach).
+
+### 4.4 Deleting a corporate action
 
 1. Owner clicks Delete on the merger/demerger row.
 2. Backend checks every target holding for oversell: if the target has
@@ -140,6 +162,7 @@ exists. This record enables atomic cleanup on delete.
 | Scenario | Behaviour |
 |---|---|
 | Target holding not owned by this user | 400 Validation error |
+| Merger leg points to source holding (self-referential) | 400 Validation error — merger source always ceases |
 | Source has existing sells that would result in negative position | 400 `ErrOversell` on source recompute; full rollback |
 | Target insert succeeds but source recompute fails | Roll back all inserted target openings; delete source transaction; return error |
 | Delete: target has subsequent sells that would go negative | 409 Conflict; nothing deleted |
@@ -149,11 +172,14 @@ exists. This record enables atomic cleanup on delete.
 
 ## 7. Acceptance criteria
 
-* [ ] Creating a merger zeroes source `stocks_owned`; target gains opening with correct quantity and basis.
-* [ ] Creating a demerger zeroes source; both targets gain openings.
-* [ ] Failure during target creation rolls back all target openings and the source event.
+* [ ] Creating a merger zeroes source `stocks_owned`; target gains an entry with correct quantity and basis.
+* [ ] Creating a demerger (A→B+C): source zeroed; both targets gain entries; neither leg may point to the source.
+* [ ] Creating a demerger (A→A+B): one leg points to source; source is zeroed then restored at new basis; second target gains entry.
+* [ ] Merger leg pointing to source holding is rejected (400).
+* [ ] Failure during target creation rolls back all target entries and the source event.
 * [ ] Deleting a merger where the target has subsequent sells is rejected; positions unchanged.
-* [ ] Deleting a merger where target has no subsequent sells removes openings and restores source.
+* [ ] Deleting a merger where target has no subsequent sells removes entries, restores source.
+* [ ] Deleting an A→A+B demerger removes both leg entries and restores original source position.
 * [ ] PUT on a merger/demerger transaction returns 400.
 * [ ] All existing transaction types (buy/sell/dividend/split/bonus/opening) are unaffected.
 * [ ] Admin acting as a user can record and delete corporate actions scoped to that user.

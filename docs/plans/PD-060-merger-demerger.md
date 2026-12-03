@@ -354,25 +354,29 @@ git commit -m "✨ Add TxnDemerger; merger/demerger zero source position"
 
 * [ ] **Step 1: Update `validateTxnInput`**
 
-WHY: merger requires exactly 1 leg with positive qty and amount; demerger requires
-exactly 2. Rejecting malformed input at the boundary keeps the service layer clean.
+WHY: merger requires exactly 1 leg; demerger requires exactly 2. For merger the
+target may not be the source holding (source always ceases). For demerger a
+self-referential leg is explicitly allowed and models the A→A+B shape (source
+continues with reduced basis). Rejecting malformed input at the boundary keeps
+the service layer clean.
 
-Current `validateTxnInput` merger case:
-
-```go
- case domain.TxnMerger:
-  // recorded only; no shape requirement
-```
-
-Replacement:
+`validateTxnInput` now receives `sourceHoldingIdHex string` as an extra
+parameter so it can enforce the merger self-referential rule:
 
 ```go
+func validateTxnInput(input api.TransactionInput, sourceHoldingIdHex string) error {
+ // ... existing type/date/amount checks ...
+ switch domain.TxnType(input.Type) {
  case domain.TxnMerger:
   if len(input.Legs) != 1 {
    return fmt.Errorf("%w: merger requires exactly 1 target leg", ErrValidation)
   }
   if err := validateLeg(input.Legs[0]); err != nil {
    return err
+  }
+  // Merger source always ceases — target must differ from source.
+  if input.Legs[0].HoldingId == sourceHoldingIdHex {
+   return fmt.Errorf("%w: merger target must be a different holding", ErrValidation)
   }
  case domain.TxnDemerger:
   if len(input.Legs) != 2 {
@@ -383,7 +387,18 @@ Replacement:
     return err
    }
   }
+  // Demerger allows at most one self-referential leg (A→A+B); duplicate legs
+  // are always invalid.
+  if input.Legs[0].HoldingId == input.Legs[1].HoldingId {
+   return fmt.Errorf("%w: demerger legs must target distinct holdings", ErrValidation)
+  }
+ // ... rest of cases
+ }
+}
 ```
+
+> **Note:** update `validateTxnInput` call sites in `Create` and `Update` to
+> pass the holding id hex.
 
 Add `validateLeg` above `validateTxnInput`:
 
@@ -1180,9 +1195,13 @@ Changes to `TransactionsModal.tsx`:
 
 1. When `type === 'merger'` or `type === 'demerger'`, render a `MergerLegs`
    sub-form below the date field.
-2. `MergerLegs` for merger: one row — holding dropdown (all current holdings
-   except the source), qty input, amount input.
-3. `MergerLegs` for demerger: two identical rows, each with the same fields.
+2. `MergerLegs` for **merger**: one row — holding dropdown (**all holdings
+   except source** — source always ceases), qty input, amount input.
+3. `MergerLegs` for **demerger**: two identical rows, each with the same
+   fields. The dropdown for each row **includes the source holding**, labelled
+   `"${script} (this holding)"`. This enables the A→A+B shape (source continues
+   with reduced basis). Duplicate selection across the two legs is a UI-level
+   warning, not a hard block (backend rejects it).
 4. The holding dropdown fetches from the existing holdings already loaded in
    `useHoldings` (passed in as a prop or via context); label is `script (symbol)`.
 5. On type switch to merger/demerger, initialise `legs` state to `[{holdingId:'', quantity:0, amount:0}]`
@@ -1229,11 +1248,15 @@ make frontend  # or: cd frontend && npm run dev
 ```
 
 1. Open any holding → Transactions → Add Transaction.
-2. Select "Merger" → verify one leg row appears with holding picker, qty, amount.
-3. Select "Demerger" → verify two leg rows appear.
+2. Select "Merger" → verify one leg row appears; source holding is NOT in the picker.
+3. Select "Demerger" → verify two leg rows appear; source holding IS in each picker,
+   labelled "(this holding)".
 4. Select "Buy" → verify leg rows disappear.
-5. Submit a merger → verify source holding goes to 0 shares; target gains opening.
-6. For an existing merger row in the list → verify no edit button, only delete.
+5. Submit a merger (A→B) → source holding goes to 0 shares; target gains opening.
+6. Submit a demerger (A→B+C) → source zeroed; both targets gain openings.
+7. Submit a demerger (A→A+B, pick source as leg 1) → source position replaced at
+   new basis; second target gains opening.
+8. For an existing merger/demerger row → no edit button, only delete.
 
 ---
 
