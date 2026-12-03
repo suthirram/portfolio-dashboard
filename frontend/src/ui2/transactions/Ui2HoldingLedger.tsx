@@ -102,13 +102,17 @@ function Ui2MergerLegsForm({ type, legs, allHoldings, sourceHoldingId, setLeg, i
   initLegs: (count: number) => void
 }) {
   const legCount = type === 'merger' ? 1 : 2
-  const otherHoldings = allHoldings.filter(holding => holding.id !== sourceHoldingId)
+  // Merger: source always ceases — exclude from picker.
+  // Demerger: source may continue (A→A+B shape) — include in picker.
+  const pickableHoldings = type === 'merger'
+    ? allHoldings.filter(holding => holding.id !== sourceHoldingId)
+    : allHoldings
   if (legs.length !== legCount) { initLegs(legCount); return null }
   return <>
     <p className="ui2-note ui2-form-full">
       {type === 'merger'
         ? 'Source position zeroes. Target receives an opening entry with these shares and cost.'
-        : 'Source position zeroes. Each target receives an opening entry.'}
+        : 'Source position zeroes. Each leg receives an opening entry. Pick this holding for a leg if the source continues (A→A+B).'}
     </p>
     {legs.map((leg, index) => (
       <fieldset key={index} className="ui2-form-full" style={{ border: '1px solid var(--ui2-border)', borderRadius: 6, padding: 8, margin: 0 }}>
@@ -116,8 +120,8 @@ function Ui2MergerLegsForm({ type, legs, allHoldings, sourceHoldingId, setLeg, i
         <label>Holding
           <select value={leg.holdingId} onChange={e => setLeg(index, { holdingId: e.target.value })}>
             <option value="">— select —</option>
-            {otherHoldings.map(holding => (
-              <option key={holding.id} value={holding.id ?? ''}>{holding.script}{holding.symbol ? ` (${holding.symbol})` : ''}</option>
+            {pickableHoldings.map(holding => (
+              <option key={holding.id} value={holding.id ?? ''}>{holding.script}{holding.symbol ? ` (${holding.symbol})` : ''}{holding.id === sourceHoldingId ? ' — this holding' : ''}</option>
             ))}
           </select>
         </label>

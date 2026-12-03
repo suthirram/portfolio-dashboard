@@ -189,7 +189,7 @@ func (s *TransactionsService) Create(ctx context.Context, userId primitive.Objec
 		}
 		return api.Transaction{}, false, err
 	}
-	if err := validateTxnInput(input, istToday()); err != nil {
+	if err := validateTxnInput(input, istToday(), holdingHex); err != nil {
 		return api.Transaction{}, true, err
 	}
 
@@ -257,7 +257,7 @@ func (s *TransactionsService) Update(ctx context.Context, userId primitive.Objec
 		}
 		return api.Transaction{}, false, err
 	}
-	if err := validateTxnInput(input, istToday()); err != nil {
+	if err := validateTxnInput(input, istToday(), prev.HoldingID.Hex()); err != nil {
 		return api.Transaction{}, true, err
 	}
 
@@ -497,7 +497,9 @@ func validateLeg(leg api.TransactionLeg) error {
 
 // validateTxnInput enforces the shape required by each transaction type.
 // today is the IST calendar day (istToday), a parameter so tests pin it.
-func validateTxnInput(input api.TransactionInput, today time.Time) error {
+// sourceHoldingIdHex is the hex ID of the holding the event is being created on;
+// it is used to enforce merger/demerger leg constraints.
+func validateTxnInput(input api.TransactionInput, today time.Time, sourceHoldingIdHex string) error {
 	typ := domain.TxnType(input.Type)
 	switch typ {
 	case domain.TxnBuy, domain.TxnSell:
@@ -528,6 +530,10 @@ func validateTxnInput(input api.TransactionInput, today time.Time) error {
 		if err := validateLeg(legs[0]); err != nil {
 			return err
 		}
+		// Merger source always ceases — target must be a different holding.
+		if legs[0].HoldingId == sourceHoldingIdHex {
+			return fmt.Errorf("%w: merger target must be a different holding from the source", ErrValidation)
+		}
 	case domain.TxnDemerger:
 		legs := inputLegs(input)
 		if len(legs) != 2 {
@@ -537,6 +543,10 @@ func validateTxnInput(input api.TransactionInput, today time.Time) error {
 			if err := validateLeg(leg); err != nil {
 				return err
 			}
+		}
+		// Two legs on the same holding are always invalid (would double-count).
+		if legs[0].HoldingId == legs[1].HoldingId {
+			return fmt.Errorf("%w: demerger legs must target distinct holdings", ErrValidation)
 		}
 	default:
 		return fmt.Errorf("%w: unknown type %q", ErrValidation, input.Type)

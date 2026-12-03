@@ -403,7 +403,7 @@ func TestValidateDividend(t *testing.T) {
 func TestValidateTxnInput_FutureDividendRejected(t *testing.T) {
 	today := time.Date(2026, time.October, 30, 0, 0, 0, 0, time.UTC)
 	amount := 300.0
-	err := validateTxnInput(api.TransactionInput{Type: "dividend", Date: today.AddDate(0, 0, 2), Amount: &amount}, today)
+	err := validateTxnInput(api.TransactionInput{Type: "dividend", Date: today.AddDate(0, 0, 2), Amount: &amount}, today, "")
 	if !errors.Is(err, ErrValidation) {
 		t.Fatalf("err = %v, want ErrValidation", err)
 	}
@@ -479,6 +479,7 @@ func TestLedgerCurrency(t *testing.T) {
 
 func TestValidateTxnInput_MergerRequiresOneLeg(t *testing.T) {
 	today := time.Now().UTC()
+	sourceId := primitive.NewObjectID().Hex()
 	targetId := primitive.NewObjectID().Hex()
 	tests := []struct {
 		name    string
@@ -502,6 +503,16 @@ func TestValidateTxnInput_MergerRequiresOneLeg(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "self-referential leg rejected",
+			input: api.TransactionInput{
+				Type: "merger", Date: today,
+				Legs: &[]api.TransactionLeg{
+					{HoldingId: sourceId, Quantity: 100, Amount: 10000},
+				},
+			},
+			wantErr: true,
+		},
+		{
 			name: "valid one leg",
 			input: api.TransactionInput{
 				Type: "merger", Date: today,
@@ -514,7 +525,7 @@ func TestValidateTxnInput_MergerRequiresOneLeg(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateTxnInput(tc.input, today)
+			err := validateTxnInput(tc.input, today, sourceId)
 			if (err != nil) != tc.wantErr {
 				t.Errorf("validateTxnInput() error = %v, wantErr %v", err, tc.wantErr)
 			}
@@ -524,6 +535,7 @@ func TestValidateTxnInput_MergerRequiresOneLeg(t *testing.T) {
 
 func TestValidateTxnInput_DemergerRequiresTwoLegs(t *testing.T) {
 	today := time.Now().UTC()
+	sourceId := primitive.NewObjectID().Hex()
 	target1 := primitive.NewObjectID().Hex()
 	target2 := primitive.NewObjectID().Hex()
 	tests := []struct {
@@ -547,6 +559,28 @@ func TestValidateTxnInput_DemergerRequiresTwoLegs(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "duplicate legs rejected",
+			input: api.TransactionInput{
+				Type: "demerger", Date: today,
+				Legs: &[]api.TransactionLeg{
+					{HoldingId: target1, Quantity: 60, Amount: 5400},
+					{HoldingId: target1, Quantity: 40, Amount: 4600},
+				},
+			},
+			wantErr: true,
+		},
+		{
+			name: "self-referential leg allowed (A→A+B shape)",
+			input: api.TransactionInput{
+				Type: "demerger", Date: today,
+				Legs: &[]api.TransactionLeg{
+					{HoldingId: sourceId, Quantity: 100, Amount: 6000},
+					{HoldingId: target1, Quantity: 50, Amount: 4000},
+				},
+			},
+			wantErr: false,
+		},
+		{
 			name: "valid two legs",
 			input: api.TransactionInput{
 				Type: "demerger", Date: today,
@@ -560,7 +594,7 @@ func TestValidateTxnInput_DemergerRequiresTwoLegs(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateTxnInput(tc.input, today)
+			err := validateTxnInput(tc.input, today, sourceId)
 			if (err != nil) != tc.wantErr {
 				t.Errorf("validateTxnInput() error = %v, wantErr %v", err, tc.wantErr)
 			}
