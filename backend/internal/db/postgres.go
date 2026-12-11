@@ -28,7 +28,8 @@ var migrationsFS embed.FS
 // ConnectPostgres opens a GORM DB and verifies connectivity with a ping.
 func ConnectPostgres(ctx context.Context, uri string, logger *zap.Logger) (*gorm.DB, error) {
 	db, err := gorm.Open(postgres.Open(uri), &gorm.Config{
-		Logger: &gormZapLogger{log: logger},
+		Logger:               &gormZapLogger{log: logger},
+		DisableAutomaticPing: true, // explicit PingContext below controls the startup timeout
 	})
 	if err != nil {
 		return nil, fmt.Errorf("open postgres: %w", err)

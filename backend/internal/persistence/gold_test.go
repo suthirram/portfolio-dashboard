@@ -37,7 +37,8 @@ func goldTestStore(t *testing.T) *GoldDao {
 	if err := adminSQL.Ping(); err != nil {
 		t.Skipf("postgres not available: %v", err)
 	}
-	_ = adminSQL.Close()
+	// Close admin connection only after provisioning is complete.
+	defer func() { _ = adminSQL.Close() }()
 
 	var exists bool
 	adminDB.Raw(`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'portfolio_test')`).Scan(&exists)
