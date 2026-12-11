@@ -73,7 +73,28 @@ func ConnectPostgres(ctx context.Context, uri string, logger *zap.Logger) (*gorm
 }
 ```
 
-### 3.2 `MigratePostgres`
+### 3.2 SQL file rename
+
+`golang-migrate`'s `iofs` source driver requires the filename pattern
+`{version}_{title}.up.sql` where `version` is a uint64. The existing files
+use the pattern `{version}_{title}.sql` with no direction suffix — they are
+not discovered by the driver. The three files must be renamed:
+
+| Before | After |
+|---|---|
+| `0001_gold_schema.sql` | `0001_gold_schema.up.sql` |
+| `0002_chennai_rate_text.sql` | `0002_chennai_rate_text.up.sql` |
+| `0003_allow_return_rows.sql` | `0003_allow_return_rows.up.sql` |
+
+SQL contents are unchanged. The `//go:embed migrations/*.sql` directive still
+matches `.up.sql` files (`*.sql` is a suffix glob). The old custom
+`orderMigrations` validator (which checks `.sql` suffix) is deleted as part of
+this change.
+
+No `.down.sql` files are created — rollback is handled by the Go-level rollback
+plan (§10), not by golang-migrate's down migrations.
+
+### 3.3 `MigratePostgres`
 
 ```go
 // Before
@@ -83,19 +104,26 @@ func MigratePostgres(ctx context.Context, pool *pgxpool.Pool, logger *zap.Logger
 func MigratePostgres(ctx context.Context, db *gorm.DB, logger *zap.Logger) error
 ```
 
-Implementation uses `golang-migrate` with the `iofs` source driver and
-the `pgx5` database driver. The advisory-lock serialisation is provided by
-`golang-migrate`'s built-in Postgres locking (`WithAdvisoryLock`), so the
-~100-line custom locking code is deleted.
+`MigratePostgres` calls `convertMigrationHistory` (§3.4) first to handle
+existing deployments, then delegates to `golang-migrate`. The advisory-lock
+serialisation is provided by golang-migrate's built-in Postgres locking, so
+the ~100-line custom locking code is deleted.
 
 ```go
 func MigratePostgres(ctx context.Context, db *gorm.DB, logger *zap.Logger) error {
     sqlDB, _ := db.DB()
+    if err := convertMigrationHistory(ctx, sqlDB); err != nil {
+        return fmt.Errorf("convert migration history: %w", err)
+    }
     src, err := iofs.New(migrationsFS, "migrations")
     if err != nil {
         return fmt.Errorf("open embedded migrations: %w", err)
     }
-    m, err := migrate.NewWithInstance("iofs", src, "postgres", postgres_migrate.New(sqlDB))
+    driver, err := pgxmigrate.WithInstance(sqlDB, &pgxmigrate.Config{})
+    if err != nil {
+        return fmt.Errorf("create migrate driver: %w", err)
+    }
+    m, err := migrate.NewWithInstance("iofs", src, "postgres", driver)
     if err != nil {
         return fmt.Errorf("create migrator: %w", err)
     }
@@ -107,11 +135,90 @@ func MigratePostgres(ctx context.Context, db *gorm.DB, logger *zap.Logger) error
 }
 ```
 
-`golang-migrate` uses its own `schema_migrations` table (compatible with
-our existing one — same `version TEXT PRIMARY KEY` structure). Existing
-applied migration versions remain intact; no re-run occurs.
+### 3.4 Migration history conversion
 
-### 3.3 GORM logger bridge
+The hand-written `schema_migrations` table uses `(version TEXT PRIMARY KEY,
+applied_at TIMESTAMPTZ)` and stores full filenames (`0001_gold_schema.sql`).
+golang-migrate's pgx driver expects `(version BIGINT NOT NULL PRIMARY KEY,
+dirty BOOLEAN NOT NULL)` and stores numeric versions (`1`, `2`, `3`).
+
+`convertMigrationHistory` converts the table on the first boot after the
+upgrade. It is idempotent: a no-op when `applied_at` is absent (table already
+in new format or missing entirely).
+
+```go
+// convertMigrationHistory converts the legacy schema_migrations table
+// (version TEXT, applied_at TIMESTAMPTZ) to golang-migrate's format
+// (version BIGINT, dirty BOOLEAN). Idempotent.
+func convertMigrationHistory(ctx context.Context, sqlDB *sql.DB) error {
+    var hasOldFormat bool
+    if err := sqlDB.QueryRowContext(ctx, `
+        SELECT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_name = 'schema_migrations'
+            AND column_name = 'applied_at'
+        )
+    `).Scan(&hasOldFormat); err != nil {
+        return fmt.Errorf("probe schema_migrations: %w", err)
+    }
+    if !hasOldFormat {
+        return nil
+    }
+
+    rows, err := sqlDB.QueryContext(ctx, `SELECT version FROM schema_migrations ORDER BY version`)
+    if err != nil {
+        return fmt.Errorf("read old schema_migrations: %w", err)
+    }
+    defer rows.Close()
+
+    var nums []int64
+    for rows.Next() {
+        var v string
+        if err := rows.Scan(&v); err != nil {
+            return err
+        }
+        // "0001_gold_schema.sql" or "0001_gold_schema.up.sql" → prefix "0001" → 1
+        prefix, _, _ := strings.Cut(v, "_")
+        n, err := strconv.ParseInt(prefix, 10, 64)
+        if err != nil {
+            return fmt.Errorf("non-numeric migration prefix %q: %w", v, err)
+        }
+        nums = append(nums, n)
+    }
+    if err := rows.Err(); err != nil {
+        return err
+    }
+
+    tx, err := sqlDB.BeginTx(ctx, nil)
+    if err != nil {
+        return err
+    }
+    defer func() { _ = tx.Rollback() }()
+
+    if _, err := tx.ExecContext(ctx, `DROP TABLE schema_migrations`); err != nil {
+        return fmt.Errorf("drop old schema_migrations: %w", err)
+    }
+    if _, err := tx.ExecContext(ctx, `
+        CREATE TABLE schema_migrations (
+            version BIGINT  NOT NULL PRIMARY KEY,
+            dirty   BOOLEAN NOT NULL
+        )
+    `); err != nil {
+        return fmt.Errorf("create new schema_migrations: %w", err)
+    }
+    for _, n := range nums {
+        if _, err := tx.ExecContext(ctx,
+            `INSERT INTO schema_migrations (version, dirty) VALUES ($1, false)`, n); err != nil {
+            return fmt.Errorf("insert version %d: %w", n, err)
+        }
+    }
+    return tx.Commit()
+}
+```
+
+### 3.5 GORM logger bridge
+
+### 3.6 GORM logger bridge
 
 A thin adapter satisfies `gorm.io/gorm/logger.Interface` and delegates to
 the existing `*zap.Logger`. Slow-query threshold: 200 ms.
@@ -327,31 +434,38 @@ func (s *GoldDao) DeleteAllByUser(ctx context.Context, uid string) error {
 
 Add `gorm:` tags alongside existing `db:` tags. Both coexist; no field removed.
 
+**Nullable columns** (`quote_price`, `bill_amount`, `billed_weight`,
+`chennai_rate`) stay as pointer types — GORM writes `NULL` for nil pointers,
+matching the schema's nullable columns.
+
+**`GoldPrice`** has a composite primary key `(user_id, price_date)` — no `id`
+column exists in `gold_daily_prices`. Both fields carry `gorm:"primaryKey"`.
+
 ```go
 type GoldTransaction struct {
-    ID           int64     `db:"id"            gorm:"primaryKey;autoIncrement;column:id"`
-    UserID       string    `db:"user_id"        gorm:"column:user_id;not null"`
-    Date         time.Time `db:"txn_date"       gorm:"column:txn_date"`
-    GmPrice      float64   `db:"gm_price"       gorm:"column:gm_price"`
-    GramsBought  float64   `db:"weight_grams"   gorm:"column:weight_grams"`
-    QuotePrice   float64   `db:"quote_price"    gorm:"column:quote_price"`
-    BillAmount   float64   `db:"bill_amount"    gorm:"column:bill_amount"`
-    ActualPaid   float64   `db:"actual_paid"    gorm:"column:actual_paid"`
-    BilledWeight float64   `db:"billed_weight"  gorm:"column:billed_weight"`
-    ChennaiRate  float64   `db:"chennai_rate"   gorm:"column:chennai_rate"`
-    CreatedAt    time.Time `db:"created_at"     gorm:"column:created_at;autoCreateTime"`
-    UpdatedAt    time.Time `db:"updated_at"     gorm:"column:updated_at;autoUpdateTime"`
+    ID           int64     `db:"id"            gorm:"primaryKey;autoIncrement;column:id"            json:"id"`
+    UserID       string    `db:"user_id"        gorm:"column:user_id;not null"                      json:"-"`
+    Date         time.Time `db:"txn_date"       gorm:"column:txn_date"                               json:"date"`
+    GmPrice      float64   `db:"gm_price"       gorm:"column:gm_price"                               json:"gm_price"`
+    GramsBought  float64   `db:"weight_grams"   gorm:"column:weight_grams"                           json:"grams_bought"`
+    QuotePrice   *float64  `db:"quote_price"    gorm:"column:quote_price"                            json:"quote_price"`
+    BillAmount   *float64  `db:"bill_amount"    gorm:"column:bill_amount"                            json:"bill_amount"`
+    ActualPaid   float64   `db:"actual_paid"    gorm:"column:actual_paid"                            json:"actual_paid"`
+    BilledWeight *float64  `db:"billed_weight"  gorm:"column:billed_weight"                          json:"billed_weight"`
+    ChennaiRate  *string   `db:"chennai_rate"   gorm:"column:chennai_rate"                           json:"chennai_rate"`
+    CreatedAt    time.Time `db:"created_at"     gorm:"column:created_at;autoCreateTime"              json:"created_at"`
+    UpdatedAt    time.Time `db:"updated_at"     gorm:"column:updated_at;autoUpdateTime"              json:"updated_at"`
 }
 
 func (GoldTransaction) TableName() string { return "gold_transactions" }
 
+// GoldPrice has a composite PK (user_id, price_date) — no id column.
 type GoldPrice struct {
-    ID           int64     `db:"id"             gorm:"primaryKey;autoIncrement;column:id"`
-    UserID       string    `db:"user_id"         gorm:"column:user_id;not null"`
-    Date         time.Time `db:"price_date"      gorm:"column:price_date"`
-    PricePerGram float64   `db:"price_per_gram"  gorm:"column:price_per_gram"`
-    CreatedAt    time.Time `db:"created_at"      gorm:"column:created_at;autoCreateTime"`
-    UpdatedAt    time.Time `db:"updated_at"      gorm:"column:updated_at;autoUpdateTime"`
+    UserID       string    `db:"user_id"        gorm:"primaryKey;column:user_id"        json:"-"`
+    Date         time.Time `db:"price_date"     gorm:"primaryKey;column:price_date"     json:"date"`
+    PricePerGram float64   `db:"price_per_gram" gorm:"column:price_per_gram"            json:"price_per_gram"`
+    CreatedAt    time.Time `db:"created_at"     gorm:"column:created_at;autoCreateTime" json:"created_at"`
+    UpdatedAt    time.Time `db:"updated_at"     gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 }
 
 func (GoldPrice) TableName() string { return "gold_daily_prices" }
