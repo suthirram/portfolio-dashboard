@@ -1,165 +1,172 @@
 // Postgres connection + embedded schema migrations. Gold data (PRD-003 /
 // DD-003) lives in Postgres while everything else stays in MongoDB; the
-// pool is optional at boot — callers treat a nil pool as "gold disabled".
+// db handle is optional at boot — callers treat a nil db as "gold disabled".
 package db
 
 import (
 	"context"
+	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
-	"sort"
+	"strconv"
 	"strings"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/golang-migrate/migrate/v4"
+	pgxmigrate "github.com/golang-migrate/migrate/v4/database/pgx/v5"
+	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"go.uber.org/zap"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
-// migrationLockKey is the pg_advisory_lock key that serializes migration
-// runs across concurrently booting instances (Cloud Run runs several).
-// Arbitrary but fixed: ASCII "gold" as an int64.
-const migrationLockKey = int64(0x676f6c64)
-
-// ConnectPostgres opens a pgx pool and verifies connectivity with a ping.
-func ConnectPostgres(ctx context.Context, uri string, logger *zap.Logger) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, uri)
+// ConnectPostgres opens a GORM DB and verifies connectivity with a ping.
+func ConnectPostgres(ctx context.Context, uri string, logger *zap.Logger) (*gorm.DB, error) {
+	db, err := gorm.Open(postgres.Open(uri), &gorm.Config{
+		Logger: &gormZapLogger{log: logger},
+	})
 	if err != nil {
-		return nil, fmt.Errorf("parse postgres uri: %w", err)
+		return nil, fmt.Errorf("open postgres: %w", err)
 	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("get sql.DB: %w", err)
+	}
+	if err := sqlDB.PingContext(ctx); err != nil {
+		_ = sqlDB.Close()
 		return nil, fmt.Errorf("ping postgres: %w", err)
 	}
 	logger.Info("connected to postgres")
-	return pool, nil
+	return db, nil
 }
 
-// MigratePostgres applies any embedded migrations not yet recorded in
-// schema_migrations. Each migration runs in its own transaction together
-// with the version bookkeeping row, so a failed migration leaves no
-// half-applied state and the next boot retries it.
-//
-// Concurrent boots (Cloud Run scales to several instances) serialize on a
-// session advisory lock held for the whole check-and-apply, so a fresh
-// database is only migrated once; late arrivals block on the lock, then
-// see the recorded versions and skip. Everything runs on one pooled
-// connection because the session lock is connection-scoped.
-//
-// Migration statements run through pgx's zero-argument Exec, i.e. the
-// simple query protocol, so one file may hold multiple SQL statements.
-func MigratePostgres(ctx context.Context, pool *pgxpool.Pool, logger *zap.Logger) error {
-	files, err := migrationFiles()
+// MigratePostgres converts any legacy schema_migrations table to the
+// golang-migrate format, then applies embedded *.up.sql files that have not
+// yet been recorded.
+func MigratePostgres(ctx context.Context, db *gorm.DB, logger *zap.Logger) error {
+	sqlDB, err := db.DB()
 	if err != nil {
-		return err
+		return fmt.Errorf("get sql.DB: %w", err)
 	}
-
-	conn, err := pool.Acquire(ctx)
+	if err := convertMigrationHistory(ctx, sqlDB); err != nil {
+		return fmt.Errorf("convert migration history: %w", err)
+	}
+	src, err := iofs.New(migrationsFS, "migrations")
 	if err != nil {
-		return fmt.Errorf("acquire migration connection: %w", err)
+		return fmt.Errorf("open embedded migrations: %w", err)
 	}
-	defer conn.Release()
-
-	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, migrationLockKey); err != nil {
-		return fmt.Errorf("acquire migration lock: %w", err)
-	}
-	defer func() {
-		if _, err := conn.Exec(ctx, `SELECT pg_advisory_unlock($1)`, migrationLockKey); err != nil {
-			logger.Warn("release migration lock failed", zap.String("error", err.Error()))
-		}
-	}()
-
-	if _, err := conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
-		version    TEXT PRIMARY KEY,
-		applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-	)`); err != nil {
-		return fmt.Errorf("ensure schema_migrations: %w", err)
-	}
-
-	applied := map[string]bool{}
-	rows, err := conn.Query(ctx, `SELECT version FROM schema_migrations`)
+	driver, err := pgxmigrate.WithInstance(sqlDB, &pgxmigrate.Config{})
 	if err != nil {
-		return fmt.Errorf("read schema_migrations: %w", err)
+		return fmt.Errorf("create migrate driver: %w", err)
 	}
-	for rows.Next() {
-		var v string
-		if err := rows.Scan(&v); err != nil {
-			rows.Close()
-			return fmt.Errorf("scan schema_migrations: %w", err)
-		}
-		applied[v] = true
+	m, err := migrate.NewWithInstance("iofs", src, "postgres", driver)
+	if err != nil {
+		return fmt.Errorf("create migrator: %w", err)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterate schema_migrations: %w", err)
+	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		return fmt.Errorf("run migrations: %w", err)
 	}
-
-	for _, name := range files {
-		if applied[name] {
-			continue
-		}
-		sql, err := migrationsFS.ReadFile("migrations/" + name)
-		if err != nil {
-			return fmt.Errorf("read migration %s: %w", name, err)
-		}
-		tx, err := conn.Begin(ctx)
-		if err != nil {
-			return fmt.Errorf("begin migration %s: %w", name, err)
-		}
-		if _, err := tx.Exec(ctx, string(sql)); err != nil {
-			_ = tx.Rollback(ctx)
-			return fmt.Errorf("apply migration %s: %w", name, err)
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations (version) VALUES ($1)`, name); err != nil {
-			_ = tx.Rollback(ctx)
-			return fmt.Errorf("record migration %s: %w", name, err)
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return fmt.Errorf("commit migration %s: %w", name, err)
-		}
-		logger.Info("applied postgres migration", zap.String("version", name))
-	}
+	logger.Info("postgres migrations up to date")
 	return nil
 }
 
-// migrationFiles lists the embedded migrations in apply order and rejects
-// malformed or duplicate version prefixes at boot rather than mid-apply.
-func migrationFiles() ([]string, error) {
-	entries, err := migrationsFS.ReadDir("migrations")
+// convertMigrationHistory converts the hand-written schema_migrations table
+// (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ) to golang-migrate's
+// format (version BIGINT NOT NULL PRIMARY KEY, dirty BOOLEAN NOT NULL).
+// Idempotent: a no-op when applied_at is absent (table already converted
+// or missing entirely).
+func convertMigrationHistory(ctx context.Context, sqlDB *sql.DB) error {
+	var hasOldFormat bool
+	if err := sqlDB.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.columns
+			WHERE table_name = 'schema_migrations'
+			AND column_name = 'applied_at'
+		)
+	`).Scan(&hasOldFormat); err != nil {
+		return fmt.Errorf("probe schema_migrations: %w", err)
+	}
+	if !hasOldFormat {
+		return nil
+	}
+
+	rows, err := sqlDB.QueryContext(ctx,
+		`SELECT version FROM schema_migrations ORDER BY version`)
 	if err != nil {
-		return nil, fmt.Errorf("read embedded migrations: %w", err)
+		return fmt.Errorf("read old schema_migrations: %w", err)
 	}
-	names := make([]string, 0, len(entries))
-	for _, e := range entries {
-		names = append(names, e.Name())
+	defer rows.Close()
+
+	var nums []int64
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return err
+		}
+		// "0001_gold_schema.sql" or "0001_gold_schema.up.sql" → prefix "0001" → 1
+		prefix, _, _ := strings.Cut(v, "_")
+		n, err := strconv.ParseInt(prefix, 10, 64)
+		if err != nil {
+			return fmt.Errorf("non-numeric migration prefix %q: %w", v, err)
+		}
+		nums = append(nums, n)
 	}
-	return orderMigrations(names)
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `DROP TABLE schema_migrations`); err != nil {
+		return fmt.Errorf("drop old schema_migrations: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		CREATE TABLE schema_migrations (
+			version BIGINT  NOT NULL PRIMARY KEY,
+			dirty   BOOLEAN NOT NULL
+		)
+	`); err != nil {
+		return fmt.Errorf("create new schema_migrations: %w", err)
+	}
+	for _, n := range nums {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO schema_migrations (version, dirty) VALUES ($1, false)`, n); err != nil {
+			return fmt.Errorf("insert version %d: %w", n, err)
+		}
+	}
+	return tx.Commit()
 }
 
-// orderMigrations validates NNNN_name.sql filenames and returns them sorted
-// by numeric prefix. Split out from the embed so it is unit-testable.
-func orderMigrations(names []string) ([]string, error) {
-	seen := map[string]string{}
-	for _, name := range names {
-		if !strings.HasSuffix(name, ".sql") {
-			return nil, fmt.Errorf("migration %q: not a .sql file", name)
-		}
-		prefix, _, ok := strings.Cut(name, "_")
-		if !ok || len(prefix) != 4 {
-			return nil, fmt.Errorf("migration %q: want NNNN_name.sql", name)
-		}
-		for _, r := range prefix {
-			if r < '0' || r > '9' {
-				return nil, fmt.Errorf("migration %q: non-numeric version prefix", name)
-			}
-		}
-		if prev, dup := seen[prefix]; dup {
-			return nil, fmt.Errorf("duplicate migration version %s: %q and %q", prefix, prev, name)
-		}
-		seen[prefix] = name
+// gormZapLogger bridges GORM's logger interface to zap. Slow queries
+// (>200 ms) emit a warning; everything else uses info/error.
+type gormZapLogger struct{ log *zap.Logger }
+
+func (g *gormZapLogger) LogMode(_ gormlogger.LogLevel) gormlogger.Interface { return g }
+func (g *gormZapLogger) Info(_ context.Context, msg string, args ...any) {
+	g.log.Sugar().Infof(msg, args...)
+}
+func (g *gormZapLogger) Warn(_ context.Context, msg string, args ...any) {
+	g.log.Sugar().Warnf(msg, args...)
+}
+func (g *gormZapLogger) Error(_ context.Context, msg string, args ...any) {
+	g.log.Sugar().Errorf(msg, args...)
+}
+func (g *gormZapLogger) Trace(_ context.Context, begin time.Time, fc func() (string, int64), _ error) {
+	elapsed := time.Since(begin)
+	sql, rows := fc()
+	if elapsed > 200*time.Millisecond {
+		g.log.Warn("slow postgres query",
+			zap.Duration("elapsed", elapsed),
+			zap.String("sql", sql),
+			zap.Int64("rows", rows))
 	}
-	out := append([]string(nil), names...)
-	sort.Strings(out)
-	return out, nil
 }

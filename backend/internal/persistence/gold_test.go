@@ -3,12 +3,15 @@ package persistence
 import (
 	"context"
 	"errors"
+	"net/url"
 	"os"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/zap"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 
 	"portfolio-dashboard/internal/db"
 	"portfolio-dashboard/internal/domain"
@@ -25,47 +28,51 @@ func goldTestStore(t *testing.T) *GoldDao {
 	if adminURI == "" {
 		adminURI = "postgres://portfolio:portfolio@localhost:5432/portfolio?sslmode=disable" //nolint:gosec // local-dev compose credentials
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 
-	admin, err := pgxpool.New(ctx, adminURI)
+	adminDB, err := gorm.Open(postgres.Open(adminURI), &gorm.Config{Logger: gormlogger.Discard})
 	if err != nil {
 		t.Skipf("postgres not available: %v", err)
 	}
-	defer admin.Close()
-	if err := admin.Ping(ctx); err != nil {
+	adminSQL, _ := adminDB.DB()
+	if err := adminSQL.Ping(); err != nil {
 		t.Skipf("postgres not available: %v", err)
 	}
+	_ = adminSQL.Close()
 
 	var exists bool
-	if err := admin.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'portfolio_test')`).Scan(&exists); err != nil {
-		t.Fatalf("check test database: %v", err)
-	}
+	adminDB.Raw(`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'portfolio_test')`).Scan(&exists)
 	if !exists {
-		if _, err := admin.Exec(ctx, `CREATE DATABASE portfolio_test`); err != nil {
+		if err := adminDB.Exec(`CREATE DATABASE portfolio_test`).Error; err != nil {
 			t.Fatalf("create test database: %v", err)
 		}
 	}
 
-	cfg, err := pgxpool.ParseConfig(adminURI)
+	u, err := url.Parse(adminURI)
 	if err != nil {
 		t.Fatalf("parse postgres uri: %v", err)
 	}
-	cfg.ConnConfig.Database = "portfolio_test"
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	u.Path = "/portfolio_test"
+	testURI := u.String()
+
+	testDB, err := gorm.Open(postgres.Open(testURI), &gorm.Config{Logger: gormlogger.Discard})
 	if err != nil {
 		t.Fatalf("connect test database: %v", err)
 	}
-	t.Cleanup(pool.Close)
+	t.Cleanup(func() {
+		if sqlDB, err := testDB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
 
-	if err := db.MigratePostgres(ctx, pool, zap.NewNop()); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := db.MigratePostgres(ctx, testDB, zap.NewNop()); err != nil {
 		t.Fatalf("migrate test database: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `TRUNCATE gold_transactions, gold_daily_prices`); err != nil {
+	if err := testDB.Exec(`TRUNCATE gold_transactions, gold_daily_prices`).Error; err != nil {
 		t.Fatalf("truncate gold tables: %v", err)
 	}
-	return NewGoldDao(pool)
+	return NewGoldDao(testDB)
 }
 
 func date(m time.Month, d int) time.Time {
