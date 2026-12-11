@@ -1,6 +1,6 @@
 # PD-061: Migrate Postgres / gold layer to GORM
 
-* **Status**: Draft v2 (addresses Codex P1 findings on PR #440)
+* **Status**: Done — merged 2026-12-11 (#440 docs, #442 impl)
 * **Owner**: project owner
 * **Goal**: Replace raw `pgx/v5` in the gold persistence layer with GORM and
   replace the hand-written `MigratePostgres` runner with `golang-migrate`.
@@ -716,12 +716,12 @@ Behaviour identical to PR2. Mongo stores unaffected; their readTimeout/writeTime
 
 ## Done
 
-* [ ] PRD-017 merged
-* [ ] DD-017 merged
-* [ ] PD-061 merged (this file)
-* [ ] feature-deps/PD-061 merged
-* [ ] PR2: full implementation merged
-* [ ] PR3: cleanup merged
+* [x] PRD-017 merged (#440)
+* [x] DD-017 merged (#440)
+* [x] PD-061 merged — this file (#440)
+* [x] feature-deps/PD-061 merged (#440 + #442)
+* [x] PR2: full implementation merged (#442)
+* [x] PR3: cleanup — no-op; pgxpool fully removed by `go mod tidy` after #442
 
 ## Next
 
