@@ -529,7 +529,41 @@ Both use `db.Raw` / `db.Exec` — still `WithContext`, still owner-scoped.
 
 ## 10. Rollback plan
 
-If GORM introduces a regression, revert is a single-commit swap: restore
-`pgxpool.Pool` in `ConnectPostgres` and `GoldDao`, re-add `collectAll`/
-`collectOne`, and restore `MigratePostgres`. The SQL schema is unchanged;
-no data migration is needed in either direction.
+If GORM introduces a regression, reverting requires two steps — a code revert
+**and** a migration-history restore — because `convertMigrationHistory`
+rewrites the `schema_migrations` table format.
+
+### Code revert
+
+Restore `pgxpool.Pool` in `ConnectPostgres` and `GoldDao`, re-add
+`collectAll`/`collectOne`, and restore the old `MigratePostgres`. The gold
+SQL schema (`gold_transactions`, `gold_daily_prices`) is unchanged.
+
+### Migration-history restore
+
+After `convertMigrationHistory` has run, `schema_migrations` holds
+`(version BIGINT, dirty BOOLEAN)` rows like `(1, false)`. The old runner
+expects `(version TEXT, applied_at TIMESTAMPTZ)` rows like
+`'0001_gold_schema.sql'`. Without restoring it, the old runner finds no
+recorded versions, considers all migrations unapplied, and fails on the
+first `CREATE TABLE` (table already exists).
+
+Run this one-off SQL after the code revert and before the first old-runner
+boot:
+
+```sql
+BEGIN;
+DROP TABLE schema_migrations;
+CREATE TABLE schema_migrations (
+    version    TEXT PRIMARY KEY,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO schema_migrations (version) VALUES
+    ('0001_gold_schema.sql'),
+    ('0002_chennai_rate_text.sql'),
+    ('0003_allow_return_rows.sql');
+COMMIT;
+```
+
+This is a manual step; there is no automatic reverse conversion. If the old
+`.sql` filenames (pre-rename) were recorded, substitute them accordingly.
