@@ -6,137 +6,113 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
 	"portfolio-dashboard/internal/domain"
 )
 
 // GoldDao owns the Postgres gold tables (DD-003). Like the Mongo stores,
-// every method takes the owner uid (the Mongo user ObjectID hex) and pins
+// every method takes the owner userId (the Mongo user ObjectID hex) and pins
 // it in the WHERE clause, so a gold row can never be read or written
 // without naming whose it is. Single reads return ErrNotFound — including
 // for rows owned by someone else (no enumeration).
-//
-// Rows scan via pgx's RowToStructByName over the domain structs' db tags,
-// so column order never matters and there is no hand-written Scan to keep
-// in sync with the schema.
 type GoldDao struct {
-	pool *pgxpool.Pool
+	db *gorm.DB
 }
 
-// NewGoldDao wires the gold DAO onto a live pgx pool.
-func NewGoldDao(pool *pgxpool.Pool) *GoldDao { return &GoldDao{pool: pool} }
+// NewGoldDao wires the gold DAO onto a live GORM DB handle.
+func NewGoldDao(db *gorm.DB) *GoldDao { return &GoldDao{db: db} }
 
-// translatePgErr maps pgx's no-rows sentinel to ErrNotFound and passes
+// translateGormErr maps GORM's not-found sentinel to ErrNotFound and passes
 // everything else through, mirroring translateFindErr for Mongo.
-func translatePgErr(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
+func translateGormErr(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrNotFound
 	}
 	return err
 }
 
-// collectOne scans exactly one row from a Query result into T by column
-// name, translating "no rows" to ErrNotFound. Taking (rows, err) lets
-// callers stay one-liners around s.pool.Query.
-func collectOne[T any](rows pgx.Rows, err error) (T, error) {
-	var zero T
-	if err != nil {
-		return zero, err
-	}
-	v, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[T])
-	if err != nil {
-		return zero, translatePgErr(err)
-	}
-	return v, nil
-}
-
-// collectAll scans every row from a Query result into []T by column name.
-func collectAll[T any](rows pgx.Rows, err error) ([]T, error) {
-	if err != nil {
+// ListTransactions returns userId's gold purchases in replay order (date,
+// then id) — callers presenting newest-first reverse it themselves.
+func (s *GoldDao) ListTransactions(ctx context.Context, userId string) ([]domain.GoldTransaction, error) {
+	var rows []domain.GoldTransaction
+	if err := s.db.WithContext(ctx).
+		Where("user_id = ?", userId).
+		Order("txn_date, id").
+		Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[T])
+	return rows, nil
 }
 
-// ListTransactions returns uid's gold purchases in replay order (date,
-// then id) — callers presenting newest-first reverse it themselves.
-func (s *GoldDao) ListTransactions(ctx context.Context, uid string) ([]domain.GoldTransaction, error) {
-	ctx, cancel := context.WithTimeout(ctx, readTimeout)
-	defer cancel()
-
-	return collectAll[domain.GoldTransaction](s.pool.Query(ctx,
-		`SELECT * FROM gold_transactions WHERE user_id = $1 ORDER BY txn_date, id`, uid))
-}
-
-// GetTransaction returns uid's gold purchase with the given id, or
+// GetTransaction returns userId's gold purchase with the given id, or
 // ErrNotFound (also covering a row owned by someone else).
-func (s *GoldDao) GetTransaction(ctx context.Context, uid string, id int64) (domain.GoldTransaction, error) {
-	ctx, cancel := context.WithTimeout(ctx, readTimeout)
-	defer cancel()
-
-	return collectOne[domain.GoldTransaction](s.pool.Query(ctx,
-		`SELECT * FROM gold_transactions WHERE user_id = $1 AND id = $2`, uid, id))
+func (s *GoldDao) GetTransaction(ctx context.Context, userId string, id int64) (domain.GoldTransaction, error) {
+	var row domain.GoldTransaction
+	if err := s.db.WithContext(ctx).
+		Where("user_id = ? AND id = ?", userId, id).
+		First(&row).Error; err != nil {
+		return domain.GoldTransaction{}, translateGormErr(err)
+	}
+	return row, nil
 }
 
 // InsertTransaction stores a new gold purchase (its UserID must already be
 // set) and returns the stored row with id and timestamps filled in.
 func (s *GoldDao) InsertTransaction(ctx context.Context, t domain.GoldTransaction) (domain.GoldTransaction, error) {
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
-	defer cancel()
-
-	return collectOne[domain.GoldTransaction](s.pool.Query(ctx,
-		`INSERT INTO gold_transactions
-			(user_id, txn_date, gm_price, weight_grams, quote_price, bill_amount, actual_paid, billed_weight, chennai_rate)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		 RETURNING *`,
-		t.UserID, t.Date, t.GmPrice, t.GramsBought, t.QuotePrice, t.BillAmount,
-		t.ActualPaid, t.BilledWeight, t.ChennaiRate))
+	if err := s.db.WithContext(ctx).Create(&t).Error; err != nil {
+		return domain.GoldTransaction{}, err
+	}
+	return t, nil
 }
 
-// UpdateTransaction rewrites uid's gold purchase id with t's entered
+// UpdateTransaction rewrites userId's gold purchase id with t's entered
 // fields and returns the post-update row, or ErrNotFound when nothing
 // matched (wrong id or wrong owner).
-func (s *GoldDao) UpdateTransaction(ctx context.Context, uid string, id int64, t domain.GoldTransaction) (domain.GoldTransaction, error) {
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
-	defer cancel()
-
-	return collectOne[domain.GoldTransaction](s.pool.Query(ctx,
-		`UPDATE gold_transactions SET
-			txn_date = $3, gm_price = $4, weight_grams = $5, quote_price = $6,
-			bill_amount = $7, actual_paid = $8, billed_weight = $9, chennai_rate = $10,
-			updated_at = now()
-		 WHERE user_id = $1 AND id = $2
-		 RETURNING *`,
-		uid, id, t.Date, t.GmPrice, t.GramsBought, t.QuotePrice, t.BillAmount,
-		t.ActualPaid, t.BilledWeight, t.ChennaiRate))
-}
-
-// DeleteTransaction removes uid's gold purchase id. Returns false when
-// nothing matched.
-func (s *GoldDao) DeleteTransaction(ctx context.Context, uid string, id int64) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
-	defer cancel()
-
-	tag, err := s.pool.Exec(ctx,
-		`DELETE FROM gold_transactions WHERE user_id = $1 AND id = $2`, uid, id)
-	if err != nil {
-		return false, err
+func (s *GoldDao) UpdateTransaction(ctx context.Context, userId string, id int64, t domain.GoldTransaction) (domain.GoldTransaction, error) {
+	result := s.db.WithContext(ctx).
+		Model(&domain.GoldTransaction{}).
+		Where("user_id = ? AND id = ?", userId, id).
+		Updates(map[string]any{
+			"txn_date":      t.Date,
+			"gm_price":      t.GmPrice,
+			"weight_grams":  t.GramsBought,
+			"quote_price":   t.QuotePrice,
+			"bill_amount":   t.BillAmount,
+			"actual_paid":   t.ActualPaid,
+			"billed_weight": t.BilledWeight,
+			"chennai_rate":  t.ChennaiRate,
+			"updated_at":    time.Now(),
+		})
+	if result.Error != nil {
+		return domain.GoldTransaction{}, result.Error
 	}
-	return tag.RowsAffected() > 0, nil
+	if result.RowsAffected == 0 {
+		return domain.GoldTransaction{}, ErrNotFound
+	}
+	return s.GetTransaction(ctx, userId, id)
 }
 
-// FirstTransactionDate returns the date of uid's earliest gold purchase.
+// DeleteTransaction removes userId's gold purchase id. Returns false when
+// nothing matched.
+func (s *GoldDao) DeleteTransaction(ctx context.Context, userId string, id int64) (bool, error) {
+	result := s.db.WithContext(ctx).
+		Where("user_id = ? AND id = ?", userId, id).
+		Delete(&domain.GoldTransaction{})
+	if result.Error != nil {
+		return false, result.Error
+	}
+	return result.RowsAffected > 0, nil
+}
+
+// FirstTransactionDate returns the date of userId's earliest gold purchase.
 // ok is false when the user has no gold transactions yet — the missing-
 // price window (PRD-003 §7) then has no start and nothing prompts.
-func (s *GoldDao) FirstTransactionDate(ctx context.Context, uid string) (time.Time, bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, readTimeout)
-	defer cancel()
-
+func (s *GoldDao) FirstTransactionDate(ctx context.Context, userId string) (time.Time, bool, error) {
 	var d *time.Time
-	if err := s.pool.QueryRow(ctx,
-		`SELECT min(txn_date) FROM gold_transactions WHERE user_id = $1`, uid).Scan(&d); err != nil {
+	if err := s.db.WithContext(ctx).
+		Raw(`SELECT min(txn_date) FROM gold_transactions WHERE user_id = ?`, userId).
+		Scan(&d).Error; err != nil {
 		return time.Time{}, false, err
 	}
 	if d == nil {
@@ -145,77 +121,63 @@ func (s *GoldDao) FirstTransactionDate(ctx context.Context, uid string) (time.Ti
 	return *d, true, nil
 }
 
-// ListPrices returns uid's daily prices with from ≤ date ≤ to, ascending.
-func (s *GoldDao) ListPrices(ctx context.Context, uid string, from, to time.Time) ([]domain.GoldPrice, error) {
-	ctx, cancel := context.WithTimeout(ctx, readTimeout)
-	defer cancel()
-
-	return collectAll[domain.GoldPrice](s.pool.Query(ctx,
-		`SELECT * FROM gold_daily_prices
-		 WHERE user_id = $1 AND price_date BETWEEN $2 AND $3
-		 ORDER BY price_date`, uid, from, to))
+// ListPrices returns userId's daily prices with from ≤ date ≤ to, ascending.
+func (s *GoldDao) ListPrices(ctx context.Context, userId string, from, to time.Time) ([]domain.GoldPrice, error) {
+	var rows []domain.GoldPrice
+	if err := s.db.WithContext(ctx).
+		Where("user_id = ? AND price_date BETWEEN ? AND ?", userId, from, to).
+		Order("price_date").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
-// UpsertPrices bulk-inserts uid's daily prices, overwriting the price on
+// UpsertPrices bulk-inserts userId's daily prices, overwriting the price on
 // date collision — the missing-day prompt saves every gap in one call, and
-// re-entering a day's price is an edit, not an error.
-func (s *GoldDao) UpsertPrices(ctx context.Context, uid string, prices []domain.GoldPrice) error {
+// re-entering a day's price is an edit, not an error. All rows run in one
+// transaction for atomicity.
+func (s *GoldDao) UpsertPrices(ctx context.Context, userId string, prices []domain.GoldPrice) error {
 	if len(prices) == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
-	defer cancel()
-
-	b := &pgx.Batch{}
-	for _, p := range prices {
-		b.Queue(
-			`INSERT INTO gold_daily_prices (user_id, price_date, price_per_gram)
-			 VALUES ($1, $2, $3)
-			 ON CONFLICT (user_id, price_date)
-			 DO UPDATE SET price_per_gram = EXCLUDED.price_per_gram, updated_at = now()`,
-			uid, p.Date, p.PricePerGram)
-	}
-	br := s.pool.SendBatch(ctx, b)
-	defer func() { _ = br.Close() }()
-	for i := range prices {
-		if _, err := br.Exec(); err != nil {
-			return fmt.Errorf("upsert price %s: %w", prices[i].Date.Format("2006-01-02"), err)
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, p := range prices {
+			if err := tx.Exec(
+				`INSERT INTO gold_daily_prices (user_id, price_date, price_per_gram)
+				 VALUES (?, ?, ?)
+				 ON CONFLICT (user_id, price_date)
+				 DO UPDATE SET price_per_gram = EXCLUDED.price_per_gram, updated_at = now()`,
+				userId, p.Date, p.PricePerGram).Error; err != nil {
+				return fmt.Errorf("upsert price %s: %w", p.Date.Format("2006-01-02"), err)
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
-// LatestPriceOnOrBefore returns uid's most recent price row with
+// LatestPriceOnOrBefore returns userId's most recent price row with
 // date ≤ onOrBefore, or ErrNotFound. This is the valuation price rule
 // (PRD-003 §7): a missing today falls back to the nearest earlier entry.
-func (s *GoldDao) LatestPriceOnOrBefore(ctx context.Context, uid string, onOrBefore time.Time) (domain.GoldPrice, error) {
-	ctx, cancel := context.WithTimeout(ctx, readTimeout)
-	defer cancel()
-
-	return collectOne[domain.GoldPrice](s.pool.Query(ctx,
-		`SELECT * FROM gold_daily_prices
-		 WHERE user_id = $1 AND price_date <= $2
-		 ORDER BY price_date DESC LIMIT 1`, uid, onOrBefore))
+func (s *GoldDao) LatestPriceOnOrBefore(ctx context.Context, userId string, onOrBefore time.Time) (domain.GoldPrice, error) {
+	var row domain.GoldPrice
+	if err := s.db.WithContext(ctx).
+		Where("user_id = ? AND price_date <= ?", userId, onOrBefore).
+		Order("price_date DESC").
+		First(&row).Error; err != nil {
+		return domain.GoldPrice{}, translateGormErr(err)
+	}
+	return row, nil
 }
 
-// DeleteAllByUser purges every gold row owned by uid (cascade on user
+// DeleteAllByUser purges every gold row owned by userId (cascade on user
 // delete, mirroring the Mongo stores' DeleteByUser). Both deletes run in
 // one transaction so a failure can't leave half the user's data behind.
-func (s *GoldDao) DeleteAllByUser(ctx context.Context, uid string) error {
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
-	defer cancel()
-
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	if _, err := tx.Exec(ctx, `DELETE FROM gold_transactions WHERE user_id = $1`, uid); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM gold_daily_prices WHERE user_id = $1`, uid); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+func (s *GoldDao) DeleteAllByUser(ctx context.Context, userId string) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("user_id = ?", userId).Delete(&domain.GoldTransaction{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("user_id = ?", userId).Delete(&domain.GoldPrice{}).Error
+	})
 }
