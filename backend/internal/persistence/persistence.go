@@ -13,8 +13,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"go.mongodb.org/mongo-driver/mongo"
+	"gorm.io/gorm"
 )
 
 // ErrNotFound is returned by single-document reads when no document matches.
@@ -55,10 +55,10 @@ type Store struct {
 }
 
 // AttachGold wires the Postgres-backed gold store onto the bundle. A nil
-// pool is a no-op, leaving Gold nil.
-func (s *Store) AttachGold(pool *pgxpool.Pool) {
-	if pool != nil {
-		s.Gold = NewGoldDao(pool)
+// db is a no-op, leaving Gold nil.
+func (s *Store) AttachGold(db *gorm.DB) {
+	if db != nil {
+		s.Gold = NewGoldDao(db)
 	}
 }
 

@@ -10,8 +10,8 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"go.mongodb.org/mongo-driver/mongo"
+	"gorm.io/gorm"
 
 	"portfolio-dashboard/internal/logging"
 	"portfolio-dashboard/internal/persistence"
@@ -39,13 +39,13 @@ type Controller struct {
 }
 
 // AttachGold wires the Postgres-backed gold store and service onto the
-// controller. A nil pool is a no-op: the gold field stays nil and every
+// controller. A nil db is a no-op: the gold field stays nil and every
 // gold route answers 503 while the rest of the app serves normally.
-func (h *Controller) AttachGold(pool *pgxpool.Pool) {
-	if pool == nil {
+func (h *Controller) AttachGold(db *gorm.DB) {
+	if db == nil {
 		return
 	}
-	h.store.AttachGold(pool)
+	h.store.AttachGold(db)
 	h.gold = services.NewGoldService(h.store.Gold, h.store.Holdings, h.priceService, h.log())
 }
 

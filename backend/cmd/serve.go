@@ -8,10 +8,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	"portfolio-dashboard/internal/auth"
 	"portfolio-dashboard/internal/config"
@@ -93,15 +93,18 @@ func runServe(cmd *cobra.Command, _ []string) error {
 
 	// Postgres backs gold tracking only (DD-003 §1.1). It is optional at
 	// boot: when absent the rest of the app must keep serving, so failures
-	// log and degrade instead of aborting startup. The pool is wired into
-	// the gold store in a later PD-043 slice.
-	pgPool := connectPostgres(ctx, cfg, logger)
-	if pgPool != nil {
-		defer pgPool.Close()
+	// log and degrade instead of aborting startup.
+	gormDB := connectPostgres(ctx, cfg, logger)
+	if gormDB != nil {
+		defer func() {
+			if sqlDB, err := gormDB.DB(); err == nil {
+				_ = sqlDB.Close()
+			}
+		}()
 	}
 
 	h := controllers.New(database, logger, cfg.CookieSecure)
-	h.AttachGold(pgPool)
+	h.AttachGold(gormDB)
 	e := httpserver.New(cfg, logger, database, h)
 
 	if err := httpserver.Run(ctx, e, cfg, logger); err != nil {
@@ -141,7 +144,7 @@ func buildConfig(cmd *cobra.Command) config.Config {
 
 // connectPostgres connects and migrates the gold database. Never fatal: any
 // failure returns nil (gold features off) and the server boots without it.
-func connectPostgres(ctx context.Context, cfg config.Config, logger *zap.Logger) *pgxpool.Pool {
+func connectPostgres(ctx context.Context, cfg config.Config, logger *zap.Logger) *gorm.DB {
 	if cfg.PostgresURI == "" {
 		logger.Info("postgres not configured; gold features disabled")
 		return nil
@@ -149,7 +152,7 @@ func connectPostgres(ctx context.Context, cfg config.Config, logger *zap.Logger)
 	startCtx, cancel := context.WithTimeout(ctx, cfg.StartupTimeout)
 	defer cancel()
 
-	pool, err := db.ConnectPostgres(startCtx, cfg.PostgresURI, logger)
+	gormDB, err := db.ConnectPostgres(startCtx, cfg.PostgresURI, logger)
 	if err != nil {
 		logger.Warn("postgres unavailable; gold features disabled", zap.String("error", err.Error()))
 		return nil
@@ -159,12 +162,14 @@ func connectPostgres(ctx context.Context, cfg config.Config, logger *zap.Logger)
 	// shorter startup ping timeout.
 	migrCtx, migrCancel := context.WithTimeout(ctx, 60*time.Second)
 	defer migrCancel()
-	if err := db.MigratePostgres(migrCtx, pool, logger); err != nil {
+	if err := db.MigratePostgres(migrCtx, gormDB, logger); err != nil {
 		logger.Error("postgres migration failed; gold features disabled", zap.String("error", err.Error()))
-		pool.Close()
+		if sqlDB, e := gormDB.DB(); e == nil {
+			_ = sqlDB.Close()
+		}
 		return nil
 	}
-	return pool
+	return gormDB
 }
 
 func connectMongo(ctx context.Context, cfg config.Config, logger *zap.Logger) (*mongo.Database, func(), error) {
