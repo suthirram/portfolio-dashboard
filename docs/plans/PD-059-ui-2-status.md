@@ -34,7 +34,7 @@ attribution trailers, FE and BE separate, three gates (`task-breakdown`).
 | 7 | 2 | FE | Holdings / Performance tabs, portfolio allocation and Currency mix | 4–6, 10 | Claude | `feat/PD-059-overview-allocation` | #360 | merged ([wave 2](PD-059-wave2-overview.md)) |
 | 8 | 1 | BE | `portfolio_overall` + rate at snapshot + `GET /history/overall` | 0 | Claude | `feat/PD-059-overall-worth` | #336 | merged |
 | 9a | 1 | BE | `migrate overall` (dry-run / apply / rebuild) | 8 | Claude | `feat/PD-059-overall-backfill` | #340, #341 | merged |
-| 9b | 1 | BE | step `20261118_02` (after owner's prod dry run) | 9a + owner | | | | blocked: owner dry run |
+| 9b | 1 | BE | step `20261118_02` (after owner's prod dry run) | 9a + owner | Claude | `feat/PD-059-overall-backfill-step` | #408 | merged |
 | 10 | 3 | FE | Overview overall performance chart (standalone; mount after slices 4–7) | 2, 8 | Codex | `feat/PD-059-overall-performance` | #342 | merged |
 | 11 | 4 | BE | `fx-missing` + `fx-refetch` | 8 | Claude | `feat/PD-059-fx-refetch` | #352 | merged ([wave 4a](PD-059-wave4-fx-refetch.md)) |
 | 12 | 4 | FE | History re-fetch prompt | 11, 13 | Claude | `feat/PD-059-fx-prompt` | #353 | merged ([wave 4a](PD-059-wave4-fx-refetch.md)) |
