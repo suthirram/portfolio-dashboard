@@ -9,20 +9,23 @@
 .currency-tab {
   padding: 6px 18px;
   border-radius: 999px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--u2-border);
   background: transparent;
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-secondary);
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  color: var(--u2-text);
+  opacity: 0.6;
+  transition: background 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s;
 }
 
 .currency-tab.active,
 .currency-tab[aria-selected="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--u2-accentsoft);
+  border-color: var(--u2-accent);
+  color: var(--u2-accent);
+  opacity: 1;
+  font-weight: 600;
 }
 
 /* ── card stage ── */
@@ -63,7 +66,8 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--u2-text);
+  opacity: 0.5;
   margin-bottom: 10px;
 }
 
@@ -73,32 +77,33 @@
   line-height: 1.1;
   margin-bottom: 2px;
   word-break: break-word;
-  color: var(--text);
+  color: var(--u2-text);
 }
 
-.card-value.gain { color: var(--green); }
-.card-value.loss { color: var(--red); }
+.card-value.gain { color: var(--u2-green); }
+.card-value.loss { color: var(--u2-red); }
 .card-value.gold { color: #f0a500; }
 
 .card-accent-bar {
   width: 40px;
   height: 3px;
   border-radius: 2px;
-  background: var(--border);
+  background: var(--u2-border);
   margin: 10px 0 8px;
 }
 
-.card-accent-bar.gain { background: var(--green); }
-.card-accent-bar.loss { background: var(--red); }
+.card-accent-bar.gain { background: var(--u2-green); }
+.card-accent-bar.loss { background: var(--u2-red); }
 .card-accent-bar.gold { background: #f0a500; }
 
 .card-sublabel {
   font-size: 14px;
-  color: var(--text-secondary);
+  color: var(--u2-text);
+  opacity: 0.6;
 }
 
-.card-sublabel.gain { color: var(--green); }
-.card-sublabel.loss { color: var(--red); }
+.card-sublabel.gain { color: var(--u2-green); opacity: 1; }
+.card-sublabel.loss { color: var(--u2-red); opacity: 1; }
 
 /* ── compound chart ── */
 
@@ -116,22 +121,23 @@
 
 .comp-bar {
   flex: 1;
-  background: var(--accent);
+  background: var(--u2-accent);
   border-radius: 2px 2px 0 0;
-  opacity: 0.6;
+  opacity: 0.45;
   min-height: 2px;
 }
 
 .comp-bar.milestone {
   opacity: 1;
-  background: var(--green);
+  background: var(--u2-green);
 }
 
 .comp-axis {
   display: flex;
   justify-content: space-between;
   font-size: 10px;
-  color: var(--text-muted);
+  color: var(--u2-text);
+  opacity: 0.4;
   margin-top: 4px;
   padding: 0 2px;
 }
@@ -157,16 +163,17 @@
   border: none;
   cursor: pointer;
   padding: 0;
-  background: var(--border);
+  background: var(--u2-border);
   transition: background 0.15s;
 }
 
 .recap-dot.active {
-  background: var(--accent);
+  background: var(--u2-accent);
 }
 
 .recap-hint {
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--u2-text);
+  opacity: 0.4;
   margin-top: 10px;
 }
