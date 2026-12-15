@@ -35,28 +35,43 @@ Year must be a 4-digit integer; reject others with 400.
 // internal/services/recap.go
 type RecapService struct { store *persistence.Store; logger *zap.Logger }
 
+// RecapStats is the top-level result. ByCurrency holds one CurrencyRecap per
+// currency that has data (e.g. "INR", "EUR") plus a "combined" key that
+// converts all amounts to INR using the last stored forex rate of the year.
+// Currencies lists the keys present (excludes "combined") so the frontend
+// can render tabs only for currencies the user actually holds.
 type RecapStats struct {
-    Year             int
-    StartValue       map[string]float64  // currency → value
-    EndValue         map[string]float64
-    CapitalDeployed  map[string]float64
-    TradeCount       int
-    NewHoldings      int
-    DividendIncome   map[string]float64
-    RealizedPnL      map[string]float64
-    BestPerformer    *HoldingPerf
-    WorstPerformer   *HoldingPerf
-    XIRR             *float64            // nil if < 2 data points
+    Year       int
+    Currencies []string                  // e.g. ["INR", "EUR"] — in display order
+    ByCurrency map[string]*CurrencyRecap // key: "INR" | "EUR" | "USD" | "combined"
+}
+
+// CurrencyRecap holds all stats for one currency (or the combined view).
+type CurrencyRecap struct {
+    Currency        string   // "INR" | "EUR" | "USD" | "combined"
+    StartValue      float64
+    EndValue        float64
+    CapitalDeployed float64
+    TradeCount      int      // buy + sell; shown on combined only (not double-counted)
+    NewHoldings     int      // shown on combined only
+    DividendIncome  float64
+    RealizedPnL     float64
+    BestPerformer   *HoldingPerf
+    WorstPerformer  *HoldingPerf
+    XIRR            *float64 // nil if < 2 data points
 }
 
 type HoldingPerf struct {
     Script    string
     Symbol    string
+    Currency  string
     PctChange float64
 }
 ```
 
-`RecapService.Build(ctx, userId, year)` runs five targeted queries in parallel (using `errgroup`) then assembles `RecapStats`. No live price calls — uses stored snapshot closes only.
+`RecapService.Build(ctx, userId, year)` runs five targeted queries in parallel (`errgroup`), builds per-currency `CurrencyRecap` maps, then assembles the `combined` bucket by converting EUR/USD amounts to INR at the last stored forex rate of the year (from `portfolio_snapshots`). No live price calls — uses stored snapshot closes only.
+
+Best/worst performer is derived from the last snapshot's holding lines, filtered by currency per tab; the `combined` tab picks the best/worst across all currencies and tags each with its currency.
 
 ### 2.3 New controller: `controllers/recap.go`
 
@@ -80,16 +95,19 @@ Five parallel Mongo queries. Largest is the transactions scan for the year (boun
 
 ```
 features/recap/
-  RecapPage.tsx          — route entry; fetches /api/recap/:year
-  RecapCard.tsx          — single animated card (title + stat + sub-stat)
-  RecapCarousel.tsx      — card sequencer: arrow keys, swipe, progress dots
+  RecapPage.tsx          — route entry; fetches /api/recap/:year; owns activeCurrency state
+  RecapCurrencyTabs.tsx  — tab bar: "Combined | INR | EUR | …"; hides tabs with no data
+  RecapCarousel.tsx      — card sequencer: arrow keys, swipe, progress dots; resets on tab change
+  RecapCard.tsx          — single animated card (label / big-number / sub-stat / color)
   useRecapData.ts        — data hook
-  recapCards.ts          — pure: RecapStats → CardProps[] (8 cards, skips empties)
+  recapCards.ts          — pure: CurrencyRecap → CardProps[] (skips cards with no data)
 ```
+
+`RecapPage` owns `activeCurrency` (default: `"combined"`). Switching tabs resets the carousel to card 0. `recapCards` takes a single `CurrencyRecap` — the caller passes `stats.ByCurrency[activeCurrency]`. Tabs only render for currencies present in `stats.Currencies`; the combined tab is always first.
 
 ### 3.3 Animation
 
-CSS `@keyframes` only — no animation library. Cards fade+slide in. Progress dots at bottom. Left/right arrow keys and swipe advance/retreat. No autoplay.
+CSS `@keyframes` only — no animation library. Cards fade+slide in. Progress dots at bottom. Left/right arrow keys and swipe advance/retreat. No autoplay. Tab switch triggers a brief fade-reset on the carousel.
 
 ### 3.4 Entry point
 
@@ -118,4 +136,4 @@ Both sides use existing libraries. Animation via plain CSS.
 |---|---|---|
 | PR1 (BE) | `RecapService` + `RecapStats` pure logic + tests | adds value: tested aggregation; no regression: no routes yet |
 | PR2 (BE) | OpenAPI spec + codegen + `RecapController` + route | adds value: endpoint live; no regression: new route only; curl test |
-| PR3 (FE) | `RecapPage` + carousel + cards + History entry point | adds value: full feature visible; no regression: existing History unchanged |
+| PR3 (FE) | `RecapPage` + currency tabs + carousel + cards + Delta entry point | adds value: full feature visible; no regression: existing Transactions page unchanged |

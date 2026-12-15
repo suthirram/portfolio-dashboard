@@ -38,12 +38,13 @@
 | Create | `backend/internal/controllers/recap_test.go` | controller test: auth gate, bad year 400, own-portfolio scoping |
 | Modify | `backend/internal/controllers/controllers.go` | wire `RecapService`; expose `recap` field |
 | Modify | `backend/internal/httpserver/server.go` | register `GET /api/recap/:year` |
-| Create | `frontend/src/features/recap/RecapPage.tsx` | route entry; fetches `/api/recap/:year`; renders `RecapCarousel` |
-| Create | `frontend/src/features/recap/RecapCarousel.tsx` | card sequencer: arrow keys, swipe, progress dots, keyboard nav |
+| Create | `frontend/src/features/recap/RecapPage.tsx` | route entry; fetches `/api/recap/:year`; owns `activeCurrency` tab state |
+| Create | `frontend/src/features/recap/RecapCurrencyTabs.tsx` | tab bar: Combined + per-currency tabs; hides tabs with no data |
+| Create | `frontend/src/features/recap/RecapCarousel.tsx` | card sequencer: arrow keys, swipe, progress dots; resets on tab change |
 | Create | `frontend/src/features/recap/RecapCard.tsx` | single animated card: label / big-number / sub-stat |
-| Create | `frontend/src/features/recap/recapCards.ts` | pure: `RecapStats → CardProps[]`; skips cards with no data |
+| Create | `frontend/src/features/recap/recapCards.ts` | pure: `CurrencyRecap → CardProps[]`; skips cards with no data |
 | Create | `frontend/src/features/recap/useRecapData.ts` | data hook: fetch + loading + error states |
-| Create | `frontend/src/features/recap/RecapPage.test.tsx` | renders loading state, error state, 8 cards with fixture data |
+| Create | `frontend/src/features/recap/RecapPage.test.tsx` | renders tabs, loading state, error state, cards per currency fixture |
 | Modify | `frontend/src/App.tsx` | add `/recap/:year` route behind `RequireAuth` |
 | Modify | `frontend/src/features/transactions/InvestmentDeltaPanel.tsx` | "Year recap →" link beside year stepper; shown when `fromHistory` or months non-empty |
 
@@ -87,25 +88,36 @@ import (
  "portfolio-dashboard/internal/persistence"
 )
 
-// RecapStats holds all aggregated data for one calendar year.
+// RecapStats is the top-level result keyed by currency tab.
+// ByCurrency holds one CurrencyRecap per currency with data plus "combined".
+// Currencies lists the per-currency keys in display order (excludes "combined").
 type RecapStats struct {
- Year            int
- StartValue      map[string]float64 // currency → portfolio value on first snapshot of year
- EndValue        map[string]float64 // currency → portfolio value on last snapshot of year
- CapitalDeployed map[string]float64 // currency → sum of buy amounts in year
- TradeCount      int                // buy + sell events in year
- NewHoldings     int                // holdings created in year
- DividendIncome  map[string]float64 // currency → sum of dividend amounts in year
- RealizedPnL     map[string]float64 // currency → net realized gain from sell events
+ Year       int
+ Currencies []string                  // e.g. ["INR", "EUR"]
+ ByCurrency map[string]*CurrencyRecap // "INR" | "EUR" | "USD" | "combined"
+}
+
+// CurrencyRecap holds all stats for one currency or the combined view.
+// TradeCount and NewHoldings are only set on the combined recap.
+type CurrencyRecap struct {
+ Currency        string
+ StartValue      float64
+ EndValue        float64
+ CapitalDeployed float64
+ TradeCount      int
+ NewHoldings     int
+ DividendIncome  float64
+ RealizedPnL     float64
  BestPerformer   *HoldingPerf
  WorstPerformer  *HoldingPerf
- XIRR            *float64 // nil if < 2 data points
+ XIRR            *float64
 }
 
 // HoldingPerf is the best or worst performer for the year.
 type HoldingPerf struct {
  Script    string
  Symbol    string
+ Currency  string
  PctChange float64
 }
 
@@ -546,26 +558,27 @@ git add backend/api/specs/recap/ backend/api/specs/openapi.yaml \
 **Files:**
 
 * `frontend/src/features/recap/RecapPage.tsx` (Create)
+* `frontend/src/features/recap/RecapCurrencyTabs.tsx` (Create)
 * `frontend/src/features/recap/RecapCarousel.tsx` (Create)
 * `frontend/src/features/recap/RecapCard.tsx` (Create)
 * `frontend/src/features/recap/recapCards.ts` (Create)
 * `frontend/src/features/recap/useRecapData.ts` (Create)
 * `frontend/src/features/recap/RecapPage.test.tsx` (Create)
 * `frontend/src/App.tsx` (Modify)
-* `frontend/src/features/history/HistoryTable.tsx` (Modify)
+* `frontend/src/features/transactions/InvestmentDeltaPanel.tsx` (Modify)
 
 ### Why
 
-The frontend is entirely self-contained: it fetches one endpoint and renders the carousel. The History entry point is a single link addition — no structural changes to the existing History page.
+The frontend is self-contained: fetches one endpoint, renders tabs + carousel. `recapCards` now takes a `CurrencyRecap` (one currency's stats) rather than the whole response — the caller passes `stats.by_currency[activeCurrency]`. Tab switching resets carousel to card 0.
 
 ### Step 3.1 — Create `recapCards.ts`
 
-Pure function: `RecapStats → CardProps[]`. Skips any card whose primary value is zero/null/undefined so the carousel shows only meaningful stats. Tested directly (no DOM).
+Pure function: `CurrencyRecap → CardProps[]`. Receives one currency slice; skips any card whose primary value is zero/null/undefined. Format helpers use the currency field to pick the right symbol.
 
 ```typescript
 import type { components } from '../../lib/api/schema.gen'
 
-type RecapStats = components['schemas']['RecapResponse']
+type CurrencyRecap = components['schemas']['CurrencyRecap']
 
 export interface CardProps {
   index: number
@@ -575,70 +588,72 @@ export interface CardProps {
   color?: 'gain' | 'loss' | 'neutral'
 }
 
-export function buildCards(stats: RecapStats): CardProps[] {
-  const cards: CardProps[] = []
-  const inr = (n: number) => `₹${(n / 100000).toFixed(1)}L`
-  const eur = (n: number) => `€${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+function fmt(amount: number, currency: string): string {
+  if (currency === 'EUR') return `€${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+  if (currency === 'USD') return `$${amount.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+  // INR and combined (combined is converted to INR)
+  return `₹${(amount / 100000).toFixed(1)}L`
+}
 
-  const inrStart = stats.start_value?.INR ?? 0
-  const inrEnd = stats.end_value?.INR ?? 0
-  if (inrStart > 0 || inrEnd > 0) {
-    const pct = inrStart > 0 ? ((inrEnd - inrStart) / inrStart * 100) : 0
+export function buildCards(recap: CurrencyRecap): CardProps[] {
+  const cards: CardProps[] = []
+  const cur = recap.currency === 'combined' ? 'INR' : recap.currency
+
+  if (recap.start_value > 0 || recap.end_value > 0) {
+    const pct = recap.start_value > 0
+      ? ((recap.end_value - recap.start_value) / recap.start_value * 100)
+      : 0
     cards.push({
       index: cards.length,
       label: 'Your portfolio',
-      value: inr(inrEnd),
+      value: fmt(recap.end_value, cur),
       subLabel: `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% since Jan 1`,
       color: pct >= 0 ? 'gain' : 'loss',
     })
   }
 
-  const inrDeployed = stats.capital_deployed?.INR ?? 0
-  if (inrDeployed > 0) {
+  if (recap.capital_deployed > 0) {
     cards.push({
       index: cards.length,
       label: 'You invested',
-      value: inr(inrDeployed),
-      subLabel: `across ${stats.trade_count ?? 0} trades`,
+      value: fmt(recap.capital_deployed, cur),
+      subLabel: recap.trade_count > 0 ? `across ${recap.trade_count} trades` : 'this year',
       color: 'neutral',
     })
   }
 
-  if ((stats.trade_count ?? 0) > 0) {
+  if (recap.trade_count > 0) {
     cards.push({
       index: cards.length,
       label: 'Trades made',
-      value: String(stats.trade_count),
-      subLabel: `${stats.new_holdings ?? 0} new holdings added`,
+      value: String(recap.trade_count),
+      subLabel: recap.new_holdings > 0 ? `${recap.new_holdings} new holdings added` : 'buy + sell events',
       color: 'neutral',
     })
   }
 
-  const inrDiv = stats.dividend_income?.INR ?? 0
-  const eurDiv = stats.dividend_income?.EUR ?? 0
-  if (inrDiv + eurDiv > 0) {
+  if (recap.dividend_income > 0) {
     cards.push({
       index: cards.length,
       label: 'Dividends received',
-      value: inrDiv > 0 ? inr(inrDiv) : eur(eurDiv),
-      subLabel: inrDiv > 0 && eurDiv > 0 ? `+ ${eur(eurDiv)} (EUR)` : 'passive income',
+      value: fmt(recap.dividend_income, cur),
+      subLabel: 'passive income',
       color: 'gain',
     })
   }
 
-  const inrPnl = stats.realized_pnl?.INR ?? 0
-  if (inrPnl !== 0) {
+  if (recap.realized_pnl !== 0) {
     cards.push({
       index: cards.length,
       label: 'Realized gains',
-      value: inr(Math.abs(inrPnl)),
-      subLabel: inrPnl >= 0 ? 'booked profit' : 'booked loss',
-      color: inrPnl >= 0 ? 'gain' : 'loss',
+      value: fmt(Math.abs(recap.realized_pnl), cur),
+      subLabel: recap.realized_pnl >= 0 ? 'booked profit' : 'booked loss',
+      color: recap.realized_pnl >= 0 ? 'gain' : 'loss',
     })
   }
 
-  if (stats.best_performer) {
-    const p = stats.best_performer
+  if (recap.best_performer) {
+    const p = recap.best_performer
     cards.push({
       index: cards.length,
       label: 'Star performer',
@@ -648,8 +663,8 @@ export function buildCards(stats: RecapStats): CardProps[] {
     })
   }
 
-  if (stats.worst_performer && stats.worst_performer.script !== stats.best_performer?.script) {
-    const p = stats.worst_performer
+  if (recap.worst_performer && recap.worst_performer.script !== recap.best_performer?.script) {
+    const p = recap.worst_performer
     cards.push({
       index: cards.length,
       label: 'One to watch',
@@ -659,13 +674,13 @@ export function buildCards(stats: RecapStats): CardProps[] {
     })
   }
 
-  if (stats.xirr != null) {
+  if (recap.xirr != null) {
     cards.push({
       index: cards.length,
       label: 'Your XIRR',
-      value: `${stats.xirr.toFixed(1)}%`,
+      value: `${recap.xirr.toFixed(1)}%`,
       subLabel: 'annualised return',
-      color: stats.xirr >= 0 ? 'gain' : 'loss',
+      color: recap.xirr >= 0 ? 'gain' : 'loss',
     })
   }
 
@@ -673,19 +688,23 @@ export function buildCards(stats: RecapStats): CardProps[] {
 }
 ```
 
-### Step 3.2 — Create `RecapCard.tsx`, `RecapCarousel.tsx`, `RecapPage.tsx`, `useRecapData.ts`
+### Step 3.2 — Create `RecapCurrencyTabs.tsx`
+
+Tab bar above the carousel. Renders "Combined" always first, then one tab per entry in `stats.currencies`. Hides tabs whose `by_currency` entry has all-zero stats. Calls `onSelect(currency)` on click; active tab is highlighted.
+
+### Step 3.3 — Create `RecapCard.tsx`, `RecapCarousel.tsx`, `RecapPage.tsx`, `useRecapData.ts`
 
 See DD-018 §3 for component structure. Key points:
 
-* CSS `@keyframes fadeSlideIn` only — no animation library
-* `RecapCarousel` registers `keydown` on `window` for arrow navigation
-* `useRecapData` calls `api.getRecap(year)` once on mount
+* `RecapPage` owns `activeCurrency` state (default: `"combined"`); passes `stats.by_currency[activeCurrency]` to `buildCards`
+* Tab switch calls `setActiveCurrency` and resets carousel index to 0 (via a `key` prop on `RecapCarousel`)
+* `RecapCarousel` registers `keydown` on `window` for arrow navigation; unmounts/remounts on key change handles the reset
 * `RecapPage` renders a full-screen dark overlay above the shell (position: fixed, z-index above nav)
 
-### Step 3.3 — Create `RecapPage.test.tsx`
+### Step 3.4 — Create `RecapPage.test.tsx`
 
 ```typescript
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { vi } from 'vitest'
 import { api } from '../../lib/api/client'
@@ -695,18 +714,29 @@ vi.mock('../../lib/api/client', () => ({
   api: { getRecap: vi.fn() },
 }))
 
+const inrRecap = {
+  currency: 'INR', start_value: 1000000, end_value: 1420000,
+  capital_deployed: 300000, trade_count: 12, new_holdings: 2,
+  dividend_income: 15000, realized_pnl: 8000,
+  best_performer: { script: 'TCS', symbol: 'TCS.NS', currency: 'INR', pct_change: 42.3 },
+  worst_performer: { script: 'IDEA', symbol: 'IDEA.NS', currency: 'INR', pct_change: -18.5 },
+  xirr: null,
+}
+const eurRecap = {
+  currency: 'EUR', start_value: 5000, end_value: 6200,
+  capital_deployed: 1200, trade_count: 0, new_holdings: 0,
+  dividend_income: 180, realized_pnl: 0,
+  best_performer: { script: 'VWCE', symbol: 'VWCE.AS', currency: 'EUR', pct_change: 24.0 },
+  worst_performer: null, xirr: null,
+}
 const fixture = {
   year: 2025,
-  start_value: { INR: 1000000 },
-  end_value: { INR: 1420000 },
-  capital_deployed: { INR: 300000 },
-  trade_count: 12,
-  new_holdings: 2,
-  dividend_income: { INR: 15000 },
-  realized_pnl: { INR: 8000 },
-  best_performer: { script: 'TCS', symbol: 'TCS.NS', pct_change: 42.3 },
-  worst_performer: { script: 'IDEA', symbol: 'IDEA.NS', pct_change: -18.5 },
-  xirr: null,
+  currencies: ['INR', 'EUR'],
+  by_currency: {
+    combined: { ...inrRecap, currency: 'combined' },
+    INR: inrRecap,
+    EUR: eurRecap,
+  },
 }
 
 function renderRecap() {
@@ -723,11 +753,27 @@ it('renders loading state', () => {
   expect(screen.getByRole('status')).toBeInTheDocument()
 })
 
-it('renders cards for a full year', async () => {
+it('renders Combined tab by default', async () => {
   vi.mocked(api.getRecap).mockResolvedValue(fixture)
   renderRecap()
-  expect(await screen.findByText('Your portfolio')).toBeInTheDocument()
-  expect(screen.getByText('₹14.2L')).toBeInTheDocument()
+  expect(await screen.findByRole('tab', { name: 'Combined', selected: true })).toBeInTheDocument()
+  expect(screen.getByText('Your portfolio')).toBeInTheDocument()
+})
+
+it('renders INR and EUR tabs', async () => {
+  vi.mocked(api.getRecap).mockResolvedValue(fixture)
+  renderRecap()
+  await screen.findByRole('tab', { name: 'Combined' })
+  expect(screen.getByRole('tab', { name: 'INR' })).toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: 'EUR' })).toBeInTheDocument()
+})
+
+it('switches to EUR cards on tab click', async () => {
+  vi.mocked(api.getRecap).mockResolvedValue(fixture)
+  renderRecap()
+  await screen.findByRole('tab', { name: 'EUR' })
+  fireEvent.click(screen.getByRole('tab', { name: 'EUR' }))
+  expect(await screen.findByText('VWCE')).toBeInTheDocument()
 })
 
 it('skips xirr card when xirr is null', async () => {

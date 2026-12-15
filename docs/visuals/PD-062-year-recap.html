@@ -313,6 +313,35 @@ body {
   transform: scale(1.4);
 }
 
+/* ── Currency tabs ── */
+.currency-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 36px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 4px;
+}
+.currency-tab {
+  padding: 6px 18px;
+  border-radius: 20px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--ff-body);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  cursor: pointer;
+  transition: color .2s, background .2s;
+}
+.currency-tab.active {
+  background: var(--accent);
+  color: #fff;
+}
+.currency-tab:not(.active):hover { color: var(--fg); }
+
 /* ── Keyboard hint ── */
 .kbd-hint {
   position: absolute;
@@ -476,6 +505,12 @@ body {
 
   <div class="recap-year">2025 · Year in Review</div>
 
+  <div class="currency-tabs" role="tablist" aria-label="Currency">
+    <button class="currency-tab active" role="tab" aria-selected="true" onclick="switchTab('combined', this)">Combined</button>
+    <button class="currency-tab" role="tab" aria-selected="false" onclick="switchTab('inr', this)">INR</button>
+    <button class="currency-tab" role="tab" aria-selected="false" onclick="switchTab('eur', this)">EUR</button>
+  </div>
+
   <div class="card-stage" id="cardStage">
     <!-- Card 1: Portfolio value -->
     <div class="recap-card active" data-index="0">
@@ -504,7 +539,7 @@ body {
     <!-- Card 4: Dividends -->
     <div class="recap-card" data-index="3">
       <div class="card-label">Dividends received</div>
-      <div class="card-value gain">₹38,400</div>
+      <div class="card-value gain" id="divValue">₹38,400</div>
       <div class="card-accent-bar gain"></div>
       <div class="card-sublabel gain">passive income</div>
     </div>
@@ -561,6 +596,14 @@ body {
 const TOTAL = 8
 let current = 0
 
+// Per-tab card data: value overrides for card index 0 (portfolio) and 3 (dividends)
+const TAB_DATA = {
+  combined: { portfolio: '₹18.6L', portfolioSub: '+31.3% since Jan 1', portfolioColor: 'gain', div: '₹38,400' },
+  inr:      { portfolio: '₹14.2L', portfolioSub: '+42.0% since Jan 1', portfolioColor: 'gain', div: '₹28,000' },
+  eur:      { portfolio: '€6,200',  portfolioSub: '+24.0% since Jan 1', portfolioColor: 'gain', div: '€180' },
+}
+let activeTab = 'combined'
+
 const cards = document.querySelectorAll('.recap-card')
 const dots = document.getElementById('progressDots')
 const prevBtn = document.getElementById('prevBtn')
@@ -577,6 +620,33 @@ function updateDots() {
   dots.querySelectorAll('.dot').forEach((d, i) => {
     d.className = 'dot' + (i === current ? ' active' : '')
   })
+}
+
+function applyTabData(tab) {
+  const d = TAB_DATA[tab]
+  const c0 = document.querySelector('[data-index="0"]')
+  if (c0) {
+    c0.querySelector('.card-value').textContent = d.portfolio
+    c0.querySelector('.card-sublabel').textContent = d.portfolioSub
+  }
+  const divVal = document.getElementById('divValue')
+  if (divVal) divVal.textContent = d.div
+}
+
+function switchTab(tab, btn) {
+  activeTab = tab
+  document.querySelectorAll('.currency-tab').forEach(t => {
+    t.classList.toggle('active', t === btn)
+    t.setAttribute('aria-selected', t === btn ? 'true' : 'false')
+  })
+  applyTabData(tab)
+  // Reset carousel
+  cards.forEach(c => c.classList.remove('active', 'exit-left'))
+  current = 0
+  cards[0].classList.add('active')
+  updateDots()
+  prevBtn.disabled = true
+  nextBtn.disabled = TOTAL <= 1
 }
 
 function goTo(index) {
@@ -597,8 +667,14 @@ function navigate(dir) { goTo(current + dir) }
 
 function openRecap() {
   current = 0
+  activeTab = 'combined'
   cards.forEach(c => c.classList.remove('active', 'exit-left'))
   cards[0].classList.add('active')
+  document.querySelectorAll('.currency-tab').forEach((t, i) => {
+    t.classList.toggle('active', i === 0)
+    t.setAttribute('aria-selected', i === 0 ? 'true' : 'false')
+  })
+  applyTabData('combined')
   updateDots()
   prevBtn.disabled = true
   nextBtn.disabled = false
