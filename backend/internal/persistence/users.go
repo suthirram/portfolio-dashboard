@@ -87,6 +87,22 @@ func (s *UserStore) SetUiMode(ctx context.Context, id primitive.ObjectID, mode s
 	})
 }
 
+// StampClassicToUi2 sets ui_mode = ui2 on every account still on the classic
+// interface (R25 cutover). ui_revamp is cleared so a rolled-back binary falls
+// back to Classic rather than Glass. Idempotent; returns the count.
+func (s *UserStore) StampClassicToUi2(ctx context.Context) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	result, err := s.col.UpdateMany(ctx,
+		bson.M{"ui_mode": domain.UiModeClassic},
+		bson.M{"$set": bson.M{"ui_mode": domain.UiModeUi2, "ui_revamp": false}},
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.ModifiedCount, nil
+}
+
 // StampGlassUiMode sets ui_mode = glass on every account that has the legacy
 // glass switch and no ui_mode yet (PD-059). Idempotent; returns the count.
 func (s *UserStore) StampGlassUiMode(ctx context.Context) (int64, error) {
