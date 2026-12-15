@@ -4,6 +4,7 @@
 // (the ledger, or History rows for a `delta_from_history` account).
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
+import { Link } from 'react-router-dom'
 import type { ThemeName } from '../../lib/useTheme'
 import { MIN_YEAR, PERFORMANCE_COLUMN_LABELS } from '../history/historyShared'
 import { InvestmentDeltaChart } from './InvestmentDeltaChart'
@@ -47,6 +48,9 @@ export function InvestmentDeltaPanel({ theme, refreshKey = 0 }: Props) {
               <span className="mono" style={{ fontWeight: 600 }}>{year}</span>
               <button type="button" className="btn btn-sm" aria-label="Next year"
                 disabled={year >= currentYear} onClick={() => setYear(shown => shown + 1)}>›</button>
+              {(fromHistory || months.length > 0) && (
+                <Link to={`/recap/${year}`} className="btn btn-sm" style={{ marginLeft: 4 }}>✦ Year recap</Link>
+              )}
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {columns.map(option => (

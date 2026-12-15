@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import type { HistoryList, HistoryRow, InvestmentDelta } from '../../lib/api/client'
 import type { MonthlyInvestment } from '../history/historyShared'
 import { historyRow } from '../history/historyTestRows'
@@ -29,7 +30,7 @@ import { InvestmentDeltaPanel } from './InvestmentDeltaPanel'
 
 const list = (rows: HistoryRow[]): HistoryList => ({ currency: 'INR', rows })
 const handleButton = () => screen.getByRole('button', { name: /Investment delta/ })
-const renderPanel = () => render(<InvestmentDeltaPanel theme="dark" />)
+const renderPanel = () => render(<MemoryRouter><InvestmentDeltaPanel theme="dark" /></MemoryRouter>)
 // Trading year 2026; 22:00 UTC is outside the live window (03:30–20:30 UTC).
 const FROZEN_NOW = new Date('2026-06-16T22:00:00Z')
 
@@ -144,7 +145,7 @@ describe('InvestmentDeltaPanel (switched to History)', () => {
 
     let resolveReload: (value: HistoryList) => void = () => {}
     mockApi.listHistory.mockReturnValue(new Promise<HistoryList>(resolve => { resolveReload = resolve }))
-    rerender(<InvestmentDeltaPanel theme="dark" refreshKey={1} />)
+    rerender(<MemoryRouter><InvestmentDeltaPanel theme="dark" refreshKey={1} /></MemoryRouter>)
     expect(mockApi.listHistory).toHaveBeenCalledTimes(2)
     expect(mockApi.listHistory).toHaveBeenLastCalledWith('2026-01-01', '2026-12-31', true)
     expect(screen.getByRole('img', { name: 'Investment delta 2026, 🇮🇳 India' })).toBeInTheDocument()
@@ -159,7 +160,7 @@ describe('InvestmentDeltaPanel (switched to History)', () => {
 
   it('fetches nothing on a ledger edit while collapsed', () => {
     const { rerender } = renderPanel()
-    rerender(<InvestmentDeltaPanel theme="dark" refreshKey={1} />)
+    rerender(<MemoryRouter><InvestmentDeltaPanel theme="dark" refreshKey={1} /></MemoryRouter>)
     expect(mockApi.listHistory).not.toHaveBeenCalled()
   })
 
@@ -170,7 +171,7 @@ describe('InvestmentDeltaPanel (switched to History)', () => {
     fireEvent.click(handleButton())
     await waitFor(() => expect(mockApi.getPrices).toHaveBeenCalledTimes(1))
 
-    rerender(<InvestmentDeltaPanel theme="dark" refreshKey={1} />)
+    rerender(<MemoryRouter><InvestmentDeltaPanel theme="dark" refreshKey={1} /></MemoryRouter>)
     await waitFor(() => expect(mockApi.getPrices).toHaveBeenCalledTimes(2))
   })
 
@@ -236,7 +237,7 @@ describe('InvestmentDeltaPanel (from the ledger)', () => {
     await waitFor(() => expect(mockApi.getInvestmentDelta).toHaveBeenLastCalledWith(shown))
     fireEvent.click(screen.getByRole('button', { name: 'Previous year' }))
     await waitFor(() => expect(mockApi.getInvestmentDelta).toHaveBeenLastCalledWith(shown - 1))
-    rerender(<InvestmentDeltaPanel theme="dark" refreshKey={1} />)
+    rerender(<MemoryRouter><InvestmentDeltaPanel theme="dark" refreshKey={1} /></MemoryRouter>)
     await waitFor(() => expect(mockApi.getInvestmentDelta).toHaveBeenCalledTimes(3))
   })
 

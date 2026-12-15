@@ -64,6 +64,8 @@ export type GoldMetrics = Schemas['GoldMetrics']
 export type OverallPoint = Schemas['OverallPoint']
 export type OverallHistory = Schemas['OverallHistory']
 export type FxDates = Schemas['FxDates']
+export type RecapResponse = Schemas['RecapResponse']
+export type CurrencyRecap = Schemas['CurrencyRecap']
 
 const BASE = import.meta.env.VITE_API_URL
   ? `${import.meta.env.VITE_API_URL}/api`
@@ -240,6 +242,10 @@ export const api = {
   listGoldMissingDates:  () => request<{ missing: string[] }>('GET', '/gold/missing-dates'),
   getGoldMetrics:        () => request<GoldMetrics>('GET', '/gold/metrics'),
   adminListAdmins:      () => request<User[]>('GET', '/admin/admins'),
+
+  // Year in Review (PD-062).
+  getRecap: (year: number, userId?: string) =>
+    request<RecapResponse>('GET', `/recap/${year}${userId ? `?userId=${userId}` : ''}`),
 }
 
 // ---- History types ----

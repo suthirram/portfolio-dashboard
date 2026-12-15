@@ -20,6 +20,7 @@ import AdminUserTransactions from './features/admin/AdminUserTransactions'
 import AdminUserDividends from './features/admin/AdminUserDividends'
 import AdminManageAdmins from './features/admin/AdminManageAdmins'
 import AdminBranding from './features/admin/AdminBranding'
+import RecapPage from './features/recap/RecapPage'
 import { BrandingProvider } from './lib/useBranding'
 import { UiModeSync } from './lib/uiMode'
 import { ShellLayout } from './components/shell/AppShell'
@@ -48,6 +49,7 @@ export default function App() {
               <Route path="/history/chart/:region" element={<RequireAuth><HistoryChartPage /></RequireAuth>} />
               <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
               <Route path="/gold" element={<RequireGold><GoldPage /></RequireGold>} />
+              <Route path="/recap/:year" element={<RequireAuth><RecapPage /></RequireAuth>} />
 
               <Route path="/admin" element={<RequireAdmin><AdminUserList /></RequireAdmin>} />
               <Route path="/admin/users/:id" element={<RequireAdmin><AdminUserView /></RequireAdmin>} />
