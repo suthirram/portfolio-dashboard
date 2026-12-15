@@ -68,9 +68,9 @@ on the listed steps. **owner** = waiting on an owner action or decision.
 | R20 | FE | Profile (25) | R05 | merged (#382) |
 | R21 | FE | Signup, forgot-password and onboarding in Light (26) | R05, PD-059-Q-6e-1 | merged (#384); visual sign-off is an optional follow-up (Q-6e-1) |
 | R22 | FE | Investment delta graph back in UI_2.0, inline on the Transactions page (owner: the graph went missing); the sub-route waits on R33 | R10 | merged (#390) |
-| R23 | BE | Register migration step `20261118_02` (9b) | owner's production dry run of `migrate overall` | owner |
+| R23 | BE | Register migration step `20261118_02` (9b) | owner's production dry run of `migrate overall` | merged (#408) |
 | R24 | FE | Cutover readiness: a browser test that opens every route in UI_2.0 at 390 and 1280 px, no horizontal overflow, no Classic-only page left, and the same `Pager` on every paged list (Q-5a-1) | R09, R11, R13, R15, R16, R19, R20, R21, R22, R28, R29, R30 | merged (#396) |
-| R25 | BE | New accounts default to `ui2`; migration step moves existing `classic` accounts | R24, owner approval | blocked |
+| R25 | BE | New accounts default to `ui2`; migration step moves existing `classic` accounts | R24, owner approval | owner |
 | R26 | FE | Remove the Classic shell and pages; Glass stays | R25 | blocked |
 | R27 | docs | Close out PD-059: archive the board, update CLAUDE.md architecture notes | R26, R28 | blocked |
 | R28 | FE | UI_2.0 trade import handoff parity: upload, paste, example, explicit validation and preview (board slice 29) | R11 | merged (#372) |
@@ -87,15 +87,15 @@ and renders whatever `allowed_fonts` returns. R18 is now only the addition of
 DM Sans and Manrope, which needs their font files to measure metric-adjusted
 fallback faces (PD-059-Q-6b-1).
 
-## What is left (2026-11-20)
+## What is left (2026-12-14)
 
-Slices 1–27 and 29, follow-ups R18, R22, R28–R33, R35 and the R24 cutover test are merged; R34 is dropped. Only these remain before PD-059 closes.
+Slices 1–27 and 29, follow-ups R18, R22, R23, R28–R33, R35 and the R24 cutover test are merged; R34 is dropped. Only these remain before PD-059 closes.
 
-**Ready (no owner input):** nothing. R24's cutover test (#396) passes on every route at 390 and 1280 px; it found and fixed a phone-width overflow on Transactions. The Dividends chart now gives every month (or year) between the first and last payment a bar, so its spacing follows time.
+**Ready (no owner input):** R25 — owner approved the local dry run (2026-12-14); ready to make UI_2.0 the default and migrate Classic accounts.
 
 **Waiting on the owner:**
 
-* R23 — the owner's production dry run of `migrate overall`, then register step `20261118_02` (9b).
+* R25 — explicit owner go-ahead to flip UI_2.0 as the default and remove Classic.
 * Optional: PD-059-Q-6e-1, visual sign-off of the Light auth screens (#384).
 
 **Next, owner-gated:** R25 (owner approves making UI_2.0 the default and migrating Classic accounts) → R26 (remove the Classic shell and pages; Glass stays) → R27 (close-out: archive the board, update CLAUDE.md).
