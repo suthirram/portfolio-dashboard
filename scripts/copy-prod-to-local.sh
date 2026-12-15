@@ -63,6 +63,9 @@ mongodump --uri="$PROD_MONGO_URI" --out="$DUMP_DIR/mongo"
 say "2/4  Dumping prod Postgres (gold)"
 pg_dump "$PROD_POSTGRES_URI" --no-owner --no-privileges --clean --if-exists \
   -f "$DUMP_DIR/gold.sql"
+# pg_attver is a PG17 internal column; local PG16 rejects it. Strip any SET
+# or column-level references so the restore succeeds against an older server.
+sed -i '' '/pg_attver/d' "$DUMP_DIR/gold.sql"
 
 # ---------------------------------------------------------------------------
 say "3/4  Restoring Mongo → local (--drop)"
