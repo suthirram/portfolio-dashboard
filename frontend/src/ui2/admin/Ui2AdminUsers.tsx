@@ -168,7 +168,7 @@ function AccountDetail({
   const isProtected = isSelf || isOwner
   const status = statusOf(account)
   const name = account.name || account.username
-  const [mode, setMode] = useState<UiMode>(account.ui_mode ?? 'classic')
+  const [mode, setMode] = useState<UiMode>(account.ui_mode ?? 'ui2')
 
   const changeRole = () => {
     const promote = account.role === 'user'
@@ -243,7 +243,7 @@ function AccountDetail({
             </Row>
           ))}
           <form onSubmit={event => { event.preventDefault(); void onUiMode(mode) }}>
-            <Row label="Interface" description="Choose exactly one: Classic, Glass or UI_2.0.">
+            <Row label="Interface" description="Choose Glass or UI_2.0.">
               <label className="u2-admin-label">
                 Interface
                 <select className="u2-admin-select" value={mode} disabled={busy}
@@ -255,7 +255,7 @@ function AccountDetail({
               </label>
             </Row>
             <div className="ui2-dialog-actions">
-              <button type="submit" className="ui2-btn ui2-btn-primary" disabled={busy || mode === (account.ui_mode ?? 'classic')}>
+              <button type="submit" className="ui2-btn ui2-btn-primary" disabled={busy || mode === (account.ui_mode ?? 'ui2')}>
                 Save interface
               </button>
             </div>

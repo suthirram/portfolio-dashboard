@@ -3,12 +3,12 @@ import { useAuthOptional } from '../features/auth/AuthContext'
 import type { User } from './api/client'
 
 // The account's interface (PD-059) is a per-account value the super admin
-// sets in the admin panel (`user.ui_mode`): classic, glass (PD-054) or ui2.
+// sets in the admin panel (`user.ui_mode`): glass (PD-054) or ui2.
 // It is mirrored to <html data-ui>: "v2" for glass (every rule in
-// styles/glass.css is scoped under it), "ui2" for UI_2.0 (ui2/ui2.css), and
-// no attribute for classic. The last account's value is kept in
-// localStorage, so the login screen after a logout (and the first paint
-// before /auth/me answers) keeps the look that account had.
+// styles/glass.css is scoped under it), "ui2" for UI_2.0 (ui2/ui2.css).
+// The last account's value is kept in localStorage, so the login screen
+// after a logout (and the first paint before /auth/me answers) keeps
+// the look that account had.
 
 export type UiMode = User['ui_mode']
 

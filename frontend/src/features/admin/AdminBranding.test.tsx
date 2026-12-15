@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import AdminBranding from './AdminBranding'
 
@@ -26,39 +26,14 @@ vi.mock('../../lib/useBranding', () => ({
   }),
 }))
 
-// Whether the signed-in account has the glass UI (PD-054).
-const glass = vi.hoisted(() => ({ on: false }))
-vi.mock('../../lib/uiMode', () => ({ useUiRevamp: () => glass.on, useUiMode: () => 'classic' }))
+vi.mock('../../lib/uiMode', () => ({ useUiMode: () => 'glass' }))
 
 vi.mock('./AdminShell', () => ({
   AdminShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
 
 describe('AdminBranding', () => {
-  it('renders the allowed font choices and marks the active font', () => {
-    render(<AdminBranding />)
-
-    expect(screen.getByRole('heading', { name: 'Branding' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Roboto' })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByRole('radio', { name: 'JetBrains Mono' })).toHaveAttribute('aria-checked', 'false')
-  })
-
-  it('saves a new font choice', async () => {
-    mockBranding.setFont.mockResolvedValue(undefined)
-
-    render(<AdminBranding />)
-    fireEvent.click(screen.getByRole('radio', { name: 'JetBrains Mono' }))
-
-    await waitFor(() => expect(mockBranding.setFont).toHaveBeenCalledWith('jetbrains_mono'))
-  })
-})
-
-describe('AdminBranding in the glass UI', () => {
-  beforeEach(() => { glass.on = true })
-  afterEach(() => {
-    glass.on = false
-    mockBranding.state.error = null
-  })
+  afterEach(() => { mockBranding.state.error = null })
 
   it('lists the branding groups and shows the fonts as preview tiles', () => {
     render(<AdminBranding />)
