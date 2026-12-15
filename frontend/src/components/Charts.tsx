@@ -3,7 +3,7 @@ import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer,
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend,
 } from 'recharts'
-import type { TooltipProps } from 'recharts'
+import type { TooltipContentProps } from 'recharts'
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent'
 import type { HoldingWithPrice } from '../types'
 import SectorAllocation from '../features/holdings/SectorAllocation'
@@ -15,7 +15,7 @@ const COLORS = ['#4f8ef7', '#00c896', '#a78bfa', '#fbbf24', '#ff4d6d', '#38bdf8'
 
 const fmt = (value: number) => `₹${Math.abs(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 
-const CustomTooltip = ({ active, payload }: TooltipProps<ValueType, NameType>) => {
+const CustomTooltip = ({ active, payload }: TooltipContentProps<ValueType, NameType>) => {
   if (!active || !payload?.length) return null
   const entry = payload[0]
   const value = typeof entry.value === 'number' ? entry.value : 0
@@ -27,7 +27,7 @@ const CustomTooltip = ({ active, payload }: TooltipProps<ValueType, NameType>) =
   )
 }
 
-const PnLTooltip = ({ active, payload, label }: TooltipProps<ValueType, NameType>) => {
+const PnLTooltip = ({ active, payload, label }: TooltipContentProps<ValueType, NameType>) => {
   if (!active || !payload?.length) return null
   return (
     <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', fontSize: 12 }}>
@@ -104,7 +104,7 @@ export default function Charts({ holdings, onSelectSector, sectorColors }: Chart
                 innerRadius={70} outerRadius={110} paddingAngle={2}>
                 {allocationData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
               </Pie>
-              <Tooltip content={<CustomTooltip />} />
+              <Tooltip content={CustomTooltip} />
             </PieChart>
           </ResponsiveContainer>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 260, overflowY: 'auto' }}>
@@ -129,7 +129,7 @@ export default function Charts({ holdings, onSelectSector, sectorColors }: Chart
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
             <XAxis dataKey="name" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} angle={-30} textAnchor="end" interval={0} height={60} />
             <YAxis tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}k`} tick={{ fill: 'var(--text-muted)', fontSize: 11 }} />
-            <Tooltip content={<PnLTooltip />} />
+            <Tooltip content={PnLTooltip} />
             <Legend wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }} />
             <Bar dataKey="unrealised" name="Unrealised" fill="#4f8ef7" radius={[3, 3, 0, 0]} />
             <Bar dataKey="realised" name="Realised" fill="#00c896" radius={[3, 3, 0, 0]} />
@@ -146,7 +146,7 @@ export default function Charts({ holdings, onSelectSector, sectorColors }: Chart
                 labelLine={{ stroke: 'var(--text-muted)' }}>
                 {exchangeData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
               </Pie>
-              <Tooltip content={<CustomTooltip />} />
+              <Tooltip content={CustomTooltip} />
             </PieChart>
           </ResponsiveContainer>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

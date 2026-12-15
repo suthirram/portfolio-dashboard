@@ -32,7 +32,7 @@ export default function DividendsAnalytics({ view, currency }: { view: DividendV
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
               <XAxis dataKey="period" stroke="var(--text-muted)" fontSize={11} />
               <YAxis stroke="var(--text-muted)" fontSize={11} width={70} />
-              <Tooltip {...chartTooltipProps} formatter={(value: number) => money(value)} />
+              <Tooltip {...chartTooltipProps} formatter={(value) => typeof value === 'number' ? money(value) : ''} />
               <Bar dataKey="total" fill="var(--blue)" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>

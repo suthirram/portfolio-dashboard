@@ -228,7 +228,7 @@ export default function HistoryChartPage() {
                     <YAxis tick={{ fontSize: 11 }} domain={amountDomain ?? ['auto', 'auto']}
                       tickFormatter={fmtAxisAmount} width={72} />
                     <Tooltip {...chartTooltipProps} formatter={(value) => fmtCurrency(Number(value), sym)}
-                      labelFormatter={formatDate} />
+                      labelFormatter={(label) => formatDate(typeof label === 'string' ? label : String(label ?? ''))} />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Line dataKey="invested" name={`Invested (${cur})`} stroke={palette.invested}
                       strokeWidth={2} strokeDasharray="4 2" dot={false} connectNulls />
