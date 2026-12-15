@@ -57,7 +57,6 @@ func TestRecapService_AggregatesYear(t *testing.T) {
 			capitalDeployed: map[string]float64{},
 			dividendIncome:  map[string]float64{},
 			realizedPnL:     map[string]float64{},
-			cashFlows:       map[string][]cashFlow{},
 		}
 		from := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 		to := time.Date(2025, 12, 31, 23, 59, 59, 0, time.UTC)
