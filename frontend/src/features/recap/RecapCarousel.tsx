@@ -8,32 +8,63 @@ interface Props {
 
 export default function RecapCarousel({ cards }: Props) {
   const [index, setIndex] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const lastIndex = cards.length - 1
 
-  const prev = useCallback(() => setIndex(i => Math.max(0, i - 1)), [])
-  const next = useCallback(() => setIndex(i => Math.min(cards.length - 1, i + 1)), [cards.length])
+  const prev = useCallback(() => setIndex(current => Math.max(0, current - 1)), [])
+  const next = useCallback(() => setIndex(current => Math.min(lastIndex, current + 1)), [lastIndex])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') prev()
       else if (e.key === 'ArrowRight') next()
+      else if (e.key === ' ') {
+        e.preventDefault()
+        setPaused(wasPaused => !wasPaused)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [prev, next])
 
   if (cards.length === 0) {
-    return <div style={{ padding: 48, color: 'var(--text-muted)', fontSize: 14, textAlign: 'center' }}>No data for this year</div>
+    return <div className="recap-empty">No data for this year</div>
+  }
+
+  // Tap the left third to go back, anywhere else to go forward (story-style).
+  const onStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    if (e.clientX - rect.left < rect.width / 3) prev()
+    else next()
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
-      <div className="card-stage">
-        {cards.map((card, i) => (
-          <RecapCard key={i} card={card} active={i === index} />
-        ))}
+    <div className="recap-carousel">
+      <div
+        className={`recap-shell${paused ? ' is-paused' : ''}`}
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+      >
+        <div className="story-bars" role="progressbar" aria-valuemin={1} aria-valuemax={cards.length} aria-valuenow={index + 1}>
+          {cards.map((_, i) => (
+            <div key={i} className="story-bar">
+              <div
+                // Remount on index change so the fill animation restarts from 0.
+                key={i === index ? `active-${index}` : 'idle'}
+                className={`story-bar-fill${i < index ? ' done' : i === index ? ' running' : ''}`}
+                onAnimationEnd={i === index && index < lastIndex ? next : undefined}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="card-stage" onClick={onStageClick}>
+          {cards.map((card, i) => (
+            <RecapCard key={i} card={card} position={i < index ? 'past' : i === index ? 'active' : 'future'} />
+          ))}
+        </div>
       </div>
       <div className="recap-controls">
-        <button type="button" className="btn btn-sm" onClick={prev} disabled={index === 0} aria-label="Previous card">‹</button>
+        <button type="button" className="recap-nav" onClick={prev} disabled={index === 0} aria-label="Previous card">‹</button>
         <div className="recap-dots">
           {cards.map((_, i) => (
             <button
@@ -45,9 +76,9 @@ export default function RecapCarousel({ cards }: Props) {
             />
           ))}
         </div>
-        <button type="button" className="btn btn-sm" onClick={next} disabled={index === cards.length - 1} aria-label="Next card">›</button>
+        <button type="button" className="recap-nav" onClick={next} disabled={index === lastIndex} aria-label="Next card">›</button>
       </div>
-      <p className="recap-hint">{index + 1} / {cards.length} · arrow keys to navigate</p>
+      <p className="recap-hint">{index + 1} / {cards.length} · {paused ? 'paused' : 'auto-plays'} · hover or space to pause</p>
     </div>
   )
 }

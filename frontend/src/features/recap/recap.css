@@ -103,37 +103,155 @@
   font-weight: 600;
 }
 
+/* ── card shell (story-style) ── */
+
+.recap-carousel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.recap-empty {
+  padding: 48px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--u2-muted);
+}
+
+.recap-shell {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  border-radius: 24px;
+  border: 1px solid var(--u2-line);
+  background:
+    radial-gradient(120% 80% at 50% 0%, var(--u2-accentsoft), transparent 60%),
+    var(--u2-panel);
+  box-shadow: var(--u2-shadow), 0 20px 50px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.story-bars {
+  display: flex;
+  gap: 4px;
+  padding: 14px 16px 0;
+}
+
+.story-bar {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--u2-line);
+  overflow: hidden;
+}
+
+.story-bar-fill {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--u2-accent);
+}
+
+.story-bar-fill.done { width: 100%; }
+
+.story-bar-fill.running {
+  animation: story-fill 5s linear forwards;
+}
+
+.recap-shell.is-paused .story-bar-fill.running {
+  animation-play-state: paused;
+}
+
+@keyframes story-fill {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
 /* ── card stage ── */
 
 .card-stage {
   position: relative;
+  display: grid;
   width: 100%;
-  max-width: 520px;
-  min-height: 300px;
+  min-height: 380px;
+  cursor: pointer;
+  user-select: none;
 }
 
+/* All cards share one grid cell so the stage sizes to the tallest card. */
 .recap-card {
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 36px 28px 28px;
+  padding: 36px 28px 32px;
   text-align: center;
-  width: 100%;
-  position: absolute;
-  top: 0;
-  left: 0;
   opacity: 0;
   pointer-events: none;
-  transform: translateX(32px);
-  transition: opacity 0.25s, transform 0.25s;
+  transition:
+    opacity 0.45s ease,
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.45s ease;
+  filter: blur(4px);
 }
+
+.recap-card.past { transform: translateX(-48px) scale(0.96); }
+.recap-card.future { transform: translateX(48px) scale(0.96); }
 
 .recap-card.active {
   opacity: 1;
   pointer-events: auto;
-  transform: translateX(0);
-  position: relative;
+  transform: translateX(0) scale(1);
+  filter: none;
+}
+
+/* Staggered entrance for the active card's content. */
+.recap-card.active > * {
+  animation: recap-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.recap-card.active > :nth-child(1) { animation-delay: 0.05s; }
+.recap-card.active > :nth-child(2) { animation-delay: 0.12s; }
+.recap-card.active > :nth-child(3) { animation-delay: 0.2s; }
+.recap-card.active > :nth-child(4) { animation-delay: 0.28s; }
+.recap-card.active > :nth-child(5) { animation-delay: 0.34s; }
+
+@keyframes recap-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.recap-card.active .card-accent-bar {
+  animation-name: recap-bar-grow;
+}
+
+@keyframes recap-bar-grow {
+  from { opacity: 0; width: 0; }
+  to { opacity: 1; width: 40px; }
+}
+
+.recap-card.active .comp-bar {
+  transform-origin: bottom;
+  animation: recap-bar-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes recap-bar-up {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recap-card,
+  .recap-card.active > *,
+  .recap-card.active .comp-bar {
+    transition: opacity 0.2s ease;
+    animation: none;
+    transform: none;
+    filter: none;
+  }
 }
 
 .card-label {
@@ -223,8 +341,23 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-top: 28px;
+  margin-top: 20px;
 }
+
+.recap-nav {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--u2-line);
+  background: var(--u2-panel);
+  color: var(--u2-text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s, opacity 0.15s;
+}
+.recap-nav:hover:not(:disabled) { background: var(--u2-accentsoft); transform: scale(1.06); }
+.recap-nav:disabled { opacity: 0.35; cursor: default; }
 
 .recap-dots {
   display: flex;
@@ -239,10 +372,12 @@
   cursor: pointer;
   padding: 0;
   background: var(--u2-border);
-  transition: background 0.15s;
+  transition: background 0.2s, width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .recap-dot.active {
+  width: 22px;
+  border-radius: 4px;
   background: var(--u2-accent);
 }
 

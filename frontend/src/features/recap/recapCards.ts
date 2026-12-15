@@ -151,20 +151,18 @@ export function buildCards(recap: CurrencyRecap): CardProps[] {
       color: 'neutral',
     })
 
-    const r = recap.xirr! / 100
-    const pmt = recap.capital_deployed!
-    const pv = recap.end_value!
-    const fv20 = pv * Math.pow(1 + r, 20) + pmt * (Math.pow(1 + r, 20) - 1) / r
+    const rate = recap.xirr! / 100
+    const annualSip = recap.capital_deployed!
+    const presentValue = recap.end_value!
+    const futureValue = (years: number) =>
+      presentValue * Math.pow(1 + rate, years) + annualSip * (Math.pow(1 + rate, years) - 1) / rate
     cards.push({
       index: cards.length,
-      label: `SIP ${fmt(pmt, cur)}/yr · 20 years`,
-      value: fmt(fv20, cur),
+      label: `SIP ${fmt(annualSip, cur)}/yr · 20 years`,
+      value: fmt(futureValue(20), cur),
       subLabel: `same annual investment at ${recap.xirr!.toFixed(1)}% XIRR`,
       color: 'gain',
-      chartData: Array.from({ length: 20 }, (_, i) => {
-        const n = i + 1
-        return { year: n, value: pv * Math.pow(1 + r, n) + pmt * (Math.pow(1 + r, n) - 1) / r }
-      }),
+      chartData: Array.from({ length: 20 }, (_, i) => ({ year: i + 1, value: futureValue(i + 1) })),
     })
   }
 

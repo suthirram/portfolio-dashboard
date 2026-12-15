@@ -2,18 +2,19 @@ import type { CardProps } from './recapCards'
 
 interface Props {
   card: CardProps
-  active: boolean
+  position: 'past' | 'active' | 'future'
 }
 
-export default function RecapCard({ card, active }: Props) {
+export default function RecapCard({ card, position }: Props) {
   const colorClass = card.color === 'gain' ? 'gain' : card.color === 'loss' ? 'loss' : card.color === 'gold' ? 'gold' : ''
+  const tone = colorClass ? ` ${colorClass}` : ''
 
   return (
-    <div className={`recap-card${active ? ' active' : ''}`} data-index={card.index}>
+    <div className={`recap-card ${position}`} data-index={card.index} aria-hidden={position !== 'active'}>
       <div className="card-label">{card.label}</div>
-      <div className={`card-value${colorClass ? ` ${colorClass}` : ''}`}>{card.value}</div>
-      <div className={`card-accent-bar${colorClass ? ` ${colorClass}` : ''}`} />
-      <div className={`card-sublabel${colorClass ? ` ${colorClass}` : ''}`}>{card.subLabel}</div>
+      <div className={`card-value${tone}`}>{card.value}</div>
+      <div className={`card-accent-bar${tone}`} />
+      <div className={`card-sublabel${tone}`}>{card.subLabel}</div>
       {card.chartData && card.chartData.length > 0 && (
         <CompoundChart data={card.chartData} />
       )}
@@ -22,16 +23,16 @@ export default function RecapCard({ card, active }: Props) {
 }
 
 function CompoundChart({ data }: { data: Array<{ year: number; value: number }> }) {
-  const max = Math.max(...data.map(d => d.value), 1)
+  const max = Math.max(...data.map(point => point.value), 1)
   const milestones = new Set([5, 10, 15, 20])
   return (
     <div className="compound-chart" aria-label="20-year compounding projection">
       <div className="comp-bars">
-        {data.map(d => (
+        {data.map((point, i) => (
           <div
-            key={d.year}
-            className={`comp-bar${milestones.has(d.year) ? ' milestone' : ''}`}
-            style={{ height: `${(d.value / max) * 100}%` }}
+            key={point.year}
+            className={`comp-bar${milestones.has(point.year) ? ' milestone' : ''}`}
+            style={{ height: `${(point.value / max) * 100}%`, animationDelay: `${0.35 + i * 0.03}s` }}
           />
         ))}
       </div>
