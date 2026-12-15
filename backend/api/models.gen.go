@@ -711,6 +711,21 @@ type CurrencyChange struct {
 	PreviousClose *float64 `json:"previous_close,omitempty"`
 }
 
+// CurrencyRecap defines model for CurrencyRecap.
+type CurrencyRecap struct {
+	BestPerformer   *HoldingPerf `json:"best_performer,omitempty"`
+	CapitalDeployed *float64     `json:"capital_deployed,omitempty"`
+	Currency        *string      `json:"currency,omitempty"`
+	DividendIncome  *float64     `json:"dividend_income,omitempty"`
+	EndValue        *float64     `json:"end_value,omitempty"`
+	NewHoldings     *int         `json:"new_holdings,omitempty"`
+	RealizedPnl     *float64     `json:"realized_pnl,omitempty"`
+	StartValue      *float64     `json:"start_value,omitempty"`
+	TradeCount      *int         `json:"trade_count,omitempty"`
+	WorstPerformer  *HoldingPerf `json:"worst_performer,omitempty"`
+	Xirr            *float64     `json:"xirr,omitempty"`
+}
+
 // DividendHistoryOverlay defines model for DividendHistoryOverlay.
 type DividendHistoryOverlay struct {
 	OnDay  float64 `json:"on_day"`
@@ -1238,6 +1253,14 @@ type HoldingInputExchange string
 // HoldingInputType defines model for HoldingInput.Type.
 type HoldingInputType string
 
+// HoldingPerf defines model for HoldingPerf.
+type HoldingPerf struct {
+	Currency  *string  `json:"currency,omitempty"`
+	PctChange *float64 `json:"pct_change,omitempty"`
+	Script    *string  `json:"script,omitempty"`
+	Symbol    *string  `json:"symbol,omitempty"`
+}
+
 // HoldingWithPrice defines model for HoldingWithPrice.
 type HoldingWithPrice struct {
 	// AvgCostPrice Average purchase price per share in the holding's currency
@@ -1432,6 +1455,13 @@ type ProfileLookup struct {
 
 // ProfileLookupLookupStatus found — Yahoo gave a sector or a fund type; missing — Yahoo answered without a usable classification; unavailable — Yahoo could not be reached or refused the lookup
 type ProfileLookupLookupStatus string
+
+// RecapResponse defines model for RecapResponse.
+type RecapResponse struct {
+	ByCurrency *map[string]CurrencyRecap `json:"by_currency,omitempty"`
+	Currencies *[]string                 `json:"currencies,omitempty"`
+	Year       *int                      `json:"year,omitempty"`
+}
 
 // RecoverQuestionsRequest defines model for RecoverQuestionsRequest.
 type RecoverQuestionsRequest struct {

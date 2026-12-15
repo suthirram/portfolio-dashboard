@@ -39,6 +39,8 @@ tags:
     description: Deployment-wide visual branding settings
   - name: Dividends
     description: Dividend history per currency tab — table, running totals, analytics
+  - name: Recap
+    description: Year-in-review investment recap — portfolio growth, capital deployed, performers, XIRR
 
 paths:
   /branding:
@@ -185,6 +187,10 @@ paths:
     $ref: "./admin/admin.yaml#/users_id_transactions_import_preview"
   /admin/users/{id}/transactions/import:
     $ref: "./admin/admin.yaml#/users_id_transactions_import"
+
+  /recap/{year}:
+    $ref: "./recap/recap.yaml#/recap_year"
+
   /admin/users/{id}/dividends:
     $ref: "./admin/admin.yaml#/users_id_dividends"
   /admin/users/{id}/dividends/import/preview:

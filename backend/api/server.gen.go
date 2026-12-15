@@ -182,6 +182,12 @@ type GetMarketProfileParams struct {
 	Symbol string `form:"symbol" json:"symbol"`
 }
 
+// GetRecapParams defines parameters for GetRecap.
+type GetRecapParams struct {
+	// UserId Super admin only — view another user's recap
+	UserId *string `form:"userId,omitempty" json:"userId,omitempty"`
+}
+
 // GetInvestmentDeltaParams defines parameters for GetInvestmentDelta.
 type GetInvestmentDeltaParams struct {
 	Year int `form:"year" json:"year"`
@@ -546,6 +552,9 @@ type ServerInterface interface {
 	// Get all holdings enriched with live market prices
 	// (GET /prices)
 	GetPrices(ctx echo.Context) error
+	// Get year-in-review recap stats
+	// (GET /recap/{year})
+	GetRecap(ctx echo.Context, year int, params GetRecapParams) error
 	// Region catalogue
 	// (GET /regions)
 	GetRegions(ctx echo.Context) error
@@ -1921,6 +1930,33 @@ func (w *ServerInterfaceWrapper) GetPrices(ctx echo.Context) error {
 	return err
 }
 
+// GetRecap converts echo context to params.
+func (w *ServerInterfaceWrapper) GetRecap(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "year" -------------
+	var year int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "year", ctx.Param("year"), &year, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter year: %s", err))
+	}
+
+	ctx.Set(string(CookieAuthScopes), []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRecapParams
+	// ------------- Optional query parameter "userId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "userId", ctx.QueryParams(), &params.UserId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter userId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetRecap(ctx, year, params)
+	return err
+}
+
 // GetRegions converts echo context to params.
 func (w *ServerInterfaceWrapper) GetRegions(ctx echo.Context) error {
 	var err error
@@ -2167,6 +2203,7 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.GET(options.BaseURL+"/market/price", wrapper.GetMarketPrice, options.OperationMiddlewares["getMarketPrice"]...)
 	router.GET(options.BaseURL+"/market/profile", wrapper.GetMarketProfile, options.OperationMiddlewares["getMarketProfile"]...)
 	router.GET(options.BaseURL+"/prices", wrapper.GetPrices, options.OperationMiddlewares["getPrices"]...)
+	router.GET(options.BaseURL+"/recap/:year", wrapper.GetRecap, options.OperationMiddlewares["getRecap"]...)
 	router.GET(options.BaseURL+"/regions", wrapper.GetRegions, options.OperationMiddlewares["getRegions"]...)
 	router.GET(options.BaseURL+"/summary", wrapper.GetSummary, options.OperationMiddlewares["getSummary"]...)
 	router.GET(options.BaseURL+"/transactions", wrapper.ListAllTransactions, options.OperationMiddlewares["listAllTransactions"]...)
@@ -5797,6 +5834,71 @@ func (response GetPrices200JSONResponse) VisitGetPricesResponse(w http.ResponseW
 	return err
 }
 
+type GetRecapRequestObject struct {
+	Year   int `json:"year"`
+	Params GetRecapParams
+}
+
+type GetRecapResponseObject interface {
+	VisitGetRecapResponse(w http.ResponseWriter) error
+}
+
+type GetRecap200JSONResponse RecapResponse
+
+func (response GetRecap200JSONResponse) VisitGetRecapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecap400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetRecap400JSONResponse) VisitGetRecapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecap401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetRecap401JSONResponse) VisitGetRecapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecap403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetRecap403JSONResponse) VisitGetRecapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRegionsRequestObject struct {
 }
 
@@ -6345,6 +6447,9 @@ type StrictServerInterface interface {
 	// Get all holdings enriched with live market prices
 	// (GET /prices)
 	GetPrices(ctx context.Context, request GetPricesRequestObject) (GetPricesResponseObject, error)
+	// Get year-in-review recap stats
+	// (GET /recap/{year})
+	GetRecap(ctx context.Context, request GetRecapRequestObject) (GetRecapResponseObject, error)
 	// Region catalogue
 	// (GET /regions)
 	GetRegions(ctx context.Context, request GetRegionsRequestObject) (GetRegionsResponseObject, error)
@@ -8530,6 +8635,32 @@ func (sh *strictHandler) GetPrices(ctx echo.Context) error {
 		return err
 	} else if validResponse, ok := response.(GetPricesResponseObject); ok {
 		return validResponse.VisitGetPricesResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetRecap operation middleware
+func (sh *strictHandler) GetRecap(ctx echo.Context, year int, params GetRecapParams) error {
+	var request GetRecapRequestObject
+
+	request.Year = year
+	request.Params = params
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRecap(ctx.Request().Context(), request.(GetRecapRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRecap")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetRecapResponseObject); ok {
+		return validResponse.VisitGetRecapResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}
