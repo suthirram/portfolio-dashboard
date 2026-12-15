@@ -813,22 +813,41 @@
   line-height: 1.15;
 }
 
-/* Final slide: cash emoji burst over the whole card. */
-.recap-money-burst {
-  position: absolute !important;
+/* Final slide: cash rains down over the whole card, two waves. */
+.recap-shell > .money-rain {
+  position: absolute;
   inset: 0;
-  z-index: 3 !important;
+  z-index: 3;
   pointer-events: none;
   overflow: hidden;
 }
-.rg-confetti.is-money span {
-  width: auto;
-  height: auto;
-  border-radius: 0;
-  background: none;
-  font-size: 26px;
+.money-rain span {
+  position: absolute;
+  top: -48px;
+  left: var(--x);
+  font-size: var(--size);
   line-height: 1;
-  animation-duration: 2.6s;
-  animation-delay: calc(var(--delay) + 0.5s);
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.18));
+  opacity: 0;
+  animation: money-fall var(--dur) cubic-bezier(0.45, 0.05, 0.55, 0.95) var(--delay) 2 both;
+}
+.money-rain i {
+  display: inline-block;
+  font-style: normal;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.2));
+  animation: money-flutter 0.9s ease-in-out infinite alternate;
+}
+@keyframes money-fall {
+  0% { transform: translate(0, 0) rotate(0); opacity: 0; }
+  10% { opacity: 1; }
+  35% { transform: translate(var(--sway), 160px) rotate(calc(var(--spin) * 0.35)); }
+  70% { transform: translate(calc(var(--sway) * -0.6), 320px) rotate(calc(var(--spin) * 0.7)); opacity: 1; }
+  100% { transform: translate(calc(var(--sway) * 0.4), 520px) rotate(var(--spin)); opacity: 0; }
+}
+@keyframes money-flutter {
+  from { transform: rotateY(0deg) rotateX(10deg); }
+  to { transform: rotateY(60deg) rotateX(-10deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .money-rain { display: none; }
 }

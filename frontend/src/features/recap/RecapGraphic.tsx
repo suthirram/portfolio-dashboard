@@ -4,7 +4,10 @@ import type { GraphicKind } from './recapCards'
 type VarStyle = CSSProperties & Record<`--${string}`, string | number>
 
 // Deterministic spread so particles look scattered but don't jump between renders.
-const spread = (i: number, seed: number) => ((i * 9301 + seed * 49297) % 233280) / 233280
+const spread = (i: number, seed: number) => {
+  const hashed = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453
+  return hashed - Math.floor(hashed)
+}
 
 export default function RecapGraphic({ kind, metric = 0 }: { kind: GraphicKind; metric?: number }) {
   switch (kind) {
@@ -140,27 +143,43 @@ function JourneyPath() {
   )
 }
 
-const MONEY = ['💸', '💵', '💰', '🤑', '💶', '🪙']
-
-// Paper confetti by default; `money` throws cash emoji in a wider, slower burst.
-export function Confetti({ money = false }: { money?: boolean }) {
-  const count = money ? 36 : 28
+function Confetti() {
   return (
-    <div className={`rg-confetti${money ? ' is-money' : ''}`} aria-hidden="true">
-      {Array.from({ length: count }, (_, i) => {
+    <div className="rg-confetti" aria-hidden="true">
+      {Array.from({ length: 28 }, (_, i) => {
         const angle = spread(i, 5) * Math.PI * 2
-        const distance = (money ? 110 : 70) + spread(i, 13) * (money ? 160 : 110)
+        const distance = 70 + spread(i, 13) * 110
         return (
           <span key={i} style={{
             '--tx': `${Math.cos(angle) * distance}px`,
             '--ty': `${Math.sin(angle) * distance - 30}px`,
             '--rot': `${spread(i, 17) * 720 - 360}deg`,
-            '--delay': `${spread(i, 19) * (money ? 0.6 : 0.25)}s`,
-          } as VarStyle} className={money ? '' : `c${i % 3}`}>
-            {money ? MONEY[i % MONEY.length] : null}
-          </span>
+            '--delay': `${spread(i, 19) * 0.25}s`,
+          } as VarStyle} className={`c${i % 3}`} />
         )
       })}
+    </div>
+  )
+}
+
+const MONEY = ['💸', '💵', '💰', '🤑', '💶', '💵']
+
+// "Make it rain": cash drifts down from above the card with sway and flutter.
+export function MoneyRain() {
+  return (
+    <div className="money-rain" aria-hidden="true">
+      {Array.from({ length: 26 }, (_, i) => (
+        <span key={i} style={{
+          '--x': `${spread(i, 3) * 96}%`,
+          '--sway': `${(spread(i, 7) - 0.5) * 80}px`,
+          '--spin': `${(spread(i, 11) - 0.5) * 540}deg`,
+          '--size': `${20 + spread(i, 13) * 14}px`,
+          '--dur': `${2.4 + spread(i, 17) * 1.6}s`,
+          '--delay': `${0.4 + spread(i, 19) * 2.2}s`,
+        } as VarStyle}>
+          <i>{MONEY[i % MONEY.length]}</i>
+        </span>
+      ))}
     </div>
   )
 }

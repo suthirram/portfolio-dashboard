@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import type { CardProps } from './recapCards'
 import RecapCard from './RecapCard'
-import { Confetti } from './RecapGraphic'
+import { MoneyRain } from './RecapGraphic'
 
 interface Props {
   cards: CardProps[]
@@ -113,7 +113,7 @@ export default function RecapCarousel({ cards }: Props) {
             <RecapCard key={i} card={card} position={i < index ? 'past' : i === index ? 'active' : 'future'} />
           ))}
         </div>
-        {index === lastIndex && <div className="recap-money-burst"><Confetti money /></div>}
+        {index === lastIndex && <MoneyRain />}
       </div>
       <div className="recap-controls">
         <button type="button" className="recap-nav" onClick={() => prev()} disabled={index === 0} aria-label="Previous card">‹</button>
