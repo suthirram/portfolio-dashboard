@@ -172,6 +172,8 @@ In service methods, bind the request logger to a local variable — `logger := s
 React 18 + Vite SPA written in TypeScript with `react-router-dom`. Feature-folder organization: domain features under `features/`, cross-cutting utilities under `lib/`, shared dumb UI under `components/`.
 
 * `App.tsx` — `BrowserRouter` + `AuthProvider`; wires public / authed / admin / super-admin routes with guards
+* `components/shell/AppShell.tsx` — `ShellLayout` (the single routing decision point for which shell renders: `ui2` → `Ui2Shell`, else → `AppShell`; Classic is gone — R25/R26 migrated all Classic accounts to `ui2`), `AppShell` (the glass sidebar shell with ⌘K palette and mobile tab bar), exports `navItems`. `lib/uiMode.ts` — per-account UI mode (`glass` or `ui2`); `useUiMode()` hook, `applyUiMode`, `initUiMode`, `UiModeSync`, `UI_MODE_LABELS`.
+* `ui2/shell/Ui2Shell.tsx` — the UI_2.0 shell (top nav + sidebar for the `ui2` interface); `ui2/` folder holds all UI_2.0–specific pages and components (overview, transactions, dividends, gold, history, etc.); dispatchers in features check `useUiMode() === 'ui2'` to route to `ui2/` or the glass path.
 * `features/auth/AuthContext.tsx` — calls `/api/auth/me` on mount, exposes `{user, loading, refresh, setUser, logout}`
 * `features/auth/guards.tsx` — `RequireAuth`, `RequireAdmin`, `RequireSuperAdmin`, `RedirectIfAuthed`
 * `features/auth/LoginPage.tsx`, `SignupPage.tsx`, `ForgotPasswordPage.tsx`, `OnboardingPage.tsx`, `ProfilePage.tsx`, `AuthShell.tsx` — auth screens

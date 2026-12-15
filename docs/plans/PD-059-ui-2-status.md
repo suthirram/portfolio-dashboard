@@ -1,4 +1,4 @@
-# PD-059 status board (UI_2.0)
+# PD-059 status board (UI_2.0) — ARCHIVED 2026-12-15
 
 Shared by Claude and Codex. Spec: [PRD-015](../prds/PRD-015-ui-2.md) ·
 [DD-015](../designs/DD-015-ui-2.md) · [plan](PD-059-ui-2.md).
