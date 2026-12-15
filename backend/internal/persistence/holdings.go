@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"maps"
+	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -236,6 +237,16 @@ func (s *HoldingStore) ListMFWithoutSchemeCode(ctx context.Context, userId primi
 		return nil, err
 	}
 	return holdings, nil
+}
+
+// CountCreatedInRange returns the number of holdings owned by userId whose
+// created_at falls in [from, to] inclusive.
+func (s *HoldingStore) CountCreatedInRange(ctx context.Context, userId primitive.ObjectID, from, to time.Time) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	return s.col.CountDocuments(ctx, scopedFilter(userId, bson.M{
+		"created_at": bson.M{"$gte": from, "$lte": to},
+	}))
 }
 
 // MoveAliases makes keys aliases of holdingId only: pulled from userId's

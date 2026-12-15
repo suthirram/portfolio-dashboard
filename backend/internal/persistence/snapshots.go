@@ -301,6 +301,42 @@ func (s *SnapshotStore) deleteInternal(ctx context.Context, userId primitive.Obj
 	return nil
 }
 
+// FirstInRange returns the earliest snapshot with date in [from, to], or
+// ErrNotFound when no snapshot exists in that window.
+func (s *SnapshotStore) FirstInRange(ctx context.Context, userId primitive.ObjectID, from, to time.Time) (*domain.PortfolioSnapshot, error) {
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+
+	filter := bson.M{
+		"user_id": userId,
+		"date":    bson.M{"$gte": domain.UTCDate(from), "$lte": domain.UTCDate(to)},
+	}
+	opts := options.FindOne().SetSort(bson.D{{Key: "date", Value: 1}})
+	var out domain.PortfolioSnapshot
+	if err := s.col.FindOne(ctx, filter, opts).Decode(&out); err != nil {
+		return nil, translateFindErr(err)
+	}
+	return &out, nil
+}
+
+// LastInRange returns the latest snapshot with date in [from, to], or
+// ErrNotFound when no snapshot exists in that window.
+func (s *SnapshotStore) LastInRange(ctx context.Context, userId primitive.ObjectID, from, to time.Time) (*domain.PortfolioSnapshot, error) {
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+
+	filter := bson.M{
+		"user_id": userId,
+		"date":    bson.M{"$gte": domain.UTCDate(from), "$lte": domain.UTCDate(to)},
+	}
+	opts := options.FindOne().SetSort(bson.D{{Key: "date", Value: -1}})
+	var out domain.PortfolioSnapshot
+	if err := s.col.FindOne(ctx, filter, opts).Decode(&out); err != nil {
+		return nil, translateFindErr(err)
+	}
+	return &out, nil
+}
+
 // DeleteByUser removes every snapshot owned by userId (used when a user is
 // permanently deleted).
 func (s *SnapshotStore) DeleteByUser(ctx context.Context, userId primitive.ObjectID) error {

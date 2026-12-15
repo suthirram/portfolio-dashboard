@@ -54,6 +54,14 @@ func (s *TransactionStore) ListByUser(ctx context.Context, userId primitive.Obje
 	return s.find(ctx, scopedFilter(userId, nil), replayOrder)
 }
 
+// ListByUserInRange returns userId's transactions with date in [from, to]
+// inclusive, in replay order. Used by RecapService to scan a year window.
+func (s *TransactionStore) ListByUserInRange(ctx context.Context, userId primitive.ObjectID, from, to time.Time) ([]domain.Transaction, error) {
+	return s.find(ctx, scopedFilter(userId, bson.M{
+		"date": bson.M{"$gte": from, "$lte": to},
+	}), replayOrder)
+}
+
 // ListDividends returns userId's dividend events in one currency, in tab order.
 // Stored currencies are canonical (ledgerCurrency), so the filter is exact.
 func (s *TransactionStore) ListDividends(ctx context.Context, userId primitive.ObjectID, currency string) ([]domain.Transaction, error) {
