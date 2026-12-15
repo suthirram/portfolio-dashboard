@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import geminiIcon from '../../assets/gemini.svg'
+import '../../features/recap/recap.css'
 import type { MonthlyInvestment } from '../../features/history/historyShared'
 import { MIN_YEAR, PERFORMANCE_COLUMN_LABELS, PERFORMANCE_COLUMN_SYMBOL } from '../../features/history/historyShared'
 import { InvestmentDeltaChart } from '../../features/transactions/InvestmentDeltaChart'
@@ -108,8 +109,8 @@ export function Ui2InvestmentDelta({ refreshKey }: { refreshKey: number }) {
                 <button type="button" className="ui2-btn" aria-label="Next year"
                   disabled={year >= currentYear} onClick={() => setYear(shown => shown + 1)}>›</button>
                 {(fromHistory || months.length > 0) && (
-                  <Link to={`/recap/${year}`} className="ui2-btn" style={{ marginLeft: 4 }}>
-                    <img src={geminiIcon} alt="" width={14} height={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />Year recap
+                  <Link to={`/recap/${year}`} className="year-recap-btn" style={{ marginLeft: 8 }}>
+                    <img src={geminiIcon} alt="" width={14} height={14} />Year recap
                   </Link>
                 )}
               </div>

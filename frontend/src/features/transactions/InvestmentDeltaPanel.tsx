@@ -4,6 +4,7 @@
 // (the ledger, or History rows for a `delta_from_history` account).
 import { useState } from 'react'
 import geminiIcon from '../../assets/gemini.svg'
+import '../recap/recap.css'
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import type { ThemeName } from '../../lib/useTheme'
@@ -50,8 +51,8 @@ export function InvestmentDeltaPanel({ theme, refreshKey = 0 }: Props) {
               <button type="button" className="btn btn-sm" aria-label="Next year"
                 disabled={year >= currentYear} onClick={() => setYear(shown => shown + 1)}>›</button>
               {(fromHistory || months.length > 0) && (
-                <Link to={`/recap/${year}`} className="btn btn-sm" style={{ marginLeft: 4 }}>
-                  <img src={geminiIcon} alt="" width={14} height={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />Year recap
+                <Link to={`/recap/${year}`} className="year-recap-btn" style={{ marginLeft: 8 }}>
+                  <img src={geminiIcon} alt="" width={14} height={14} />Year recap
                 </Link>
               )}
             </div>
