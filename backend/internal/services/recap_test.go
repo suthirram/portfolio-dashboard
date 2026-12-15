@@ -279,6 +279,16 @@ func TestRecapXirr(t *testing.T) {
 			t.Errorf("rates = %v, want empty", rates)
 		}
 	})
+
+	t.Run("no closing snapshot leaves held positions unrated", func(t *testing.T) {
+		interim := newInterim()
+		interim.startValue["INR"] = 1000
+		interim.cashFlows["INR"] = []cashFlow{{Date: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC), Amount: 110}}
+		// endDate stays zero: the year has no snapshot to value what is still held.
+		if rates := recapXirr(interim, jan1, 0); len(rates) != 0 {
+			t.Errorf("rates = %v, want empty (unvalued, not sold out)", rates)
+		}
+	})
 }
 
 // TestRecapLoadSnapshotValues_StaleStart pins that a pre-year snapshot more

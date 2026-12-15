@@ -73,7 +73,9 @@ const startSnapshotMaxGap = 7 * 24 * time.Hour
 // INR-converted rate under "combined". The opening value is an outflow on
 // jan1, the year's buys/sells/dividends keep their dates, and the closing
 // value is an inflow on the date it was measured. flowSeries.rate drops a
-// zero closing value, so a sold-out currency is measured on realised cash.
+// zero closing value, so a currency absent from an existing closing snapshot
+// (sold out) is measured on realised cash. Without a closing snapshot there
+// is no rate.
 func recapXirr(interim *recapInterim, jan1 time.Time, eurInrRate float64) map[string]*float64 {
 	rates := map[string]*float64{}
 	currencies := map[string]bool{}
@@ -86,7 +88,9 @@ func recapXirr(interim *recapInterim, jan1 time.Time, eurInrRate float64) map[st
 	for cur := range interim.endValue {
 		currencies[cur] = true
 	}
-	if len(currencies) == 0 {
+	// No closing snapshot means positions still held are unvalued, not sold
+	// out; a rate from the realised flows alone would be misleading.
+	if len(currencies) == 0 || interim.endDate.IsZero() {
 		return rates
 	}
 
