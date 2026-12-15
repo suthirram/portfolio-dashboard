@@ -24,7 +24,7 @@ var replayOrder = bson.D{{Key: "date", Value: 1}, {Key: "created_at", Value: 1}}
 
 // dividendOrder extends replayOrder with _id: one import batch shares one
 // created_at, and _id (assigned in sheet order) keeps the sheet's order.
-var dividendOrder = bson.D{{Key: "date", Value: 1}, {Key: "created_at", Value: -1}, {Key: "_id", Value: 1}}
+var dividendOrder = bson.D{{Key: "date", Value: -1}, {Key: "created_at", Value: -1}, {Key: "_id", Value: 1}}
 
 // find runs a query and decodes every match in the given order.
 func (s *TransactionStore) find(ctx context.Context, filter bson.M, sort bson.D) ([]domain.Transaction, error) {
