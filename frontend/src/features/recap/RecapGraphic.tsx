@@ -162,8 +162,6 @@ function Confetti() {
   )
 }
 
-const MONEY = ['💸', '💵', '💰', '🤑', '💶', '💵']
-
 // Party-popper shot: cash fires once from the bottom-left corner, arcs up and
 // across the card, then falls away.
 export function MoneyPop() {
@@ -178,7 +176,7 @@ export function MoneyPop() {
           '--dur': `${1.7 + spread(i, 17) * 0.8}s`,
           '--delay': `${spread(i, 19) * 0.18}s`,
         } as VarStyle}>
-          <i>{MONEY[i % MONEY.length]}</i>
+          <i>💰</i>
         </span>
       ))}
     </div>

@@ -43,9 +43,12 @@ export default function RecapCarousel({ cards }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [prev, next])
 
+  // Pop + cash only when the final card is the SIP projection.
+  const celebrate = index === lastIndex && !!cards[index]?.celebrate
+
   useEffect(() => {
-    if (cards.length > 0 && index === lastIndex) playChampagnePop()
-  }, [index, lastIndex, cards.length])
+    if (celebrate) playChampagnePop()
+  }, [celebrate])
 
   if (cards.length === 0) {
     return <div className="recap-empty">No data for this year</div>
@@ -118,7 +121,7 @@ export default function RecapCarousel({ cards }: Props) {
             <RecapCard key={i} card={card} position={i < index ? 'past' : i === index ? 'active' : 'future'} />
           ))}
         </div>
-        {index === lastIndex && <MoneyPop />}
+        {celebrate && <MoneyPop />}
       </div>
       <div className="recap-controls">
         <button type="button" className="recap-nav" onClick={() => prev()} disabled={index === 0} aria-label="Previous card">‹</button>

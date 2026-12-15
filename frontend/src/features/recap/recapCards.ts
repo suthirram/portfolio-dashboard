@@ -14,6 +14,7 @@ export interface CardProps {
   color?: 'gain' | 'loss' | 'neutral' | 'gold'
   kind?: GraphicKind
   metric?: number
+  celebrate?: boolean
   chartData?: Array<{ year: number; value: number }>
 }
 
@@ -181,6 +182,7 @@ export function buildCards(recap: CurrencyRecap): CardProps[] {
       value: fmt(futureValue(20), cur),
       subLabel: `same annual investment at ${recap.xirr!.toFixed(1)}% XIRR`,
       color: 'gain',
+      celebrate: true,
       chartData: Array.from({ length: 20 }, (_, i) => ({ year: i + 1, value: futureValue(i + 1) })),
     })
   }
