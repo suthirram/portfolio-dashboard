@@ -1,4 +1,5 @@
 import type { CardProps } from './recapCards'
+import AnimatedValue from './AnimatedValue'
 
 interface Props {
   card: CardProps
@@ -12,7 +13,9 @@ export default function RecapCard({ card, position }: Props) {
   return (
     <div className={`recap-card ${position}`} data-index={card.index} aria-hidden={position !== 'active'}>
       <div className="card-label">{card.label}</div>
-      <div className={`card-value${tone}`}>{card.value}</div>
+      <div className={`card-value${tone}`}>
+        <AnimatedValue value={card.value} active={position === 'active'} />
+      </div>
       <div className={`card-accent-bar${tone}`} />
       <div className={`card-sublabel${tone}`}>{card.subLabel}</div>
       {card.chartData && card.chartData.length > 0 && (

@@ -38,13 +38,18 @@ export default function RecapCarousel({ cards }: Props) {
     else next()
   }
 
+  const tone = cards[index]?.color ?? 'neutral'
+
   return (
     <div className="recap-carousel">
       <div
-        className={`recap-shell${paused ? ' is-paused' : ''}`}
+        className={`recap-shell tone-${tone}${paused ? ' is-paused' : ''}`}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
+        <div className="recap-orb orb-one" aria-hidden="true" />
+        <div className="recap-orb orb-two" aria-hidden="true" />
+        <div className="recap-orb orb-three" aria-hidden="true" />
         <div className="story-bars" role="progressbar" aria-valuemin={1} aria-valuemax={cards.length} aria-valuenow={index + 1}>
           {cards.map((_, i) => (
             <div key={i} className="story-bar">
@@ -56,6 +61,10 @@ export default function RecapCarousel({ cards }: Props) {
               />
             </div>
           ))}
+        </div>
+        <div className="recap-shell-head" aria-hidden="true">
+          <span className="recap-counter">{String(index + 1).padStart(2, '0')}<span> / {String(cards.length).padStart(2, '0')}</span></span>
+          <span className={`recap-live${paused ? ' is-paused' : ''}`}>{paused ? 'Paused' : 'Playing'}</span>
         </div>
         <div className="card-stage" onClick={onStageClick}>
           {cards.map((card, i) => (
