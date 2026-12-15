@@ -1,5 +1,6 @@
 import type { CardProps } from './recapCards'
 import AnimatedValue from './AnimatedValue'
+import RecapGraphic from './RecapGraphic'
 
 interface Props {
   card: CardProps
@@ -9,12 +10,15 @@ interface Props {
 export default function RecapCard({ card, position }: Props) {
   const colorClass = card.color === 'gain' ? 'gain' : card.color === 'loss' ? 'loss' : card.color === 'gold' ? 'gold' : ''
   const tone = colorClass ? ` ${colorClass}` : ''
+  const active = position === 'active'
 
   return (
-    <div className={`recap-card ${position}`} data-index={card.index} aria-hidden={position !== 'active'}>
+    <div className={`recap-card ${position}`} data-index={card.index} aria-hidden={!active}>
+      {/* Mount graphics only while active so their entrance animations replay. */}
+      {card.kind && <div className="card-graphic">{active && <RecapGraphic kind={card.kind} metric={card.metric} />}</div>}
       <div className="card-label">{card.label}</div>
-      <div className={`card-value${tone}`}>
-        <AnimatedValue value={card.value} active={position === 'active'} />
+      <div className={`card-value${tone}${/\d/.test(card.value) ? '' : ' is-text'}`}>
+        <AnimatedValue value={card.value} active={active} />
       </div>
       <div className={`card-accent-bar${tone}`} />
       <div className={`card-sublabel${tone}`}>{card.subLabel}</div>

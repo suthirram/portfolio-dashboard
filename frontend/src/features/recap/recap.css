@@ -578,3 +578,257 @@
   .recap-card.past,
   .recap-card.future { transform: none; filter: none; }
 }
+
+/* ── interaction: circular reveal, tilt, glare ── */
+
+.recap-shell {
+  transform: perspective(1200px) rotateX(var(--tilt-y, 0deg)) rotateY(var(--tilt-x, 0deg));
+  transition: --tone 0.8s ease, --tone-2 0.8s ease, box-shadow 0.8s ease, transform 0.35s ease-out;
+  will-change: transform;
+}
+
+.recap-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: soft-light;
+  background: radial-gradient(circle at var(--glare-x, 50%) var(--glare-y, 0%), rgba(255, 255, 255, 0.45), transparent 45%);
+  transition: opacity 0.3s ease;
+}
+.recap-shell:hover .recap-glare { opacity: 1; }
+
+.recap-card.active {
+  animation: card-reveal 0.8s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+@keyframes card-reveal {
+  from { clip-path: circle(0% at var(--rx, 88%) var(--ry, 50%)); }
+  to { clip-path: circle(150% at var(--rx, 88%) var(--ry, 50%)); }
+}
+
+.recap-card.active > :nth-child(6) { animation-delay: 0.4s; }
+
+/* ── per-card graphics ── */
+
+.card-graphic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100px;
+  margin-bottom: 10px;
+}
+
+.rg {
+  position: relative;
+  width: 100%;
+  max-width: 260px;
+  height: 96px;
+  overflow: visible;
+}
+
+.rg-draw {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 6px var(--tone));
+  animation: rg-draw 1.4s cubic-bezier(0.65, 0, 0.35, 1) 0.2s forwards;
+}
+@keyframes rg-draw { to { stroke-dashoffset: 0; } }
+
+.rg-growth-area { opacity: 0; animation: rg-fade 0.8s ease 1s forwards; }
+.rg-growth-dot {
+  fill: var(--tone-2);
+  transform-box: fill-box;
+  transform-origin: center;
+  filter: drop-shadow(0 0 8px var(--tone-2));
+  animation: rg-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) 1.5s both, rg-beat 1.6s ease-in-out 2s infinite;
+}
+@keyframes rg-fade { to { opacity: 1; } }
+@keyframes rg-pop { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes rg-beat { 50% { transform: scale(1.35); } }
+
+.rg-coin { animation: rg-drop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.rg-coin ellipse { fill: color-mix(in srgb, var(--tone) 70%, #000); }
+.rg-coin .rg-coin-top { fill: var(--tone); stroke: var(--tone-2); stroke-width: 1.5; }
+@keyframes rg-drop { from { transform: translateY(-70px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.rg-dots circle {
+  fill: var(--tone);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rg-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.rg-dots circle:nth-child(3n) { fill: var(--tone-2); }
+
+.rg-rain { overflow: hidden; height: 100px; }
+.rg-rain span {
+  position: absolute;
+  top: -24px;
+  left: var(--x);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.8), var(--tone) 55%, color-mix(in srgb, var(--tone) 60%, #000));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--tone) 60%, transparent);
+  animation: rg-fall var(--dur) cubic-bezier(0.55, 0, 1, 0.45) var(--delay) infinite both;
+}
+@keyframes rg-fall {
+  0% { transform: translateY(0) rotateY(0); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(130px) rotateY(540deg); opacity: 0; }
+}
+
+.rg-chevrons path {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 6px var(--tone));
+  animation: rg-chev 1.4s ease-in-out infinite both;
+}
+.rg-chevrons.falling { transform: rotate(180deg); }
+@keyframes rg-chev {
+  0% { opacity: 0.15; transform: translateY(8px); }
+  50% { opacity: 1; }
+  100% { opacity: 0.15; transform: translateY(-6px); }
+}
+
+.rg-star { display: grid; place-items: center; }
+.rg-rays {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--tone) 40%, transparent) 0deg 7deg, transparent 7deg 22deg);
+  -webkit-mask: radial-gradient(circle, #000 10%, transparent 62%);
+  mask: radial-gradient(circle, #000 10%, transparent 62%);
+  animation: rg-spin 14s linear infinite, rg-fade 0.8s ease both;
+}
+.rg-star-icon {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  fill: var(--tone);
+  stroke: var(--tone-2);
+  stroke-width: 0.6;
+  filter: drop-shadow(0 0 16px var(--tone));
+  animation: rg-star-in 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) both, rg-float 3s ease-in-out 0.8s infinite;
+}
+@keyframes rg-spin { to { transform: rotate(360deg); } }
+@keyframes rg-star-in { from { transform: scale(0) rotate(-120deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes rg-float { 50% { transform: translateY(-6px) rotate(6deg); } }
+
+.rg-confetti { position: absolute; top: 50%; left: 50%; width: 0; height: 0; }
+.rg-confetti span {
+  position: absolute;
+  width: 7px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--tone);
+  animation: rg-confetti 1.8s cubic-bezier(0.2, 0.7, 0.3, 1) var(--delay) both;
+}
+.rg-confetti span.c1 { background: var(--tone-2); }
+.rg-confetti span.c2 { background: #fde047; border-radius: 50%; width: 8px; height: 8px; }
+@keyframes rg-confetti {
+  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  65% { transform: translate(var(--tx), var(--ty)) rotate(var(--rot)); opacity: 1; }
+  100% { transform: translate(var(--tx), calc(var(--ty) + 70px)) rotate(calc(var(--rot) * 1.5)); opacity: 0; }
+}
+
+.rg-radar { display: grid; place-items: center; }
+.rg-radar span {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--tone);
+  animation: rg-ping 2.4s ease-out infinite both;
+}
+.rg-radar span:nth-child(2) { animation-delay: 0.8s; }
+.rg-radar span:nth-child(3) { animation-delay: 1.6s; }
+.rg-radar i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 18px var(--tone);
+}
+@keyframes rg-ping { from { transform: scale(1); opacity: 0.9; } to { transform: scale(5); opacity: 0; } }
+
+.rg-gauge { height: 100px; }
+.rg-gauge path { fill: none; stroke-width: 14; stroke-linecap: round; }
+.rg-gauge-track { stroke: color-mix(in srgb, var(--u2-text) 12%, transparent); }
+.rg-gauge-fill {
+  stroke: url(#rg-gauge-grad);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 8px var(--tone));
+  animation: rg-gauge 1.4s cubic-bezier(0.65, 0, 0.35, 1) 0.3s forwards;
+}
+@keyframes rg-gauge { to { stroke-dashoffset: calc(1 - var(--fill)); } }
+
+.rg-journey { width: 240px; height: 90px; }
+.rg-journey svg { width: 240px; height: 90px; overflow: visible; }
+.rg-traveller {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--tone-2);
+  box-shadow: 0 0 14px var(--tone-2), 0 0 30px var(--tone);
+  offset-rotate: 0deg;
+  animation: rg-travel 2.6s cubic-bezier(0.65, 0, 0.35, 1) 0.4s infinite both;
+}
+@keyframes rg-travel {
+  0% { offset-distance: 0%; opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recap-shell { transform: none; }
+  .recap-card.active { animation: none; }
+  .rg,
+  .rg * {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Names ("TATA COMMERCIAL", "Keep going →") read better smaller than figures. */
+.card-value.is-text {
+  font-size: clamp(1.8rem, 7vw, 2.6rem);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+/* Final slide: cash emoji burst over the whole card. */
+.recap-money-burst {
+  position: absolute !important;
+  inset: 0;
+  z-index: 3 !important;
+  pointer-events: none;
+  overflow: hidden;
+}
+.rg-confetti.is-money span {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: none;
+  font-size: 26px;
+  line-height: 1;
+  animation-duration: 2.6s;
+  animation-delay: calc(var(--delay) + 0.5s);
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.18));
+}
