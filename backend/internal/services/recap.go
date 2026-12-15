@@ -216,13 +216,9 @@ func (s *RecapService) loadTxnStats(ctx context.Context, userId primitive.Object
 			interim.dividendIncome[txn.Currency] += txn.Amount
 			interim.cashFlows[txn.Currency] = append(interim.cashFlows[txn.Currency],
 				cashFlow{Date: txn.Date, Amount: txn.Amount})
-		case domain.TxnOpening:
-			// Opening event = initial cost basis; treat as a buy outflow so new
-			// holdings opened during the year enter the XIRR series correctly.
-			if txn.Amount > 0 {
-				interim.cashFlows[txn.Currency] = append(interim.cashFlows[txn.Currency],
-					cashFlow{Date: txn.Date, Amount: -txn.Amount})
-			}
+			// TxnOpening is intentionally excluded: its cost is already captured by
+			// startValue (snapshot-based market value at start of year). Including it
+			// would double-count for existing holdings and produce negative XIRR.
 		}
 	}
 	return nil
