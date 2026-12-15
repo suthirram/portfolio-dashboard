@@ -1,0 +1,758 @@
+<title>Year in Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap">
+
+<style>
+/* ── Tokens (dark-first — the recap page is intentionally cinematic dark) ── */
+:root {
+  --bg:        #0B0D12;
+  --card-bg:   #12161F;
+  --border:    #1E2535;
+  --fg:        #EDF0F7;
+  --muted:     #6B7793;
+  --subtle:    #2A3147;
+  --gain:      #3DD68C;
+  --loss:      #F06292;
+  --gold:      #C8A84B;
+  --accent:    #4F7EF7;
+  --dot:       #2A3147;
+  --dot-active:#4F7EF7;
+
+  --ff-display: 'DM Serif Display', Georgia, serif;
+  --ff-body:    'DM Sans', system-ui, sans-serif;
+
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg:       #F4F6FB;
+    --card-bg:  #FFFFFF;
+    --border:   #DDE2EF;
+    --fg:       #111827;
+    --muted:    #6B7793;
+    --subtle:   #E8ECFA;
+    --dot:      #CBD5E1;
+    --dot-active:#4F7EF7;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg:       #F4F6FB;
+  --card-bg:  #FFFFFF;
+  --border:   #DDE2EF;
+  --fg:       #111827;
+  --muted:    #6B7793;
+  --subtle:   #E8ECFA;
+  --dot:      #CBD5E1;
+  --dot-active:#4F7EF7;
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0 }
+
+body {
+  font-family: var(--ff-body);
+  background: var(--bg);
+  color: var(--fg);
+  min-height: 100%;
+  padding-left:  max(16px, env(safe-area-inset-left,  0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0;
+  overflow-x: hidden;
+}
+
+/* ── Layout shell ── */
+.app {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Top nav (History page simulation) ── */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.topbar .breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.topbar a { color: var(--accent); text-decoration: none; }
+.topbar .sep { opacity: .4 }
+
+/* ── History table stub ── */
+.history-section {
+  padding: 24px 0;
+  flex-shrink: 0;
+}
+.history-section h2 {
+  font-family: var(--ff-display);
+  font-size: 20px;
+  font-weight: 400;
+  margin-bottom: 16px;
+}
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.history-table th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 500;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.history-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.history-table .year-row td {
+  background: var(--subtle);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: .04em;
+}
+.recap-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 20px;
+  transition: background .15s;
+  cursor: pointer;
+}
+.recap-link:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.gain-text { color: var(--gain); }
+.loss-text { color: var(--loss); }
+
+/* ── Recap overlay ── */
+.recap-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .3s ease;
+}
+.recap-overlay.open {
+  opacity: 1;
+  pointer-events: all;
+}
+
+/* ── Close button ── */
+.recap-close {
+  position: absolute;
+  top: max(20px, env(safe-area-inset-top, 20px));
+  right: max(20px, env(safe-area-inset-right, 20px));
+  background: var(--subtle);
+  border: none;
+  color: var(--muted);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color .15s;
+}
+.recap-close:hover { color: var(--fg); }
+
+/* ── Year badge ── */
+.recap-year {
+  font-family: var(--ff-body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 48px;
+}
+
+/* ── Card stage ── */
+.card-stage {
+  width: min(480px, 90vw);
+  position: relative;
+  min-height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Individual card ── */
+.recap-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  opacity: 0;
+  transform: translateX(60px);
+  pointer-events: none;
+  transition: opacity .4s cubic-bezier(.4,0,.2,1), transform .4s cubic-bezier(.4,0,.2,1);
+}
+.recap-card.active {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: all;
+}
+.recap-card.exit-left {
+  opacity: 0;
+  transform: translateX(-60px);
+  transition: opacity .25s ease, transform .25s ease;
+}
+
+.card-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.card-value {
+  font-family: var(--ff-display);
+  font-size: clamp(48px, 10vw, 80px);
+  line-height: 1;
+  color: var(--fg);
+  font-weight: 400;
+}
+.card-value.gain { color: var(--gain); }
+.card-value.loss { color: var(--loss); }
+.card-value.gold { color: var(--gold); }
+.card-sublabel {
+  font-size: 15px;
+  color: var(--muted);
+  font-weight: 300;
+}
+.card-sublabel.gain { color: var(--gain); }
+.card-sublabel.loss { color: var(--loss); }
+
+/* Accent bar under value */
+.card-accent-bar {
+  width: 40px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  margin: 4px auto 0;
+}
+.card-accent-bar.gain { background: var(--gain); }
+.card-accent-bar.loss { background: var(--loss); }
+.card-accent-bar.gold { background: var(--gold); }
+
+/* ── Nav controls ── */
+.recap-nav {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 56px;
+}
+.nav-btn {
+  background: var(--subtle);
+  border: none;
+  color: var(--muted);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color .15s, background .15s;
+  flex-shrink: 0;
+}
+.nav-btn:hover:not(:disabled) {
+  color: var(--fg);
+  background: var(--border);
+}
+.nav-btn:disabled { opacity: .25; cursor: default; }
+
+/* ── Progress dots ── */
+.progress-dots {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dot);
+  transition: background .25s, transform .25s;
+}
+.dot.active {
+  background: var(--dot-active);
+  transform: scale(1.4);
+}
+
+/* ── Currency tabs ── */
+.currency-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 36px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 4px;
+}
+.currency-tab {
+  padding: 6px 18px;
+  border-radius: 20px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--ff-body);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  cursor: pointer;
+  transition: color .2s, background .2s;
+}
+.currency-tab.active {
+  background: var(--accent);
+  color: #fff;
+}
+.currency-tab:not(.active):hover { color: var(--fg); }
+
+/* ── Keyboard hint ── */
+.kbd-hint {
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom, 20px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  opacity: .6;
+}
+.kbd {
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-family: var(--ff-body);
+}
+
+/* ── Compounding chart ── */
+.compound-chart {
+  width: 100%;
+  margin-top: 16px;
+}
+.comp-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 90px;
+  padding-bottom: 0;
+}
+.comp-bar {
+  flex: 1;
+  background: color-mix(in srgb, var(--gain) 35%, transparent);
+  border-radius: 2px 2px 0 0;
+  min-height: 3px;
+  transition: background .2s;
+}
+.comp-bar.milestone {
+  background: var(--gain);
+}
+.comp-axis {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0 0;
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Entry point label ── */
+.entry-label {
+  margin-top: 24px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.entry-label strong { color: var(--fg); }
+
+/* ── Investment Delta panel stub ── */
+.delta-panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--card-bg);
+}
+.delta-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.delta-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: .02em;
+}
+.delta-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.delta-year {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 36px;
+  text-align: center;
+}
+.btn-stepper {
+  background: var(--subtle);
+  border: none;
+  color: var(--muted);
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-stepper:disabled { opacity: .3; cursor: default; }
+.delta-chart-stub {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 20px 16px 0;
+  height: 140px;
+}
+.chart-bar {
+  flex: 1;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 3px 3px 0 0;
+  min-height: 4px;
+}
+.chart-bar.loss {
+  background: color-mix(in srgb, var(--loss) 50%, transparent);
+}
+.chart-months {
+  display: flex;
+  gap: 6px;
+  padding: 6px 16px 14px;
+}
+.chart-months span {
+  flex: 1;
+  text-align: center;
+  font-size: 10px;
+  color: var(--muted);
+}
+</style>
+
+<!-- ── Transactions page — Investment Delta panel (entry point) ── -->
+<div class="app">
+  <div class="topbar">
+    <div class="breadcrumb">
+      <a href="#">Portfolio</a>
+      <span class="sep">›</span>
+      <span>Transactions</span>
+    </div>
+  </div>
+
+  <section class="history-section">
+    <h2>Transactions</h2>
+
+    <!-- Investment Delta panel stub -->
+    <div class="delta-panel">
+      <div class="delta-header">
+        <span class="delta-title">▲ Investment delta · 2025</span>
+        <div class="delta-controls">
+          <button class="btn-stepper" aria-label="Previous year">‹</button>
+          <span class="delta-year">2025</span>
+          <button class="btn-stepper" aria-label="Next year" disabled>›</button>
+          <button class="recap-link" onclick="openRecap()">✦ Year recap</button>
+        </div>
+      </div>
+      <div class="delta-chart-stub">
+        <div class="chart-bar" style="height:55%"></div>
+        <div class="chart-bar" style="height:70%"></div>
+        <div class="chart-bar" style="height:48%"></div>
+        <div class="chart-bar" style="height:90%"></div>
+        <div class="chart-bar loss" style="height:35%"></div>
+        <div class="chart-bar" style="height:62%"></div>
+        <div class="chart-bar" style="height:78%"></div>
+        <div class="chart-bar" style="height:85%"></div>
+        <div class="chart-bar loss" style="height:28%"></div>
+        <div class="chart-bar" style="height:95%"></div>
+        <div class="chart-bar" style="height:72%"></div>
+        <div class="chart-bar" style="height:88%"></div>
+      </div>
+      <div class="chart-months">
+        <span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span>
+        <span>May</span><span>Jun</span><span>Jul</span><span>Aug</span>
+        <span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span>
+      </div>
+    </div>
+
+    <p class="entry-label">↑ Click <strong>✦ Year recap</strong> beside the year stepper to open the recap</p>
+  </section>
+</div>
+
+<!-- ── Recap overlay ── -->
+<div class="recap-overlay" id="recapOverlay" role="dialog" aria-label="2025 Year in Review" aria-modal="true">
+  <button class="recap-close" onclick="closeRecap()" aria-label="Close recap">✕</button>
+
+  <div class="recap-year">2025 · Year in Review</div>
+
+  <div class="currency-tabs" role="tablist" aria-label="Currency">
+    <button class="currency-tab active" role="tab" aria-selected="true" onclick="switchTab('combined', this)">Combined</button>
+    <button class="currency-tab" role="tab" aria-selected="false" onclick="switchTab('inr', this)">INR</button>
+    <button class="currency-tab" role="tab" aria-selected="false" onclick="switchTab('eur', this)">EUR</button>
+  </div>
+
+  <div class="card-stage" id="cardStage">
+    <!-- Card 1: Portfolio value -->
+    <div class="recap-card active" data-index="0">
+      <div class="card-label">Your portfolio</div>
+      <div class="card-value gain">₹18.6L</div>
+      <div class="card-accent-bar gain"></div>
+      <div class="card-sublabel gain">+31.3% since Jan 1</div>
+    </div>
+
+    <!-- Card 2: Capital deployed -->
+    <div class="recap-card" data-index="1">
+      <div class="card-label">You invested</div>
+      <div class="card-value">₹4.2L</div>
+      <div class="card-accent-bar"></div>
+      <div class="card-sublabel">across 17 trades</div>
+    </div>
+
+    <!-- Card 3: Trades -->
+    <div class="recap-card" data-index="2">
+      <div class="card-label">Trades made</div>
+      <div class="card-value">17</div>
+      <div class="card-accent-bar"></div>
+      <div class="card-sublabel">3 new holdings added</div>
+    </div>
+
+    <!-- Card 4: Dividends -->
+    <div class="recap-card" data-index="3">
+      <div class="card-label">Dividends received</div>
+      <div class="card-value gain" id="divValue">₹38,400</div>
+      <div class="card-accent-bar gain"></div>
+      <div class="card-sublabel gain">passive income</div>
+    </div>
+
+    <!-- Card 5: Realized gains -->
+    <div class="recap-card" data-index="4">
+      <div class="card-label">Realized gains</div>
+      <div class="card-value gain">₹92,000</div>
+      <div class="card-accent-bar gain"></div>
+      <div class="card-sublabel gain">booked profit</div>
+    </div>
+
+    <!-- Card 6: Star performer -->
+    <div class="recap-card" data-index="5">
+      <div class="card-label">Star performer</div>
+      <div class="card-value gold">TCS</div>
+      <div class="card-accent-bar gold"></div>
+      <div class="card-sublabel gain">+42.3% return</div>
+    </div>
+
+    <!-- Card 7: One to watch -->
+    <div class="recap-card" data-index="6">
+      <div class="card-label">One to watch</div>
+      <div class="card-value">IDEA</div>
+      <div class="card-accent-bar loss"></div>
+      <div class="card-sublabel loss">−18.5% return</div>
+    </div>
+
+    <!-- Card 8: XIRR -->
+    <div class="recap-card" data-index="7">
+      <div class="card-label">Your XIRR</div>
+      <div class="card-value gain">24.6%</div>
+      <div class="card-accent-bar gain"></div>
+      <div class="card-sublabel gain">annualised return &nbsp;·&nbsp; doubles in ~3 yrs</div>
+    </div>
+
+    <!-- Card 9: Compounding projection -->
+    <div class="recap-card" data-index="8">
+      <div class="card-label">If this continues &nbsp;·&nbsp; 20 years</div>
+      <div class="card-value gain" style="font-size:clamp(32px,6vw,52px)">&#x20B9;2.1 Cr</div>
+      <div class="card-accent-bar gain"></div>
+      <div class="compound-chart" aria-label="20-year compounding projection">
+        <div class="comp-bars" id="compBars"></div>
+        <div class="comp-axis">
+          <span>Y1</span><span>Y5</span><span>Y10</span><span>Y15</span><span>Y20</span>
+        </div>
+      </div>
+      <div class="card-sublabel" style="margin-top:4px">illustrative &nbsp;·&nbsp; assumes rate holds</div>
+    </div>
+  </div>
+
+  <div class="recap-nav">
+    <button class="nav-btn" id="prevBtn" onclick="navigate(-1)" aria-label="Previous" disabled>←</button>
+    <div class="progress-dots" id="progressDots"></div>
+    <button class="nav-btn" id="nextBtn" onclick="navigate(1)" aria-label="Next">→</button>
+  </div>
+
+  <div class="kbd-hint">
+    <span class="kbd">←</span>
+    <span class="kbd">→</span>
+    <span>navigate &nbsp;·&nbsp;</span>
+    <span class="kbd">Esc</span>
+    <span>close</span>
+  </div>
+</div>
+
+<script>
+const TOTAL = 9
+
+// Build compounding bars
+;(function() {
+  const startVal = 1864000  // end_value for combined tab (₹18.64L)
+  const xirr = 0.246
+  const bars = document.getElementById('compBars')
+  const values = Array.from({ length: 20 }, (_, i) => startVal * Math.pow(1 + xirr, i + 1))
+  const max = values[values.length - 1]
+  values.forEach((v, i) => {
+    const b = document.createElement('div')
+    b.className = 'comp-bar'
+    b.style.height = (v / max * 100) + '%'
+    // Highlight Y5, Y10, Y15, Y20
+    if ([4, 9, 14, 19].includes(i)) b.classList.add('milestone')
+    bars.appendChild(b)
+  })
+})()
+let current = 0
+
+// Per-tab card data: value overrides for card index 0 (portfolio) and 3 (dividends)
+const TAB_DATA = {
+  combined: { portfolio: '₹18.6L', portfolioSub: '+31.3% since Jan 1', portfolioColor: 'gain', div: '₹38,400' },
+  inr:      { portfolio: '₹14.2L', portfolioSub: '+42.0% since Jan 1', portfolioColor: 'gain', div: '₹28,000' },
+  eur:      { portfolio: '€6,200',  portfolioSub: '+24.0% since Jan 1', portfolioColor: 'gain', div: '€180' },
+}
+let activeTab = 'combined'
+
+const cards = document.querySelectorAll('.recap-card')
+const dots = document.getElementById('progressDots')
+const prevBtn = document.getElementById('prevBtn')
+const nextBtn = document.getElementById('nextBtn')
+
+// Build dots
+for (let i = 0; i < TOTAL; i++) {
+  const d = document.createElement('div')
+  d.className = 'dot' + (i === 0 ? ' active' : '')
+  dots.appendChild(d)
+}
+
+function updateDots() {
+  dots.querySelectorAll('.dot').forEach((d, i) => {
+    d.className = 'dot' + (i === current ? ' active' : '')
+  })
+}
+
+function applyTabData(tab) {
+  const d = TAB_DATA[tab]
+  const c0 = document.querySelector('[data-index="0"]')
+  if (c0) {
+    c0.querySelector('.card-value').textContent = d.portfolio
+    c0.querySelector('.card-sublabel').textContent = d.portfolioSub
+  }
+  const divVal = document.getElementById('divValue')
+  if (divVal) divVal.textContent = d.div
+}
+
+function switchTab(tab, btn) {
+  activeTab = tab
+  document.querySelectorAll('.currency-tab').forEach(t => {
+    t.classList.toggle('active', t === btn)
+    t.setAttribute('aria-selected', t === btn ? 'true' : 'false')
+  })
+  applyTabData(tab)
+  // Reset carousel
+  cards.forEach(c => c.classList.remove('active', 'exit-left'))
+  current = 0
+  cards[0].classList.add('active')
+  updateDots()
+  prevBtn.disabled = true
+  nextBtn.disabled = TOTAL <= 1
+}
+
+function goTo(index) {
+  if (index < 0 || index >= TOTAL) return
+  const prev = current
+  cards[prev].classList.remove('active')
+  cards[prev].classList.add('exit-left')
+  setTimeout(() => cards[prev].classList.remove('exit-left'), 300)
+
+  current = index
+  cards[current].classList.add('active')
+  updateDots()
+  prevBtn.disabled = current === 0
+  nextBtn.disabled = current === TOTAL - 1
+}
+
+function navigate(dir) { goTo(current + dir) }
+
+function openRecap() {
+  current = 0
+  activeTab = 'combined'
+  cards.forEach(c => c.classList.remove('active', 'exit-left'))
+  cards[0].classList.add('active')
+  document.querySelectorAll('.currency-tab').forEach((t, i) => {
+    t.classList.toggle('active', i === 0)
+    t.setAttribute('aria-selected', i === 0 ? 'true' : 'false')
+  })
+  applyTabData('combined')
+  updateDots()
+  prevBtn.disabled = true
+  nextBtn.disabled = false
+  document.getElementById('recapOverlay').classList.add('open')
+  document.getElementById('recapOverlay').focus()
+}
+
+function closeRecap() {
+  document.getElementById('recapOverlay').classList.remove('open')
+}
+
+document.addEventListener('keydown', e => {
+  const overlay = document.getElementById('recapOverlay')
+  if (!overlay.classList.contains('open')) return
+  if (e.key === 'ArrowRight') navigate(1)
+  else if (e.key === 'ArrowLeft') navigate(-1)
+  else if (e.key === 'Escape') closeRecap()
+})
+</script>
