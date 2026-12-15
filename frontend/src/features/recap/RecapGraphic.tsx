@@ -164,18 +164,19 @@ function Confetti() {
 
 const MONEY = ['💸', '💵', '💰', '🤑', '💶', '💵']
 
-// "Make it rain": cash drifts down from above the card with sway and flutter.
-export function MoneyRain() {
+// Party-popper shot: cash fires once from the bottom-left corner, arcs up and
+// across the card, then falls away.
+export function MoneyPop() {
   return (
-    <div className="money-rain" aria-hidden="true">
-      {Array.from({ length: 26 }, (_, i) => (
+    <div className="money-pop" aria-hidden="true">
+      {Array.from({ length: 24 }, (_, i) => (
         <span key={i} style={{
-          '--x': `${spread(i, 3) * 96}%`,
-          '--sway': `${(spread(i, 7) - 0.5) * 80}px`,
-          '--spin': `${(spread(i, 11) - 0.5) * 540}deg`,
+          '--tx': `${160 + spread(i, 3) * 300}px`,
+          '--peak': `${240 + spread(i, 7) * 220}px`,
+          '--spin': `${(spread(i, 11) - 0.5) * 900}deg`,
           '--size': `${20 + spread(i, 13) * 14}px`,
-          '--dur': `${2.4 + spread(i, 17) * 1.6}s`,
-          '--delay': `${0.4 + spread(i, 19) * 2.2}s`,
+          '--dur': `${1.7 + spread(i, 17) * 0.8}s`,
+          '--delay': `${spread(i, 19) * 0.18}s`,
         } as VarStyle}>
           <i>{MONEY[i % MONEY.length]}</i>
         </span>

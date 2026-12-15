@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import type { CardProps } from './recapCards'
 import RecapCard from './RecapCard'
-import { MoneyRain } from './RecapGraphic'
+import { MoneyPop } from './RecapGraphic'
+import { playChampagnePop } from './champagnePop'
 
 interface Props {
   cards: CardProps[]
@@ -41,6 +42,10 @@ export default function RecapCarousel({ cards }: Props) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [prev, next])
+
+  useEffect(() => {
+    if (cards.length > 0 && index === lastIndex) playChampagnePop()
+  }, [index, lastIndex, cards.length])
 
   if (cards.length === 0) {
     return <div className="recap-empty">No data for this year</div>
@@ -113,7 +118,7 @@ export default function RecapCarousel({ cards }: Props) {
             <RecapCard key={i} card={card} position={i < index ? 'past' : i === index ? 'active' : 'future'} />
           ))}
         </div>
-        {index === lastIndex && <MoneyRain />}
+        {index === lastIndex && <MoneyPop />}
       </div>
       <div className="recap-controls">
         <button type="button" className="recap-nav" onClick={() => prev()} disabled={index === 0} aria-label="Previous card">‹</button>
