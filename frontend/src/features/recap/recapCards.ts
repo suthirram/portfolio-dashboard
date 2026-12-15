@@ -1,0 +1,128 @@
+import type { components } from '../../lib/api/schema.gen'
+
+type CurrencyRecap = components['schemas']['CurrencyRecap']
+
+export interface CardProps {
+  index: number
+  label: string
+  value: string
+  subLabel: string
+  color?: 'gain' | 'loss' | 'neutral'
+  chartData?: Array<{ year: number; value: number }>
+}
+
+function fmt(amount: number, currency: string): string {
+  if (currency === 'EUR') return `€${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+  if (currency === 'USD') return `$${amount.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+  return `₹${(amount / 100000).toFixed(1)}L`
+}
+
+export function buildCards(recap: CurrencyRecap): CardProps[] {
+  const cards: CardProps[] = []
+  const cur = recap.currency === 'combined' ? 'INR' : (recap.currency ?? 'INR')
+
+  if ((recap.start_value ?? 0) > 0 || (recap.end_value ?? 0) > 0) {
+    const startVal = recap.start_value ?? 0
+    const endVal = recap.end_value ?? 0
+    const pct = startVal > 0 ? ((endVal - startVal) / startVal * 100) : 0
+    cards.push({
+      index: cards.length,
+      label: 'Your portfolio',
+      value: fmt(endVal, cur),
+      subLabel: `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% since Jan 1`,
+      color: pct >= 0 ? 'gain' : 'loss',
+    })
+  }
+
+  if ((recap.capital_deployed ?? 0) > 0) {
+    cards.push({
+      index: cards.length,
+      label: 'You invested',
+      value: fmt(recap.capital_deployed!, cur),
+      subLabel: (recap.trade_count ?? 0) > 0 ? `across ${recap.trade_count} trades` : 'this year',
+      color: 'neutral',
+    })
+  }
+
+  if ((recap.trade_count ?? 0) > 0) {
+    cards.push({
+      index: cards.length,
+      label: 'Trades made',
+      value: String(recap.trade_count),
+      subLabel: (recap.new_holdings ?? 0) > 0 ? `${recap.new_holdings} new holdings added` : 'buy + sell events',
+      color: 'neutral',
+    })
+  }
+
+  if ((recap.dividend_income ?? 0) > 0) {
+    cards.push({
+      index: cards.length,
+      label: 'Dividends received',
+      value: fmt(recap.dividend_income!, cur),
+      subLabel: 'passive income',
+      color: 'gain',
+    })
+  }
+
+  if ((recap.realized_pnl ?? 0) !== 0) {
+    cards.push({
+      index: cards.length,
+      label: 'Realized gains',
+      value: fmt(Math.abs(recap.realized_pnl!), cur),
+      subLabel: (recap.realized_pnl ?? 0) >= 0 ? 'booked profit' : 'booked loss',
+      color: (recap.realized_pnl ?? 0) >= 0 ? 'gain' : 'loss',
+    })
+  }
+
+  if (recap.best_performer?.script) {
+    const best = recap.best_performer
+    cards.push({
+      index: cards.length,
+      label: 'Star performer',
+      value: best.script!,
+      subLabel: `+${(best.pct_change ?? 0).toFixed(1)}% return`,
+      color: 'gain',
+    })
+  }
+
+  if (recap.worst_performer?.script && recap.worst_performer.script !== recap.best_performer?.script) {
+    const worst = recap.worst_performer
+    cards.push({
+      index: cards.length,
+      label: 'One to watch',
+      value: worst.script!,
+      subLabel: `${(worst.pct_change ?? 0).toFixed(1)}% return`,
+      color: (worst.pct_change ?? 0) < 0 ? 'loss' : 'neutral',
+    })
+  }
+
+  if (recap.xirr != null) {
+    const yearsToDouble = recap.xirr > 0 ? Math.round(72 / recap.xirr) : null
+    cards.push({
+      index: cards.length,
+      label: 'Your XIRR',
+      value: `${recap.xirr.toFixed(1)}%`,
+      subLabel: yearsToDouble != null
+        ? `annualised return · doubles in ~${yearsToDouble} yrs`
+        : 'annualised return',
+      color: recap.xirr >= 0 ? 'gain' : 'loss',
+    })
+  }
+
+  if (recap.xirr != null && recap.xirr > 0 && (recap.end_value ?? 0) > 0) {
+    const endVal = recap.end_value!
+    cards.push({
+      index: cards.length,
+      label: 'If this continues · 20 years',
+      value: fmt(endVal * Math.pow(1 + recap.xirr / 100, 20), cur),
+      subLabel: 'illustrative · assumes rate holds',
+      color: 'gain',
+      chartData: Array.from({ length: 20 }, (_, i) => ({
+        year: i + 1,
+        value: endVal * Math.pow(1 + recap.xirr! / 100, i + 1),
+      })),
+    })
+  }
+
+  return cards
+}
