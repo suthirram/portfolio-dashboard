@@ -58,7 +58,9 @@ type recapInterim struct {
 	tradeCount      int
 	newHoldings     int
 	sellHoldingIds  []primitive.ObjectID
-	realizedPnL     map[string]float64 // populated after errgroup
+	realizedPnL     map[string]float64    // populated after errgroup
+	cashFlows       map[string][]cashFlow // per-currency XIRR flows, populated by loadTxnStats
+	xirr            map[string]*float64   // computed in Build after errgroup
 }
 
 // RecapService builds year-in-review stats from existing collections.
@@ -97,6 +99,8 @@ func (s *RecapService) Build(ctx context.Context, userId primitive.ObjectID, yea
 		capitalDeployed: map[string]float64{},
 		dividendIncome:  map[string]float64{},
 		realizedPnL:     map[string]float64{},
+		cashFlows:       map[string][]cashFlow{},
+		xirr:            map[string]*float64{},
 	}
 
 	g, gCtx := errgroup.WithContext(ctx)
@@ -121,6 +125,26 @@ func (s *RecapService) Build(ctx context.Context, userId primitive.ObjectID, yea
 	if s.store.Overall != nil {
 		if day, err := s.store.Overall.LatestBefore(ctx, userId, jan1Next); err == nil && day.EurInr != nil {
 			eurInrRate = *day.EurInr
+		}
+	}
+
+	// Compute XIRR per currency: prepend the Jan 1 portfolio value as an outflow
+	// and append the Dec 31 value as the terminal inflow, then run the solver.
+	for cur, flows := range interim.cashFlows {
+		sv := interim.startValue[cur]
+		ev := interim.endValue[cur]
+		if ev <= 0 {
+			continue
+		}
+		allFlows := make([]cashFlow, 0, len(flows)+2)
+		if sv > 0 {
+			allFlows = append(allFlows, cashFlow{Date: jan1, Amount: -sv})
+		}
+		allFlows = append(allFlows, flows...)
+		allFlows = append(allFlows, cashFlow{Date: dec31, Amount: ev})
+		if rate, ok := xirr(allFlows); ok {
+			pct := rate * 100
+			interim.xirr[cur] = &pct
 		}
 	}
 
@@ -161,6 +185,8 @@ func (s *RecapService) loadTxnStats(ctx context.Context, userId primitive.Object
 		case domain.TxnBuy:
 			interim.capitalDeployed[txn.Currency] += txn.Amount
 			interim.tradeCount++
+			interim.cashFlows[txn.Currency] = append(interim.cashFlows[txn.Currency],
+				cashFlow{Date: txn.Date, Amount: -txn.Amount})
 		case domain.TxnSell:
 			// Do NOT add txn.Amount here: that would be proceeds, not P&L.
 			// loadRealizedPnL computes the avg-cost delta via RecomputePosition.
@@ -169,8 +195,12 @@ func (s *RecapService) loadTxnStats(ctx context.Context, userId primitive.Object
 				seen[txn.HoldingID] = true
 				interim.sellHoldingIds = append(interim.sellHoldingIds, txn.HoldingID)
 			}
+			interim.cashFlows[txn.Currency] = append(interim.cashFlows[txn.Currency],
+				cashFlow{Date: txn.Date, Amount: txn.Amount})
 		case domain.TxnDividend:
 			interim.dividendIncome[txn.Currency] += txn.Amount
+			interim.cashFlows[txn.Currency] = append(interim.cashFlows[txn.Currency],
+				cashFlow{Date: txn.Date, Amount: txn.Amount})
 		}
 	}
 	return nil
@@ -294,6 +324,7 @@ func assembleRecapStats(year int, interim *recapInterim, eurInrRate float64) *Re
 			RealizedPnL:     interim.realizedPnL[c],
 			BestPerformer:   bestByCur[c],
 			WorstPerformer:  worstByCur[c],
+			XIRR:            interim.xirr[c],
 		}
 	}
 	stats.Currencies = currencies
