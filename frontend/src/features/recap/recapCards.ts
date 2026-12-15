@@ -127,5 +127,41 @@ export function buildCards(recap: CurrencyRecap): CardProps[] {
     })
   }
 
+  // Teaser + SIP projection — only for per-currency tabs (not combined),
+  // only when XIRR is positive and there was new capital deployed this year.
+  const showSip =
+    recap.currency !== 'combined' &&
+    recap.xirr != null &&
+    recap.xirr > 0 &&
+    (recap.capital_deployed ?? 0) > 0 &&
+    (recap.end_value ?? 0) > 0
+
+  if (showSip) {
+    cards.push({
+      index: cards.length,
+      label: 'Your 2026 · a foundation',
+      value: 'Keep going →',
+      subLabel:
+        'Your investment journey does not end here. If you continue investing with the same discipline as in 2026, every year compounds the last.',
+      color: 'neutral',
+    })
+
+    const r = recap.xirr! / 100
+    const pmt = recap.capital_deployed!
+    const pv = recap.end_value!
+    const fv20 = pv * Math.pow(1 + r, 20) + pmt * (Math.pow(1 + r, 20) - 1) / r
+    cards.push({
+      index: cards.length,
+      label: `SIP ${fmt(pmt, cur)}/yr · 20 years`,
+      value: fmt(fv20, cur),
+      subLabel: `same annual investment at ${recap.xirr!.toFixed(1)}% XIRR`,
+      color: 'gain',
+      chartData: Array.from({ length: 20 }, (_, i) => {
+        const n = i + 1
+        return { year: n, value: pv * Math.pow(1 + r, n) + pmt * (Math.pow(1 + r, n) - 1) / r }
+      }),
+    })
+  }
+
   return cards
 }
