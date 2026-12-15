@@ -25,7 +25,7 @@ export default function RecapPage() {
 
   return (
     <div style={overlay}>
-      <div style={container}>
+      <div className="recap-page" style={container}>
         <div style={header}>
           <Link to="/transactions" style={backLink}>← Back</Link>
           <h1 style={title}>{yearNum} · Year in Review</h1>

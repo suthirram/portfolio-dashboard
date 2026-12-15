@@ -1,5 +1,20 @@
 /* Year Recap — card stage, tabs, compound chart */
 
+/* Recap-local tokens: UI_2.0 tokens when present, else the Glass/base ones,
+   so the shared /recap route renders in both shells. */
+.recap-page {
+  --rc-text: var(--u2-text, var(--text-primary));
+  --rc-muted: var(--u2-muted, var(--text-muted));
+  --rc-border: var(--u2-border, var(--border));
+  --rc-line: var(--u2-line, var(--border));
+  --rc-accent: var(--u2-accent, var(--accent, var(--blue)));
+  --rc-accentsoft: var(--u2-accentsoft, var(--blue-dim));
+  --rc-green: var(--u2-green, var(--green));
+  --rc-red: var(--u2-red, var(--red));
+  --rc-panel: var(--u2-panel, var(--bg-card));
+  --rc-shadow: var(--u2-shadow, var(--shadow));
+}
+
 .year-recap-btn {
   --btn-bg: #181c26;
   --btn-text: #f3f4f6;
@@ -84,21 +99,21 @@
 .currency-tab {
   padding: 6px 18px;
   border-radius: 999px;
-  border: 1px solid var(--u2-border);
+  border: 1px solid var(--rc-border);
   background: transparent;
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
-  color: var(--u2-text);
+  color: var(--rc-text);
   opacity: 0.6;
   transition: background 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s;
 }
 
 .currency-tab.active,
 .currency-tab[aria-selected="true"] {
-  background: var(--u2-accentsoft);
-  border-color: var(--u2-accent);
-  color: var(--u2-accent);
+  background: var(--rc-accentsoft);
+  border-color: var(--rc-accent);
+  color: var(--rc-accent);
   opacity: 1;
   font-weight: 600;
 }
@@ -116,7 +131,7 @@
   padding: 48px;
   text-align: center;
   font-size: 14px;
-  color: var(--u2-muted);
+  color: var(--rc-muted);
 }
 
 .recap-shell {
@@ -124,11 +139,11 @@
   width: 100%;
   max-width: 440px;
   border-radius: 24px;
-  border: 1px solid var(--u2-line);
+  border: 1px solid var(--rc-line);
   background:
-    radial-gradient(120% 80% at 50% 0%, var(--u2-accentsoft), transparent 60%),
-    var(--u2-panel);
-  box-shadow: var(--u2-shadow), 0 20px 50px rgba(0, 0, 0, 0.12);
+    radial-gradient(120% 80% at 50% 0%, var(--rc-accentsoft), transparent 60%),
+    var(--rc-panel);
+  box-shadow: var(--rc-shadow), 0 20px 50px rgba(0, 0, 0, 0.12);
   overflow: hidden;
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -144,7 +159,7 @@
   flex: 1;
   height: 3px;
   border-radius: 2px;
-  background: var(--u2-line);
+  background: var(--rc-line);
   overflow: hidden;
 }
 
@@ -152,7 +167,7 @@
   width: 0;
   height: 100%;
   border-radius: inherit;
-  background: var(--u2-accent);
+  background: var(--rc-accent);
 }
 
 .story-bar-fill.done { width: 100%; }
@@ -259,7 +274,7 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--u2-text);
+  color: var(--rc-text);
   opacity: 0.5;
   margin-bottom: 10px;
 }
@@ -270,33 +285,33 @@
   line-height: 1.1;
   margin-bottom: 2px;
   word-break: break-word;
-  color: var(--u2-text);
+  color: var(--rc-text);
 }
 
-.card-value.gain { color: var(--u2-green); }
-.card-value.loss { color: var(--u2-red); }
+.card-value.gain { color: var(--rc-green); }
+.card-value.loss { color: var(--rc-red); }
 .card-value.gold { color: #f0a500; }
 
 .card-accent-bar {
   width: 40px;
   height: 3px;
   border-radius: 2px;
-  background: var(--u2-border);
+  background: var(--rc-border);
   margin: 10px 0 8px;
 }
 
-.card-accent-bar.gain { background: var(--u2-green); }
-.card-accent-bar.loss { background: var(--u2-red); }
+.card-accent-bar.gain { background: var(--rc-green); }
+.card-accent-bar.loss { background: var(--rc-red); }
 .card-accent-bar.gold { background: #f0a500; }
 
 .card-sublabel {
   font-size: 14px;
-  color: var(--u2-text);
+  color: var(--rc-text);
   opacity: 0.6;
 }
 
-.card-sublabel.gain { color: var(--u2-green); opacity: 1; }
-.card-sublabel.loss { color: var(--u2-red); opacity: 1; }
+.card-sublabel.gain { color: var(--rc-green); opacity: 1; }
+.card-sublabel.loss { color: var(--rc-red); opacity: 1; }
 
 /* ── compound chart ── */
 
@@ -314,7 +329,7 @@
 
 .comp-bar {
   flex: 1;
-  background: var(--u2-accent);
+  background: var(--rc-accent);
   border-radius: 2px 2px 0 0;
   opacity: 0.45;
   min-height: 2px;
@@ -322,14 +337,14 @@
 
 .comp-bar.milestone {
   opacity: 1;
-  background: var(--u2-green);
+  background: var(--rc-green);
 }
 
 .comp-axis {
   display: flex;
   justify-content: space-between;
   font-size: 10px;
-  color: var(--u2-text);
+  color: var(--rc-text);
   opacity: 0.4;
   margin-top: 4px;
   padding: 0 2px;
@@ -348,15 +363,15 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 1px solid var(--u2-line);
-  background: var(--u2-panel);
-  color: var(--u2-text);
+  border: 1px solid var(--rc-line);
+  background: var(--rc-panel);
+  color: var(--rc-text);
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
   transition: background 0.15s, transform 0.15s, opacity 0.15s;
 }
-.recap-nav:hover:not(:disabled) { background: var(--u2-accentsoft); transform: scale(1.06); }
+.recap-nav:hover:not(:disabled) { background: var(--rc-accentsoft); transform: scale(1.06); }
 .recap-nav:disabled { opacity: 0.35; cursor: default; }
 
 .recap-dots {
@@ -371,19 +386,19 @@
   border: none;
   cursor: pointer;
   padding: 0;
-  background: var(--u2-border);
+  background: var(--rc-border);
   transition: background 0.2s, width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .recap-dot.active {
   width: 22px;
   border-radius: 4px;
-  background: var(--u2-accent);
+  background: var(--rc-accent);
 }
 
 .recap-hint {
   font-size: 11px;
-  color: var(--u2-text);
+  color: var(--rc-text);
   opacity: 0.4;
   margin-top: 10px;
 }
@@ -402,22 +417,22 @@
 }
 
 .recap-shell {
-  --tone: var(--u2-accent);
+  --tone: var(--rc-accent);
   --tone-2: #a855f7;
   isolation: isolate;
   max-width: 460px;
   border-radius: 28px;
   background:
     linear-gradient(160deg, color-mix(in srgb, var(--tone) 14%, transparent), transparent 55%),
-    var(--u2-panel);
+    var(--rc-panel);
   box-shadow:
-    var(--u2-shadow),
+    var(--rc-shadow),
     0 30px 80px -20px color-mix(in srgb, var(--tone) 45%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
   transition: --tone 0.8s ease, --tone-2 0.8s ease, box-shadow 0.8s ease;
 }
-.recap-shell.tone-gain { --tone: var(--u2-green); --tone-2: #22d3ee; }
-.recap-shell.tone-loss { --tone: var(--u2-red); --tone-2: #f97316; }
+.recap-shell.tone-gain { --tone: var(--rc-green); --tone-2: #22d3ee; }
+.recap-shell.tone-loss { --tone: var(--rc-red); --tone-2: #f97316; }
 .recap-shell.tone-gold { --tone: #f5a524; --tone-2: #f43f5e; }
 
 /* Film grain keeps the gradients from looking flat. */
@@ -453,7 +468,7 @@
   100% { transform: translate(-30px, 50px) scale(0.9); }
 }
 
-.story-bar { background: color-mix(in srgb, var(--u2-text) 14%, transparent); }
+.story-bar { background: color-mix(in srgb, var(--rc-text) 14%, transparent); }
 .story-bar-fill { background: linear-gradient(90deg, var(--tone), var(--tone-2)); box-shadow: 0 0 10px var(--tone); }
 
 .recap-shell-head {
@@ -465,10 +480,10 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--u2-muted);
+  color: var(--rc-muted);
 }
-.recap-counter { font-variant-numeric: tabular-nums; color: var(--u2-text); }
-.recap-counter span { color: var(--u2-muted); }
+.recap-counter { font-variant-numeric: tabular-nums; color: var(--rc-text); }
+.recap-counter span { color: var(--rc-muted); }
 .recap-live { display: inline-flex; align-items: center; gap: 6px; }
 .recap-live::before {
   content: '';
@@ -498,7 +513,7 @@
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
   background: color-mix(in srgb, var(--tone) 10%, transparent);
-  color: var(--u2-text);
+  color: var(--rc-text);
   opacity: 0.85;
   margin-bottom: 18px;
 }
@@ -518,7 +533,7 @@
   .card-value.loss,
   .card-value.gold {
     color: transparent;
-    background: linear-gradient(110deg, var(--u2-text) 0%, var(--tone) 45%, var(--tone-2) 70%, var(--tone) 100%);
+    background: linear-gradient(110deg, var(--rc-text) 0%, var(--tone) 45%, var(--tone-2) 70%, var(--tone) 100%);
     background-size: 220% 100%;
     -webkit-background-clip: text;
     background-clip: text;
@@ -568,7 +583,7 @@
   box-shadow: 0 0 12px color-mix(in srgb, var(--tone-2) 60%, transparent);
 }
 
-.recap-dot.active { background: linear-gradient(90deg, var(--u2-accent), #a855f7); }
+.recap-dot.active { background: linear-gradient(90deg, var(--rc-accent), #a855f7); }
 
 @media (prefers-reduced-motion: reduce) {
   .recap-orb,
@@ -764,7 +779,7 @@
 
 .rg-gauge { height: 100px; }
 .rg-gauge path { fill: none; stroke-width: 14; stroke-linecap: round; }
-.rg-gauge-track { stroke: color-mix(in srgb, var(--u2-text) 12%, transparent); }
+.rg-gauge-track { stroke: color-mix(in srgb, var(--rc-text) 12%, transparent); }
 .rg-gauge-fill {
   stroke: url(#rg-gauge-grad);
   stroke-dasharray: 1;
