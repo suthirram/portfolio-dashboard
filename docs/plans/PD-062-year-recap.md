@@ -586,6 +586,7 @@ export interface CardProps {
   value: string
   subLabel: string
   color?: 'gain' | 'loss' | 'neutral'
+  chartData?: Array<{ year: number; value: number }> // present on the compounding card
 }
 
 function fmt(amount: number, currency: string): string {
@@ -675,12 +676,32 @@ export function buildCards(recap: CurrencyRecap): CardProps[] {
   }
 
   if (recap.xirr != null) {
+    const yearsToDouble = recap.xirr > 0 ? Math.round(72 / recap.xirr) : null
     cards.push({
       index: cards.length,
       label: 'Your XIRR',
       value: `${recap.xirr.toFixed(1)}%`,
-      subLabel: 'annualised return',
+      subLabel: yearsToDouble != null
+        ? `annualised return · doubles in ~${yearsToDouble} yrs`
+        : 'annualised return',
       color: recap.xirr >= 0 ? 'gain' : 'loss',
+    })
+  }
+
+  // Compounding card: requires both XIRR and an end value to project from.
+  if (recap.xirr != null && recap.xirr > 0 && recap.end_value > 0) {
+    cards.push({
+      index: cards.length,
+      label: 'If this continues · 20 years',
+      // The card value is not a single number — RecapCard renders a bar chart
+      // when `chartData` is present. recapCards sets it here; RecapCard checks.
+      value: fmt(recap.end_value * Math.pow(1 + recap.xirr / 100, 20), cur),
+      subLabel: 'illustrative · assumes rate holds',
+      color: 'gain',
+      chartData: Array.from({ length: 20 }, (_, i) => ({
+        year: i + 1,
+        value: recap.end_value * Math.pow(1 + recap.xirr! / 100, i + 1),
+      })),
     })
   }
 

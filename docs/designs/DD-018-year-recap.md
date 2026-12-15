@@ -105,6 +105,11 @@ features/recap/
 
 `RecapPage` owns `activeCurrency` (default: `"combined"`). Switching tabs resets the carousel to card 0. `recapCards` takes a single `CurrencyRecap` — the caller passes `stats.ByCurrency[activeCurrency]`. Tabs only render for currencies present in `stats.Currencies`; the combined tab is always first.
 
+**Cards 8–9** (XIRR and compounding) only appear when `recap.xirr != null && recap.xirr > 0`:
+
+* **Card 8 — XIRR**: value = `24.6%`; sub-label appends `· doubles in ~3 yrs` (Rule of 72: `round(72 / xirr)`).
+* **Card 9 — Compounding**: label = "If this continues · 20 years"; value = projected end value at year 20; sub-label = "illustrative · assumes rate holds". `CardProps.chartData` carries 20 `{year, value}` points; `RecapCard` renders them as an inline CSS bar chart (no library) when `chartData` is present, replacing the big-number display.
+
 ### 3.3 Animation
 
 CSS `@keyframes` only — no animation library. Cards fade+slide in. Progress dots at bottom. Left/right arrow keys and swipe advance/retreat. No autoplay. Tab switch triggers a brief fade-reset on the carousel.

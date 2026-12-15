@@ -364,6 +364,37 @@ body {
   font-family: var(--ff-body);
 }
 
+/* ── Compounding chart ── */
+.compound-chart {
+  width: 100%;
+  margin-top: 16px;
+}
+.comp-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 90px;
+  padding-bottom: 0;
+}
+.comp-bar {
+  flex: 1;
+  background: color-mix(in srgb, var(--gain) 35%, transparent);
+  border-radius: 2px 2px 0 0;
+  min-height: 3px;
+  transition: background .2s;
+}
+.comp-bar.milestone {
+  background: var(--gain);
+}
+.comp-axis {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0 0;
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── Entry point label ── */
 .entry-label {
   margin-top: 24px;
@@ -573,7 +604,21 @@ body {
       <div class="card-label">Your XIRR</div>
       <div class="card-value gain">24.6%</div>
       <div class="card-accent-bar gain"></div>
-      <div class="card-sublabel">annualised return</div>
+      <div class="card-sublabel gain">annualised return &nbsp;·&nbsp; doubles in ~3 yrs</div>
+    </div>
+
+    <!-- Card 9: Compounding projection -->
+    <div class="recap-card" data-index="8">
+      <div class="card-label">If this continues &nbsp;·&nbsp; 20 years</div>
+      <div class="card-value gain" style="font-size:clamp(32px,6vw,52px)">&#x20B9;2.1 Cr</div>
+      <div class="card-accent-bar gain"></div>
+      <div class="compound-chart" aria-label="20-year compounding projection">
+        <div class="comp-bars" id="compBars"></div>
+        <div class="comp-axis">
+          <span>Y1</span><span>Y5</span><span>Y10</span><span>Y15</span><span>Y20</span>
+        </div>
+      </div>
+      <div class="card-sublabel" style="margin-top:4px">illustrative &nbsp;·&nbsp; assumes rate holds</div>
     </div>
   </div>
 
@@ -593,7 +638,24 @@ body {
 </div>
 
 <script>
-const TOTAL = 8
+const TOTAL = 9
+
+// Build compounding bars
+;(function() {
+  const startVal = 1864000  // end_value for combined tab (₹18.64L)
+  const xirr = 0.246
+  const bars = document.getElementById('compBars')
+  const values = Array.from({ length: 20 }, (_, i) => startVal * Math.pow(1 + xirr, i + 1))
+  const max = values[values.length - 1]
+  values.forEach((v, i) => {
+    const b = document.createElement('div')
+    b.className = 'comp-bar'
+    b.style.height = (v / max * 100) + '%'
+    // Highlight Y5, Y10, Y15, Y20
+    if ([4, 9, 14, 19].includes(i)) b.classList.add('milestone')
+    bars.appendChild(b)
+  })
+})()
 let current = 0
 
 // Per-tab card data: value overrides for card index 0 (portfolio) and 3 (dividends)
