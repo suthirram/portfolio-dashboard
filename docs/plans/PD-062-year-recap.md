@@ -149,8 +149,18 @@ func (s *RecapService) Build(ctx context.Context, userId primitive.ObjectID, yea
  jan1 := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
  dec31 := time.Date(year, 12, 31, 23, 59, 59, 0, time.UTC)
 
- stats := &RecapStats{
-  Year:            year,
+ // intermediate flat maps; assembled into ByCurrency after the parallel phase
+ interim := struct {
+  StartValue      map[string]float64
+  EndValue        map[string]float64
+  CapitalDeployed map[string]float64
+  DividendIncome  map[string]float64
+  RealizedPnL     map[string]float64
+  TradeCount      int
+  NewHoldings     int
+  BestPerformer   *HoldingPerf
+  WorstPerformer  *HoldingPerf
+ }{
   StartValue:      map[string]float64{},
   EndValue:        map[string]float64{},
   CapitalDeployed: map[string]float64{},
@@ -158,18 +168,29 @@ func (s *RecapService) Build(ctx context.Context, userId primitive.ObjectID, yea
   RealizedPnL:     map[string]float64{},
  }
 
- g, gCtx := errgroup.WithContext(ctx)
+ var sellHoldingIds []primitive.ObjectID
 
- g.Go(func() error { return s.loadSnapshotValues(gCtx, userId, jan1, dec31, stats) })
- g.Go(func() error { return s.loadTxnStats(gCtx, userId, jan1, dec31, stats) })
- g.Go(func() error { return s.loadNewHoldings(gCtx, userId, jan1, dec31, stats) })
- g.Go(func() error { return s.loadPerformers(gCtx, userId, dec31, stats) })
+ g, gCtx := errgroup.WithContext(ctx)
+ g.Go(func() error { return s.loadSnapshotValues(gCtx, userId, jan1, dec31, &interim) })
+ g.Go(func() error { return s.loadTxnStats(gCtx, userId, jan1, dec31, &interim, &sellHoldingIds) })
+ g.Go(func() error { return s.loadNewHoldings(gCtx, userId, jan1, dec31, &interim) })
+ g.Go(func() error { return s.loadPerformers(gCtx, userId, dec31, &interim) })
 
  retErr = g.Wait()
  if retErr != nil {
   return nil, retErr
  }
 
+ // Realized P&L runs sequentially after the parallel phase because it needs
+ // the sell holding IDs collected by loadTxnStats.
+ if err := s.loadRealizedPnL(ctx, sellHoldingIds, jan1, dec31, &interim); err != nil {
+  retErr = err
+  return nil, err
+ }
+
+ // Assemble ByCurrency from interim flat maps.
+ stats := &RecapStats{Year: year, ByCurrency: map[string]*CurrencyRecap{}}
+ // ... (assembly into CurrencyRecap per currency + "combined" key; see DD-018 §2.2)
  s.computeXIRR(stats)
  return stats, nil
 }
@@ -196,22 +217,81 @@ func (s *RecapService) loadSnapshotValues(ctx context.Context, userId primitive.
  return nil
 }
 
-func (s *RecapService) loadTxnStats(ctx context.Context, userId primitive.ObjectID, from, to time.Time, stats *RecapStats) error {
+// loadTxnStats accumulates capital deployed, trade count, dividends, and
+// collects the holding IDs with sell events so loadRealizedPnL can compute
+// the correct average-cost basis delta.
+func (s *RecapService) loadTxnStats(ctx context.Context, userId primitive.ObjectID, from, to time.Time, stats *RecapStats, sellHoldingIds *[]primitive.ObjectID) error {
  txns, err := s.store.Transactions.ListByUserInRange(ctx, userId, from, to)
  if err != nil {
   return err
  }
+ seen := map[primitive.ObjectID]bool{}
  for _, txn := range txns {
   switch domain.TxnType(txn.Type) {
   case domain.TxnBuy:
    stats.CapitalDeployed[txn.Currency] += txn.Amount
    stats.TradeCount++
   case domain.TxnSell:
-   stats.RealizedPnL[txn.Currency] += txn.Amount
+   // Do NOT add txn.Amount here: that would be proceeds, not P&L.
+   // Realized P&L = proceeds minus avg-cost basis; computed by
+   // loadRealizedPnL via RecomputePosition so we get the exact same
+   // answer as the ledger engine.
    stats.TradeCount++
+   if !seen[txn.HoldingId] {
+    seen[txn.HoldingId] = true
+    *sellHoldingIds = append(*sellHoldingIds, txn.HoldingId)
+   }
   case domain.TxnDividend:
    stats.DividendIncome[txn.Currency] += txn.Amount
   }
+ }
+ return nil
+}
+
+// loadRealizedPnL computes realized P&L correctly for each holding that had
+// a sell event this year: it replays the full ledger with RecomputePosition at
+// two cut-offs (the day before year-start and year-end) and takes the delta.
+// This reuses the existing average-cost engine so the recap never diverges from
+// what the ledger service itself computes.
+//
+// IMPORTANT — opening transaction membership: filtering by txn.Date alone would
+// discard the entire cost basis for holdings whose OpeningDate is unset (the
+// ordering Date defaults to creation / migration time, which may fall after the
+// cutoff being tested). asOfLedger from snapshot_recompute.go implements the
+// correct membership rule: a non-opening event is included iff Date < cutoff;
+// an opening event is included iff OpeningDate is nil (unset = timeless
+// baseline) OR OpeningDate < cutoff (declared date is before the cutoff).
+// Using asOfLedger at both cutoffs matches the semantics used by the existing
+// snapshot-recompute path.
+func (s *RecapService) loadRealizedPnL(ctx context.Context, holdingIds []primitive.ObjectID, jan1, dec31 time.Time, stats *RecapStats) error {
+ // asOfLedger uses a strict cutoff (Date < cutoff), so pass jan1 for
+ // "everything before the year" and dec31+1ns for "through end of year".
+ startCutoff := jan1
+ endCutoff := dec31.Add(time.Nanosecond)
+
+ for _, holdingId := range holdingIds {
+  all, err := s.store.Transactions.ListByHolding(ctx, holdingId)
+  if err != nil {
+   return err
+  }
+  // Position at start of year — excludes any event dated on/after jan1,
+  // but retains the opening baseline (see asOfLedger for membership rule).
+  posStart, _ := RecomputePosition(asOfLedger(all, startCutoff))
+
+  // Position at end of year — includes everything through dec31.
+  posEnd, _ := RecomputePosition(asOfLedger(all, endCutoff))
+
+  // Delta is the P&L realized during the year for this holding.
+  yearPnL := posEnd.RealizedPnL - posStart.RealizedPnL
+  if yearPnL == 0 {
+   continue
+  }
+  // Determine holding currency from the first transaction (all share one currency).
+  cur := "INR"
+  if len(all) > 0 {
+   cur = all[0].Currency
+  }
+  stats.RealizedPnL[cur] += yearPnL
  }
  return nil
 }
@@ -282,25 +362,199 @@ func TestRecapService_AggregatesYear(t *testing.T) {
  mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
  mt.Run("2025 with one buy and one dividend", func(mt *mtest.T) {
   userId := primitive.NewObjectID()
+  holdingId := primitive.NewObjectID()
   store := persistence.New(mt.DB)
-  // Snapshots: first + last (empty cursor — no snapshots)
+
+  // Build real BSON fixtures for a buy (₹10,000) and a dividend (₹500).
+  buyDoc := bson.D{
+   {Key: "_id", Value: primitive.NewObjectID()},
+   {Key: "user_id", Value: userId},
+   {Key: "holding_id", Value: holdingId},
+   {Key: "type", Value: "buy"},
+   {Key: "amount", Value: 10000.0},
+   {Key: "currency", Value: "INR"},
+   {Key: "date", Value: primitive.NewDateTimeFromTime(time.Date(2025, 3, 15, 0, 0, 0, 0, time.UTC))},
+   {Key: "created_at", Value: primitive.NewDateTimeFromTime(time.Now())},
+  }
+  divDoc := bson.D{
+   {Key: "_id", Value: primitive.NewObjectID()},
+   {Key: "user_id", Value: userId},
+   {Key: "holding_id", Value: holdingId},
+   {Key: "type", Value: "dividend"},
+   {Key: "amount", Value: 500.0},
+   {Key: "currency", Value: "INR"},
+   {Key: "date", Value: primitive.NewDateTimeFromTime(time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC))},
+   {Key: "created_at", Value: primitive.NewDateTimeFromTime(time.Now())},
+  }
+
   mt.AddMockResponses(
+   // Snapshots: first + last (no snapshots this year)
    mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
    mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
-   // Transactions: one buy ₹10000 + one dividend ₹500
-   mtest.CreateCursorResponse(0, mt.DB.Name()+".transactions", mtest.FirstBatch),
-   // Holdings created: 0
-   mtest.CreateCursorResponse(0, mt.DB.Name()+".holdings", mtest.FirstBatch),
-   // Performers: no snapshots
+   // ListByUserInRange: returns buy + dividend
+   mtest.CreateCursorResponse(1, mt.DB.Name()+".transactions", mtest.FirstBatch, buyDoc, divDoc),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".transactions", mtest.NextBatch),
+   // Holdings created count: 1
+   mtest.CreateSuccessResponse(bson.D{{Key: "n", Value: int64(1)}}),
+   // loadPerformers: no end-of-year snapshot
    mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
+   // loadRealizedPnL: no sell events so no ListByHolding calls
   )
+
   svc := services.NewRecapService(store, zaptest.NewLogger(t))
   stats, err := svc.Build(context.Background(), userId, 2025)
   if err != nil {
    t.Fatalf("Build: %v", err)
   }
-  if stats.Year != 2025 {
-   t.Errorf("Year = %d, want 2025", stats.Year)
+
+  // Financial assertions — an empty-stats implementation cannot satisfy these.
+  combined := stats.ByCurrency["combined"]
+  if combined == nil {
+   t.Fatal("missing combined bucket")
+  }
+  if combined.CapitalDeployed != 10000.0 {
+   t.Errorf("CapitalDeployed = %.2f, want 10000.00", combined.CapitalDeployed)
+  }
+  if combined.DividendIncome != 500.0 {
+   t.Errorf("DividendIncome = %.2f, want 500.00", combined.DividendIncome)
+  }
+  if combined.TradeCount != 1 {
+   t.Errorf("TradeCount = %d, want 1 (buy only; dividend is not a trade)", combined.TradeCount)
+  }
+  if combined.NewHoldings != 1 {
+   t.Errorf("NewHoldings = %d, want 1", combined.NewHoldings)
+  }
+  // No sells → realized P&L must be zero (not some garbage from proceed amounts).
+  if combined.RealizedPnL != 0.0 {
+   t.Errorf("RealizedPnL = %.2f, want 0.00 (no sells)", combined.RealizedPnL)
+  }
+ })
+
+ mt.Run("opening baseline retained when OpeningDate is unset", func(mt *mtest.T) {
+  // Opening entered in 2026 (default creation time) but position began in 2024.
+  // A 2025 sell must still see the ₹10,000 cost basis even though the opening
+  // txn.Date (2026) > endCutoff (2025-12-31). asOfLedger retains the opening
+  // unconditionally when OpeningDate is nil.
+  userId := primitive.NewObjectID()
+  holdingId := primitive.NewObjectID()
+  store := persistence.New(mt.DB)
+
+  openingDoc := bson.D{
+   {Key: "_id", Value: primitive.NewObjectID()},
+   {Key: "user_id", Value: userId},
+   {Key: "holding_id", Value: holdingId},
+   {Key: "type", Value: "opening"},
+   {Key: "quantity", Value: 10.0},
+   {Key: "amount", Value: 10000.0},
+   {Key: "currency", Value: "INR"},
+   // Date is 2026 (migration time) — after endCutoff; must still be included.
+   {Key: "date", Value: primitive.NewDateTimeFromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))},
+   {Key: "created_at", Value: primitive.NewDateTimeFromTime(time.Now())},
+   // OpeningDate is absent (nil) — timeless baseline.
+  }
+  sellDoc := bson.D{
+   {Key: "_id", Value: primitive.NewObjectID()},
+   {Key: "user_id", Value: userId},
+   {Key: "holding_id", Value: holdingId},
+   {Key: "type", Value: "sell"},
+   {Key: "quantity", Value: 1.0},
+   {Key: "amount", Value: 900.0},
+   {Key: "currency", Value: "INR"},
+   {Key: "date", Value: primitive.NewDateTimeFromTime(time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC))},
+   {Key: "created_at", Value: primitive.NewDateTimeFromTime(time.Now())},
+  }
+
+  mt.AddMockResponses(
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
+   // ListByUserInRange: sell only (opening is a 2026 date, outside the year window)
+   mtest.CreateCursorResponse(1, mt.DB.Name()+".transactions", mtest.FirstBatch, sellDoc),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".transactions", mtest.NextBatch),
+   mtest.CreateSuccessResponse(bson.D{{Key: "n", Value: int64(0)}}),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
+   // loadRealizedPnL — ListByHolding returns both docs
+   mtest.CreateCursorResponse(1, mt.DB.Name()+".transactions", mtest.FirstBatch, openingDoc, sellDoc),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".transactions", mtest.NextBatch),
+  )
+
+  svc := services.NewRecapService(store, zaptest.NewLogger(t))
+  stats, err := svc.Build(context.Background(), userId, 2025)
+  if err != nil {
+   t.Fatalf("Build: %v", err)
+  }
+  combined := stats.ByCurrency["combined"]
+  if combined == nil {
+   t.Fatal("missing combined bucket")
+  }
+  // With opening retained: 1 share sold at ₹900, basis ₹1,000 → loss of ₹100.
+  // Without opening (filtering on Date): ErrOversell discarded, P&L = ₹900.
+  const wantPnL = -100.0
+  if combined.RealizedPnL != wantPnL {
+   t.Errorf("RealizedPnL = %.2f, want %.2f (opening retained despite 2026 Date)", combined.RealizedPnL, wantPnL)
+  }
+ })
+
+ mt.Run("realized PnL uses avg-cost basis not proceeds", func(mt *mtest.T) {
+  userId := primitive.NewObjectID()
+  holdingId := primitive.NewObjectID()
+  store := persistence.New(mt.DB)
+
+  // Buy 10 shares for ₹10,000 (avg cost ₹1,000/share).
+  // Sell 1 share for ₹900 → loss of ₹100 (not a gain of ₹900).
+  buyDoc := bson.D{
+   {Key: "_id", Value: primitive.NewObjectID()},
+   {Key: "user_id", Value: userId},
+   {Key: "holding_id", Value: holdingId},
+   {Key: "type", Value: "buy"},
+   {Key: "quantity", Value: 10.0},
+   {Key: "amount", Value: 10000.0},
+   {Key: "currency", Value: "INR"},
+   {Key: "date", Value: primitive.NewDateTimeFromTime(time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC))},
+   {Key: "created_at", Value: primitive.NewDateTimeFromTime(time.Now())},
+  }
+  sellDoc := bson.D{
+   {Key: "_id", Value: primitive.NewObjectID()},
+   {Key: "user_id", Value: userId},
+   {Key: "holding_id", Value: holdingId},
+   {Key: "type", Value: "sell"},
+   {Key: "quantity", Value: 1.0},
+   {Key: "amount", Value: 900.0},
+   {Key: "currency", Value: "INR"},
+   {Key: "date", Value: primitive.NewDateTimeFromTime(time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC))},
+   {Key: "created_at", Value: primitive.NewDateTimeFromTime(time.Now())},
+  }
+
+  mt.AddMockResponses(
+   // Snapshots: none
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
+   // ListByUserInRange: returns the sell doc (buy is pre-year)
+   mtest.CreateCursorResponse(1, mt.DB.Name()+".transactions", mtest.FirstBatch, sellDoc),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".transactions", mtest.NextBatch),
+   // Holdings count: 0
+   mtest.CreateSuccessResponse(bson.D{{Key: "n", Value: int64(0)}}),
+   // loadPerformers: no snapshot
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
+   // loadRealizedPnL — ListByHolding for the one sell holding: buy + sell
+   mtest.CreateCursorResponse(1, mt.DB.Name()+".transactions", mtest.FirstBatch, buyDoc, sellDoc),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".transactions", mtest.NextBatch),
+  )
+
+  svc := services.NewRecapService(store, zaptest.NewLogger(t))
+  stats, err := svc.Build(context.Background(), userId, 2025)
+  if err != nil {
+   t.Fatalf("Build: %v", err)
+  }
+
+  combined := stats.ByCurrency["combined"]
+  if combined == nil {
+   t.Fatal("missing combined bucket")
+  }
+  // Sell ₹900 proceeds − ₹1,000 avg cost basis = −₹100 realized loss.
+  // A naïve "sum sell amounts" implementation would return +₹900.
+  const wantPnL = -100.0
+  if combined.RealizedPnL != wantPnL {
+   t.Errorf("RealizedPnL = %.2f, want %.2f (proceeds minus avg-cost basis)", combined.RealizedPnL, wantPnL)
   }
  })
 }

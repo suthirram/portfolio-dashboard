@@ -131,9 +131,13 @@ The Dashboard summary area is a secondary entry point (future); v1 surfaces the 
 * Admin act-as: not in v1 (super admin `?userId=` only)
 * Investment Delta entry point only shown for the caller's own portfolio (Delta panel already scopes to the caller)
 
-## 5. No new dependencies
+## 5. Dependencies
 
-Both sides use existing libraries. Animation via plain CSS.
+Backend: no new Go modules. Frontend: Recharts upgraded from `^2.10.3`
+to `^3.11.3` as part of the docs PR — `TooltipProps` renamed to
+`TooltipContentProps`, component-reference tooltip API adopted. See
+[dependency manifest](../feature-deps/PD-062-year-recap.md) for the
+full audit. Animation via plain CSS; no animation library added.
 
 ## 6. PR sequence
 
