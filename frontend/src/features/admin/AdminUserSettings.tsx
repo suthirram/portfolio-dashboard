@@ -43,7 +43,7 @@ export function UiModeSelect({ listedUser, label, disabled, onChange }: {
   onChange: SetUiMode
 }) {
   return (
-    <select aria-label={label} className="admin-select" value={listedUser.ui_mode ?? 'classic'} disabled={disabled}
+    <select aria-label={label} className="admin-select" value={listedUser.ui_mode ?? 'ui2'} disabled={disabled}
       onChange={e => void onChange(listedUser, e.target.value as UiMode)}>
       {(Object.keys(UI_MODE_LABELS) as UiMode[]).map(mode => (
         <option key={mode} value={mode}>{UI_MODE_LABELS[mode]}</option>
@@ -196,7 +196,7 @@ function UserDetail({ listedUser, caller, isSuper, regions, regionLabel, busy, r
               </button>
             </SettingRow>
           ))}
-          <SettingRow label="Interface" description="Classic, Glass or UI_2.0 for this account.">
+          <SettingRow label="Interface" description="Glass or UI_2.0 for this account.">
             <UiModeSelect listedUser={listedUser} label="Interface" disabled={busy} onChange={onUiMode} />
           </SettingRow>
         </SettingsSection>

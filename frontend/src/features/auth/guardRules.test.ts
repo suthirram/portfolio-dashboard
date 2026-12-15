@@ -21,7 +21,7 @@ const baseUser = (over: Partial<User> = {}): User => ({
   premium: false,
   delta_from_history: false,
   ui_revamp: false,
-  ui_mode: 'classic',
+  ui_mode: 'ui2',
   ...(over as object),
 })
 

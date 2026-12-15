@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuthOptional } from '../../features/auth/AuthContext'
-import { useUiMode, useUiRevamp } from '../../lib/uiMode'
+import { useUiMode } from '../../lib/uiMode'
 import { useTheme } from '../../lib/useTheme'
 import ThemePicker from '../ThemePicker'
 import { ChartLineIcon, LogOutIcon, MenuIcon, PlusIcon, SearchIcon, UserIcon } from '../Icon'
@@ -28,13 +28,11 @@ function readCollapsed(): boolean {
 }
 
 // ShellLayout wraps the signed-in routes, and is the one place the
-// interface is chosen (PD-059): the UI_2.0 shell for ui2 accounts, the glass
-// shell for glass accounts, the page alone (classic) for everyone else.
+// interface is chosen (PD-059 R26): UI_2.0 shell for ui2 accounts, glass
+// shell for everyone else (Classic is gone; R25 migrated all classic accounts).
 export function ShellLayout() {
   const mode = useUiMode()
-  const revamp = useUiRevamp()
   if (mode === 'ui2') return <Ui2Shell><Outlet /></Ui2Shell>
-  if (!revamp) return <Outlet />
   return <AppShell><Outlet /></AppShell>
 }
 
