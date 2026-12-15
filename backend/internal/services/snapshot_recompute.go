@@ -206,11 +206,18 @@ func (r *SnapshotRecomputer) linesAsOf(
 // row and zeroed its position whenever an unrelated backdated edit re-healed an
 // earlier row (the prior known limitation). Retaining the baseline avoids that
 // data loss; setting the real opening date narrows membership precisely.
+// openingOnOrAfter reports whether an opening event's declared effective date
+// falls on or after cutoff, i.e. the position is not yet held at cutoff. An
+// unset OpeningDate is the timeless baseline and never qualifies.
+func openingOnOrAfter(txn domain.Transaction, cutoff time.Time) bool {
+	return txn.OpeningDate != nil && !domain.UTCDate(*txn.OpeningDate).Before(cutoff)
+}
+
 func asOfLedger(txns []domain.Transaction, cutoff time.Time) []domain.Transaction {
 	out := make([]domain.Transaction, 0, len(txns))
 	for _, t := range txns {
 		if t.Type == domain.TxnOpening {
-			if t.OpeningDate != nil && !domain.UTCDate(*t.OpeningDate).Before(cutoff) {
+			if openingOnOrAfter(t, cutoff) {
 				continue // declared opening date is after this row; not yet held
 			}
 			out = append(out, t)
