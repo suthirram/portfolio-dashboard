@@ -12,7 +12,12 @@ export interface CardProps {
 }
 
 function fmt(amount: number, currency: string): string {
-  if (currency === 'EUR') return `€${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+  if (currency === 'EUR') {
+    if (amount >= 1_000_000_000) return `€${(amount / 1_000_000_000).toFixed(2)}B`
+    if (amount >= 1_000_000)     return `€${(amount / 1_000_000).toFixed(2)}M`
+    if (amount >= 1_000)         return `€${(amount / 1_000).toFixed(1)}k`
+    return `€${Math.round(amount).toLocaleString('en-US')}`
+  }
   if (currency === 'USD') return `$${amount.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
   if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(2)} Cr`
   if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`
