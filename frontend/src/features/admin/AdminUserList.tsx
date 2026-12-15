@@ -1,18 +1,15 @@
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { api, type User } from '../../lib/api/client'
-import { useUiMode, useUiRevamp } from '../../lib/uiMode'
+import { useUiMode } from '../../lib/uiMode'
 import { Ui2AdminUsers } from '../../ui2/admin/Ui2AdminUsers'
 import { AdminShell } from './AdminShell'
-import { AdminUserSettings, FEATURE_SWITCHES, UiModeSelect, type FeatureSwitch } from './AdminUserSettings'
+import { AdminUserSettings } from './AdminUserSettings'
 import { useAdminActions } from './useAdminActions'
 import { useAdminUsers } from './useAdminUsers'
 
 type StatusFilter = 'active' | 'all'
 
 // AdminUserList is a pure dispatcher: only useUiMode() lives here. All
-// Classic and Glass hooks live in ClassicAdminUserList so the hook count is
-// stable across mode changes.
+// Glass hooks live in ClassicAdminUserList so the hook count is stable
+// across mode changes.
 export default function AdminUserList() {
   const ui2 = useUiMode() === 'ui2'
   if (ui2) return <Ui2AdminUsers />
@@ -21,226 +18,27 @@ export default function AdminUserList() {
 
 function ClassicAdminUserList() {
   const { users, regions, includeHidden, setIncludeHidden, loading, err, load, regionLabel } = useAdminUsers()
-  const [filter, setFilter] = useState('')
   const status: StatusFilter = includeHidden ? 'all' : 'active'
   const setStatus = (next: StatusFilter) => setIncludeHidden(next === 'all')
 
-  const revamp = useUiRevamp()
-
-  const visible = useMemo(() => {
-    const needle = filter.trim().toLowerCase()
-    return users.filter(listedUser => {
-      if (!needle) return true
-      return listedUser.username.toLowerCase().includes(needle) || listedUser.name.toLowerCase().includes(needle)
-    })
-  }, [users, filter])
-
   const { caller, busy, runAction, toggleFeature, setUiMode } = useAdminActions(load)
   const isSuper = caller?.role === 'superadmin'
-  const featureNamed = (key: FeatureSwitch['key']) => FEATURE_SWITCHES.find(feature => feature.key === key)!
 
-  const setRegionFor = async (listedUser: User) => {
-    if (!isSuper) return
-    const choice = prompt(
-      `Move ${listedUser.username} to which region? (${regions.map(region => region.id).join(', ')})`,
-      listedUser.region || regions[0]?.id || '',
-    )
-    if (!choice) return
-    if (!regions.find(region => region.id === choice)) { alert('Unknown region'); return }
-    await runAction(listedUser.id, () => api.adminSetUserRegion(listedUser.id, { region: choice }))
-  }
-
-  // The glass UI gets the list + settings layout; the same data and actions.
-  if (revamp) {
-    return (
-      <AdminShell>
-        <div style={{ marginBottom: 16 }}>
-          <h1 style={{ fontSize: 22, fontWeight: 600 }}>
-            Users {isSuper ? '— all regions' : caller?.region ? `— ${regionLabel(caller.region)}` : ''}
-          </h1>
-        </div>
-        {err && <div className="alert-danger">{err}</div>}
-        {loading && users.length === 0 ? (
-          <div style={{ padding: 32, textAlign: 'center' }}><span className="spinner" /></div>
-        ) : (
-          <AdminUserSettings users={users} regions={regions} caller={caller} busy={busy}
-            includeHidden={status === 'all'} onIncludeHidden={includeHidden => setStatus(includeHidden ? 'all' : 'active')}
-            runAction={runAction} onFeature={toggleFeature} onUiMode={setUiMode} />
-        )}
-      </AdminShell>
-    )
-  }
-
-  const th: React.CSSProperties = {
-    padding: '10px 12px', textAlign: 'left', fontSize: 11, fontWeight: 500,
-    color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em',
-    borderBottom: '1px solid var(--border)',
-  }
-  const td: React.CSSProperties = {
-    padding: '12px', borderBottom: '1px solid var(--border)', fontSize: 13,
-  }
   return (
     <AdminShell>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
-        <div>
-          <h1 style={{ fontSize: 22, fontWeight: 600 }}>
-            Users {isSuper ? '— all regions' : caller?.region ? `— ${regionLabel(caller.region)}` : ''}
-          </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginTop: 4 }}>
-            {isSuper
-              ? 'Promote, demote, move regions, and help any user.'
-              : 'Help the users in your region.'}
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <input value={filter} placeholder="Filter by username or name…"
-            onChange={e => setFilter(e.target.value)}
-            style={{
-              background: 'var(--bg-card)', border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-sm)', padding: '6px 12px',
-              color: 'var(--text-primary)', outline: 'none', width: 240, fontSize: 13,
-            }} />
-          <select value={status} onChange={e => setStatus(e.target.value as StatusFilter)}
-            style={{
-              background: 'var(--bg-card)', border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-sm)', padding: '6px 12px',
-              color: 'var(--text-primary)', outline: 'none', fontSize: 13,
-            }}>
-            <option value="active">Active only</option>
-            <option value="all">Include hidden</option>
-          </select>
-        </div>
+      <div style={{ marginBottom: 16 }}>
+        <h1 style={{ fontSize: 22, fontWeight: 600 }}>
+          Users {isSuper ? '— all regions' : caller?.region ? `— ${regionLabel(caller.region)}` : ''}
+        </h1>
       </div>
-
-      {err && (
-        <div className="alert-danger">{err}</div>
+      {err && <div className="alert-danger">{err}</div>}
+      {loading && users.length === 0 ? (
+        <div style={{ padding: 32, textAlign: 'center' }}><span className="spinner" /></div>
+      ) : (
+        <AdminUserSettings users={users} regions={regions} caller={caller} busy={busy}
+          includeHidden={status === 'all'} onIncludeHidden={next => setStatus(next ? 'all' : 'active')}
+          runAction={runAction} onFeature={toggleFeature} onUiMode={setUiMode} />
       )}
-
-      <div className="table-scroll" style={{
-        background: 'var(--bg-secondary)', border: '1px solid var(--border)',
-        borderRadius: 'var(--radius)',
-      }}>
-        {loading ? (
-          <div style={{ padding: 32, textAlign: 'center' }}><span className="spinner" /></div>
-        ) : visible.length === 0 ? (
-          <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-secondary)' }}>
-            No users found.
-          </div>
-        ) : (
-          <table style={{ width: '100%', minWidth: 720, borderCollapse: 'collapse' }}>
-            <thead>
-              <tr>
-                <th scope="col" style={th}>Username</th>
-                <th scope="col" style={th}>Name</th>
-                <th scope="col" style={th}>Role</th>
-                <th scope="col" style={th}>Region</th>
-                <th scope="col" style={th}>Status</th>
-                <th scope="col" style={{ ...th, textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map(listedUser => {
-                const isSelf = listedUser.id === caller?.id
-                const isRowSuper = listedUser.role === 'superadmin'
-                const flags: string[] = []
-                if (listedUser.disabled) flags.push('Hidden')
-                if (listedUser.locked) flags.push('Locked')
-                return (
-                  <tr key={listedUser.id} style={{ opacity: listedUser.disabled ? 0.55 : 1 }}>
-                    <td style={td}>
-                      <Link to={`/admin/users/${listedUser.id}`} style={{ color: 'var(--blue)', textDecoration: 'none', fontWeight: 500 }}>
-                        {listedUser.username}
-                      </Link>
-                      {isSelf && <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--text-muted)' }}>(you)</span>}
-                    </td>
-                    <td style={td}>{listedUser.name}</td>
-                    <td style={td}>{listedUser.role}</td>
-                    <td style={td}>{listedUser.region ? regionLabel(listedUser.region) : '—'}</td>
-                    <td style={td}>
-                      {flags.length === 0
-                        ? <span style={{ color: 'var(--green)' }}>Active</span>
-                        : <span style={{ color: 'var(--yellow)' }}>{flags.join(', ')}</span>}
-                    </td>
-                    <td style={{ ...td, textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
-                        <Link to={`/admin/users/${listedUser.id}`} className="btn btn-sm">
-                          Open
-                        </Link>
-                        {listedUser.locked && (
-                          <button className="btn btn-sm" disabled={busy === listedUser.id}
-                            onClick={() => runAction(listedUser.id, () => api.adminResetLockout(listedUser.id))}>
-                            Unlock
-                          </button>
-                        )}
-                        {!isRowSuper && !listedUser.disabled && !isSelf && (
-                          <button className="btn btn-sm" disabled={busy === listedUser.id}
-                            onClick={() => runAction(listedUser.id, () => api.adminHideUser(listedUser.id), `Hide ${listedUser.username}? They cannot log in until reactivated.`)}>
-                            Hide
-                          </button>
-                        )}
-                        {!isRowSuper && listedUser.disabled && (
-                          <button className="btn btn-sm" disabled={busy === listedUser.id}
-                            onClick={() => runAction(listedUser.id, () => api.adminReactivateUser(listedUser.id))}>
-                            Reactivate
-                          </button>
-                        )}
-                        {isSuper && !isRowSuper && !isSelf && listedUser.role === 'user' && (
-                          <button className="btn btn-sm" disabled={busy === listedUser.id}
-                            onClick={() => runAction(listedUser.id, () => api.adminPromoteUser(listedUser.id), `Promote ${listedUser.username} to admin?`)}>
-                            Promote
-                          </button>
-                        )}
-                        {isSuper && listedUser.role === 'admin' && (
-                          <button className="btn btn-sm" disabled={busy === listedUser.id}
-                            onClick={() => runAction(listedUser.id, () => api.adminDemoteUser(listedUser.id), `Demote ${listedUser.username} back to user?`)}>
-                            Demote
-                          </button>
-                        )}
-                        {isSuper && !isRowSuper && !isSelf && (
-                          <button className="btn btn-sm" disabled={busy === listedUser.id} onClick={() => setRegionFor(listedUser)}>
-                            Move region
-                          </button>
-                        )}
-                        {isSuper && (
-                          <button className="btn btn-sm" disabled={busy === listedUser.id}
-                            onClick={() => toggleFeature(listedUser, featureNamed('gold_enabled'))}>
-                            {listedUser.gold_enabled ? 'Disable gold' : 'Enable gold'}
-                          </button>
-                        )}
-                        {isSuper && (
-                          <button className="btn btn-sm" disabled={busy === listedUser.id}
-                            onClick={() => toggleFeature(listedUser, featureNamed('premium'))}>
-                            {listedUser.premium ? 'Disable premium' : 'Enable premium'}
-                          </button>
-                        )}
-                        {isSuper && (
-                          // PD-052: the Transactions investment delta reads the ledger by
-                          // default; this switches the account back to History rows.
-                          <button className="btn btn-sm" disabled={busy === listedUser.id}
-                            onClick={() => toggleFeature(listedUser, featureNamed('delta_from_history'))}>
-                            {listedUser.delta_from_history ? 'Delta from ledger' : 'Delta from History'}
-                          </button>
-                        )}
-                        {isSuper && (
-                          // PD-059: one interface per account (Classic, Glass or UI_2.0).
-                          <UiModeSelect listedUser={listedUser} label={`Interface for ${listedUser.username}`}
-                            disabled={busy === listedUser.id} onChange={setUiMode} />
-                        )}
-                        {!isRowSuper && !isSelf && (
-                          <button className="btn btn-sm btn-danger" disabled={busy === listedUser.id}
-                            onClick={() => runAction(listedUser.id, () => api.adminDeleteUser(listedUser.id), `Permanently delete ${listedUser.username} and all their holdings? This cannot be undone.`)}>
-                            Delete
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
     </AdminShell>
   )
 }

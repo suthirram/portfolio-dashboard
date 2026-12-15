@@ -31,52 +31,27 @@ vi.mock('../../lib/api/client', () => ({
 const refreshCaller = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 // The signed-in caller (the super admin unless a test says otherwise) and
 // whether their account has the glass UI.
-const session = vi.hoisted(() => ({ caller: null as User | null, glass: false }))
+const session = vi.hoisted(() => ({ caller: null as User | null }))
 
 vi.mock('../auth/AuthContext', () => {
   const auth = () => {
-    const user = { ...(session.caller ?? superAdmin), ui_revamp: session.glass, ui_mode: 'glass' as const }
+    const user = { ...(session.caller ?? superAdmin), ui_revamp: true, ui_mode: 'glass' as const }
     return { user, loading: false, logout: vi.fn(), refresh: refreshCaller }
   }
   return { useAuth: auth, useAuthOptional: auth }
 })
 
-describe('AdminUserList action buttons', () => {
+describe('AdminUserList', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     session.caller = null
-    session.glass = false
-  })
-
-  it('renders every row action with the shared btn classes', async () => {
-    render(<MemoryRouter><AdminUserList /></MemoryRouter>)
-
-    // All plain actions share the same class set (uniform size/colour).
-    for (const name of ['Unlock', 'Hide', 'Promote', 'Move region', 'Enable gold', 'Enable premium', 'Delta from History']) {
-      const el = await screen.findByRole('button', { name })
-      expect(el, `${name} button`).toHaveClass('btn', 'btn-sm')
-    }
-
-    // The Open link renders as the same button idiom.
-    expect(screen.getByRole('link', { name: 'Open' })).toHaveClass('btn', 'btn-sm')
-
-    // Destructive action carries the danger variant on top of the same base.
-    expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('btn', 'btn-sm', 'btn-danger')
-  })
-
-  it('lets the wide user table scroll sideways on narrow screens', async () => {
-    const { container } = render(<MemoryRouter><AdminUserList /></MemoryRouter>)
-    await screen.findByRole('link', { name: 'Open' })
-    const wrap = container.querySelector('.table-scroll')
-    expect(wrap).not.toBeNull()
-    expect(wrap!.querySelector('table')).not.toBeNull()
   })
 
   // PD-052: the super admin switches an account's investment delta back to
   // History rows; the ledger is the default.
   it('switches the investment delta to History for the account', async () => {
     render(<MemoryRouter><AdminUserList /></MemoryRouter>)
-    fireEvent.click(await screen.findByRole('button', { name: 'Delta from History' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Investment delta from History' }))
     await waitFor(() => expect(api.adminSetUserDeltaFromHistory).toHaveBeenCalledWith('u1', { enabled: true }))
     expect(refreshCaller).not.toHaveBeenCalled()
   })
@@ -86,63 +61,23 @@ describe('AdminUserList action buttons', () => {
   it('refreshes the signed-in user after switching their own account', async () => {
     vi.mocked(api.adminListUsers).mockResolvedValueOnce([{ ...superAdmin, delta_from_history: false }])
     render(<MemoryRouter><AdminUserList /></MemoryRouter>)
-    fireEvent.click(await screen.findByRole('button', { name: 'Delta from History' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Investment delta from History' }))
     await waitFor(() => expect(refreshCaller).toHaveBeenCalledTimes(1))
     expect(api.adminSetUserDeltaFromHistory).toHaveBeenCalledWith('sa1', { enabled: true })
   })
 
-  // PD-059 R26: Classic removed; picker offers Glass and UI_2.0 only.
-  it('sets an account to UI_2.0 and back to Glass', async () => {
-    vi.mocked(api.adminListUsers).mockResolvedValueOnce([{ ...rowUser, ui_mode: 'glass' }])
-    render(<MemoryRouter><AdminUserList /></MemoryRouter>)
-    const picker = await screen.findByRole('combobox', { name: 'Interface for alice' })
-    expect(picker).toHaveValue('glass')
-    fireEvent.change(picker, { target: { value: 'ui2' } })
-    await waitFor(() => expect(api.adminSetUserUiMode).toHaveBeenCalledWith('u1', { mode: 'ui2' }))
-    // The picker is disabled while the change saves and the list reloads.
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Interface for alice' })).toBeEnabled())
-    fireEvent.change(screen.getByRole('combobox', { name: 'Interface for alice' }), { target: { value: 'glass' } })
-    await waitFor(() => expect(api.adminSetUserUiMode).toHaveBeenCalledWith('u1', { mode: 'glass' }))
-    expect(refreshCaller).not.toHaveBeenCalled()
-  })
-
-  it('shows the interface the account has', async () => {
-    vi.mocked(api.adminListUsers).mockResolvedValueOnce([{ ...rowUser, ui_mode: 'glass' }])
-    render(<MemoryRouter><AdminUserList /></MemoryRouter>)
-    expect(await screen.findByRole('combobox', { name: 'Interface for alice' })).toHaveValue('glass')
-  })
-
-  it('does not offer the interface picker to a regional admin', async () => {
-    session.caller = { id: 'a1', username: 'asha', name: 'Asha', role: 'admin', region: 'india' } as User
-    render(<MemoryRouter><AdminUserList /></MemoryRouter>)
-    await screen.findByRole('link', { name: 'Open' })
-    expect(screen.queryByRole('combobox', { name: /Interface/ })).toBeNull()
-  })
-
-  it('refreshes the signed-in user after switching their own interface', async () => {
-    vi.mocked(api.adminListUsers).mockResolvedValueOnce([{ ...superAdmin, ui_mode: 'glass' }])
-    render(<MemoryRouter><AdminUserList /></MemoryRouter>)
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Interface for root' }), { target: { value: 'ui2' } })
-    await waitFor(() => expect(refreshCaller).toHaveBeenCalledTimes(1))
-  })
 })
 
-// PD-054: in the glass UI the page is a list of users and, for the one
-// picked, a settings page; the actions are the table's.
-describe('AdminUserList in the glass UI', () => {
+describe('AdminUserList glass settings panel', () => {
   const bob: User = { id: 'u2', username: 'bob', name: 'Bob Builder', role: 'user', region: 'india', disabled: false, locked: false } as User
 
   beforeEach(() => {
     vi.clearAllMocks()
-    session.glass = true
     session.caller = null
     vi.mocked(api.adminListUsers).mockImplementation(() => Promise.resolve([rowUser, bob]))
     vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
-  afterEach(() => {
-    session.glass = false
-    vi.restoreAllMocks()
-  })
+  afterEach(() => { vi.restoreAllMocks() })
 
   const renderPage = () => render(<MemoryRouter><AdminUserList /></MemoryRouter>)
   const settings = () => screen.getByRole('region', { name: 'User settings' })

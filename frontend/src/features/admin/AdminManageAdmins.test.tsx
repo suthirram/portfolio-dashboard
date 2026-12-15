@@ -20,9 +20,8 @@ vi.mock('../../lib/api/client', () => ({
   },
 }))
 
-const session = vi.hoisted(() => ({ glass: false }))
 vi.mock('../auth/AuthContext', () => {
-  const auth = () => ({ user: { ...superAdmin, ui_revamp: session.glass, ui_mode: 'glass' as const }, loading: false, logout: vi.fn(), refresh: vi.fn() })
+  const auth = () => ({ user: { ...superAdmin, ui_revamp: true, ui_mode: 'glass' as const }, loading: false, logout: vi.fn(), refresh: vi.fn() })
   return { useAuth: auth, useAuthOptional: auth }
 })
 
@@ -33,23 +32,9 @@ beforeEach(() => {
   vi.mocked(api.adminListAdmins).mockResolvedValue([superAdmin, asha, erik])
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
-afterEach(() => {
-  session.glass = false
-  vi.restoreAllMocks()
-})
+afterEach(() => { vi.restoreAllMocks() })
 
-describe('AdminManageAdmins (current UI)', () => {
-  it('keeps the table with Demote and Move region', async () => {
-    renderPage()
-    expect(await screen.findByRole('table')).toBeInTheDocument()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Demote' })[0])
-    await waitFor(() => expect(api.adminDemoteUser).toHaveBeenCalledWith('a1'))
-  })
-})
-
-// PD-054: the same list + settings layout as Users.
-describe('AdminManageAdmins in the glass UI', () => {
-  beforeEach(() => { session.glass = true })
+describe('AdminManageAdmins', () => {
   const settings = () => screen.getByRole('region', { name: 'User settings' })
 
   it('lists the administrators without the Active / All toggle', async () => {
