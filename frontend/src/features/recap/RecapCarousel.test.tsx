@@ -60,6 +60,22 @@ describe('RecapCarousel', () => {
     expect(shell()).not.toHaveClass('is-paused')
   })
 
+  it('keeps a Space pause when the pointer leaves the card', () => {
+    render(<RecapCarousel cards={threeCards} />)
+    fireEvent.keyDown(window, { key: ' ' })
+    fireEvent.mouseEnter(shell())
+    fireEvent.pointerLeave(shell())
+    expect(shell()).toHaveClass('is-paused')
+  })
+
+  it('lets Space press a focused control instead of toggling playback', () => {
+    render(<RecapCarousel cards={threeCards} />)
+    const nextButton = screen.getByLabelText('Next card')
+    const event = fireEvent.keyDown(nextButton, { key: ' ' })
+    expect(event).toBe(true) // default (button activation) not prevented
+    expect(shell()).not.toHaveClass('is-paused')
+  })
+
   it('navigates with arrow keys and buttons within the card bounds', () => {
     render(<RecapCarousel cards={threeCards} />)
     expect(screen.getByLabelText('Previous card')).toBeDisabled()

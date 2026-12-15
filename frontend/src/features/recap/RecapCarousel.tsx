@@ -13,9 +13,19 @@ interface Origin { x: number; y: number }
 const FROM_RIGHT: Origin = { x: 88, y: 50 }
 const FROM_LEFT: Origin = { x: 12, y: 50 }
 
+// Space on a focused control must press it, not toggle playback.
+function isInteractive(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement &&
+    (target.isContentEditable || !!target.closest('button, a, input, select, textarea, [role="button"], [role="tab"]'))
+}
+
 export default function RecapCarousel({ cards }: Props) {
   const [index, setIndex] = useState(0)
-  const [paused, setPaused] = useState(false)
+  // Hover and Space pause independently, so leaving the card never cancels a
+  // keyboard pause.
+  const [hoverPaused, setHoverPaused] = useState(false)
+  const [keyPaused, setKeyPaused] = useState(false)
+  const paused = hoverPaused || keyPaused
   const [origin, setOrigin] = useState<Origin>(FROM_RIGHT)
   const shellRef = useRef<HTMLDivElement>(null)
   const lastIndex = cards.length - 1
@@ -34,9 +44,9 @@ export default function RecapCarousel({ cards }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') prev()
       else if (e.key === 'ArrowRight') next()
-      else if (e.key === ' ') {
+      else if (e.key === ' ' && !isInteractive(e.target)) {
         e.preventDefault()
-        setPaused(wasPaused => !wasPaused)
+        setKeyPaused(wasPaused => !wasPaused)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -79,7 +89,7 @@ export default function RecapCarousel({ cards }: Props) {
     shell.style.setProperty('--glare-y', `${(offsetY + 0.5) * 100}%`)
   }
   const onPointerLeave = () => {
-    setPaused(false)
+    setHoverPaused(false)
     shellRef.current?.style.setProperty('--tilt-x', '0deg')
     shellRef.current?.style.setProperty('--tilt-y', '0deg')
   }
@@ -91,7 +101,7 @@ export default function RecapCarousel({ cards }: Props) {
       <div
         ref={shellRef}
         className={`recap-shell tone-${tone}${paused ? ' is-paused' : ''}`}
-        onMouseEnter={() => setPaused(true)}
+        onMouseEnter={() => setHoverPaused(true)}
         onPointerMove={onPointerMove}
         onPointerLeave={onPointerLeave}
       >
