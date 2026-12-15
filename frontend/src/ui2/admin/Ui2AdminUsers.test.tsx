@@ -9,7 +9,7 @@ const owner = { id: 'sa1', username: 'root', name: 'Root Owner', role: 'superadm
 const europeAdmin = { id: 'a1', username: 'eve', name: 'Eve Admin', role: 'admin', region: 'europe' } as User
 const alice = {
   id: 'u1', username: 'alice', name: 'Alice Morgan', role: 'user', region: 'india',
-  locked: true, disabled: false, gold_enabled: true, premium: false, ui_mode: 'classic',
+  locked: true, disabled: false, gold_enabled: true, premium: false, ui_mode: 'glass',
 } as User
 const bob = { id: 'u2', username: 'bob', name: 'Bob Lee', role: 'user', region: 'europe', disabled: true } as User
 

@@ -16,7 +16,7 @@ const renderRoute = () => render(
 describe('InvestmentDeltaRoute', () => {
   // R33 resolved as inline: /transactions/delta redirects back for all UI modes
   // because the investment delta now lives inline on the Transactions page.
-  it.each(['classic', 'glass', 'ui2'] as const)('redirects %s back to Transactions', () => {
+  it.each(['glass', 'ui2'] as const)('redirects %s back to Transactions', () => {
     renderRoute()
     expect(screen.getByText('Transactions page')).toBeInTheDocument()
   })

@@ -13,7 +13,7 @@ const mockApi = vi.hoisted(() => ({
   deleteTransaction: vi.fn(),
 }))
 
-const mockUiMode = vi.hoisted(() => ({ mode: 'classic' as string }))
+const mockUiMode = vi.hoisted(() => ({ mode: 'glass' as string }))
 
 vi.mock('../../lib/api/client', async () => {
   const actual = await vi.importActual<typeof import('../../lib/api/client')>('../../lib/api/client')
@@ -292,10 +292,10 @@ describe('TransactionsPage pagination', () => {
 })
 
 describe('TransactionsPage ui_mode guard', () => {
-  it('re-renders without a hooks error when ui_mode changes from classic to ui2', async () => {
+  it('re-renders without a hooks error when ui_mode changes from glass to ui2', async () => {
     mockApi.listAllTransactions.mockResolvedValue(txns)
     mockApi.listHoldings.mockResolvedValue(holdings)
-    mockUiMode.mode = 'classic'
+    mockUiMode.mode = 'glass'
     const { rerender } = render(<MemoryRouter><TransactionsPage /></MemoryRouter>)
     await screen.findByText('SIP tranche')
 
@@ -304,7 +304,7 @@ describe('TransactionsPage ui_mode guard', () => {
     // remain stable — React throws if the count changes.
     mockUiMode.mode = 'ui2'
     expect(() => rerender(<MemoryRouter><TransactionsPage /></MemoryRouter>)).not.toThrow()
-    // Classic content is gone; ui2 page intro is shown instead.
+    // Glass content is gone; ui2 page intro is shown instead.
     expect(screen.queryByText('SIP tranche')).toBeNull()
   })
 })

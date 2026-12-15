@@ -128,12 +128,13 @@ it('puts Refresh and Add holding in the UI_2.0 intro, as the handoff does', () =
   fireEvent.click(intro.getByRole('button', { name: 'Refresh' }))
   expect(state.fetchPrices).toHaveBeenCalledTimes(1)
   expect(intro.getByRole('button', { name: /Add holding/ })).toBeVisible()
-  // The classic header no longer repeats them.
+  // The glass header no longer repeats them.
   expect(screen.getAllByRole('button', { name: 'Refresh' })).toHaveLength(1)
   expect(screen.getAllByRole('button', { name: /Add holding/i })).toHaveLength(1)
 })
 
-it.each(['classic', 'glass'])('keeps the existing summary entry point and header buttons in %s', mode => {
+it('keeps the existing summary entry point and header buttons in glass mode', () => {
+  const mode = 'glass'
   state.mode = mode
   mount()
   expect(screen.queryByRole('region', { name: 'Portfolio summary' })).toBeNull()
