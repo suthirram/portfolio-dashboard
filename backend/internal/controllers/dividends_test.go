@@ -62,6 +62,41 @@ func TestAdminListUserDividends_OutOfRegion404(t *testing.T) {
 	})
 }
 
+// ListDividends must return rows newest-first so the tab shows the most recent
+// dividend at the top without the user having to scroll.
+func TestListDividends_SortDescByDate(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("sort order", func(mt *mtest.T) {
+		caller := regionalAdmin("india")
+		mt.AddMockResponses(
+			mtest.CreateCursorResponse(0, mt.DB.Name()+".transactions", mtest.FirstBatch),
+			mtest.CreateCursorResponse(0, mt.DB.Name()+".holdings", mtest.FirstBatch),
+		)
+		handler := newIntegrationHandler(mt, &mockPriceFetcher{})
+		_, err := handler.ListDividends(userCtx(caller), api.ListDividendsRequestObject{Params: api.ListDividendsParams{Currency: "INR"}})
+		if err != nil {
+			t.Fatalf("ListDividends: %v", err)
+		}
+		for _, event := range mt.GetAllStartedEvents() {
+			if event.CommandName != "find" || event.Command.Lookup("find").StringValue() != "transactions" {
+				continue
+			}
+			sort := event.Command.Lookup("sort").Document()
+			if got := sort.Lookup("date").Int32(); got != -1 {
+				t.Errorf("sort.date = %d, want -1 (DESC)", got)
+			}
+			if got := sort.Lookup("created_at").Int32(); got != -1 {
+				t.Errorf("sort.created_at = %d, want -1 (DESC)", got)
+			}
+			if got := sort.Lookup("_id").Int32(); got != 1 {
+				t.Errorf("sort._id = %d, want 1 (ASC)", got)
+			}
+			return
+		}
+		t.Fatal("no find on transactions issued")
+	})
+}
+
 // No request validator enforces the enum: an unknown currency must be a 400
 // with a message, never an empty 200 that reads as "no dividends".
 func TestListDividends_BadCurrency400(t *testing.T) {
