@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, act } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { Ui2InvestmentDelta } from './Ui2InvestmentDelta'
+
+const renderDelta = (refreshKey = 0) => render(<MemoryRouter><Ui2InvestmentDelta refreshKey={refreshKey} /></MemoryRouter>)
 
 const OPEN_KEY = 'pd_u2_txn_delta_open'
 
@@ -57,14 +60,14 @@ describe('Ui2InvestmentDelta', () => {
   }
 
   it('starts collapsed and shows "Show chart" toggle', () => {
-    render(<Ui2InvestmentDelta refreshKey={0} />)
+    renderDelta()
     // Both the banner div[role=button] and inner <button> expose this text.
     expect(screen.getAllByRole('button', { name: /show chart/i }).length).toBeGreaterThan(0)
     expect(screen.queryByRole('img', { name: /Investment delta/ })).toBeNull()
   })
 
   it('opens and closes on toggle click, persisting to localStorage', async () => {
-    render(<Ui2InvestmentDelta refreshKey={0} />)
+    renderDelta()
     await openPanel()
     expect(window.localStorage?.getItem(OPEN_KEY)).toBe('1')
     await screen.findAllByRole('button', { name: /hide chart/i })
@@ -76,12 +79,12 @@ describe('Ui2InvestmentDelta', () => {
 
   it('restores saved open state from localStorage', async () => {
     window.localStorage?.setItem(OPEN_KEY, '1')
-    render(<Ui2InvestmentDelta refreshKey={0} />)
+    renderDelta()
     expect(await screen.findByRole('img', { name: /Investment delta/ })).toBeInTheDocument()
   })
 
   it('shows teaser net change with sign (positive)', async () => {
-    render(<Ui2InvestmentDelta refreshKey={0} />)
+    renderDelta()
     // 12 months x delta 1000 = net +12000
     expect(await screen.findByText(/\+₹12,000/)).toBeInTheDocument()
   })
@@ -91,21 +94,21 @@ describe('Ui2InvestmentDelta', () => {
       year: new Date().getFullYear(),
       columns: [{ column: 'INR', months: months(12).map(mo => ({ ...mo, delta: -500 })) }],
     })
-    render(<Ui2InvestmentDelta refreshKey={0} />)
+    renderDelta()
     // 12 months x delta -500 = net -6000; must display minus prefix, not bare 6,000
     expect(await screen.findByText(/−₹6,000/)).toBeInTheDocument()
     expect(screen.queryByText(/^\+/)).toBeNull()
   })
 
   it('collapsed body is inert so inner buttons are out of tab order', async () => {
-    const { container } = render(<Ui2InvestmentDelta refreshKey={0} />)
+    const { container } = renderDelta()
     expect(container.querySelector('.u2-tx-delta-body')).toHaveAttribute('inert')
     await openPanel()
     await waitFor(() => expect(container.querySelector('.u2-tx-delta-body')).not.toHaveAttribute('inert'))
   })
 
   it('charts the current year first column from the ledger after opening', async () => {
-    render(<Ui2InvestmentDelta refreshKey={0} />)
+    renderDelta()
     await openPanel()
     const year = new Date().getFullYear()
     expect(await screen.findByRole('img', { name: new RegExp(`Investment delta ${year}`) })).toBeInTheDocument()
@@ -116,7 +119,7 @@ describe('Ui2InvestmentDelta', () => {
   })
 
   it('switches column and year', async () => {
-    render(<Ui2InvestmentDelta refreshKey={0} />)
+    renderDelta()
     await openPanel()
     const year = new Date().getFullYear()
     const group = await screen.findByRole('group', { name: 'Investment delta column' })
@@ -129,17 +132,17 @@ describe('Ui2InvestmentDelta', () => {
 
   it('says when nothing was invested in the year', async () => {
     mockApi.getInvestmentDelta.mockResolvedValue({ year: 2026, columns: [] })
-    render(<Ui2InvestmentDelta refreshKey={0} />)
+    renderDelta()
     await openPanel()
     expect(await screen.findByText(/Nothing invested in/)).toBeInTheDocument()
   })
 
   it('reloads when the ledger changes', async () => {
-    render(<Ui2InvestmentDelta refreshKey={0} />)
+    renderDelta()
     // Data fetches eagerly (active: true) even while collapsed.
     await waitFor(() => expect(mockApi.getInvestmentDelta).toHaveBeenCalledTimes(1))
-    const { rerender } = render(<Ui2InvestmentDelta refreshKey={1} />)
-    await act(async () => { rerender(<Ui2InvestmentDelta refreshKey={1} />) })
+    const { rerender } = renderDelta(1)
+    await act(async () => { rerender(<MemoryRouter><Ui2InvestmentDelta refreshKey={1} /></MemoryRouter>) })
     await waitFor(() => expect(mockApi.getInvestmentDelta).toHaveBeenCalledTimes(2))
   })
 })

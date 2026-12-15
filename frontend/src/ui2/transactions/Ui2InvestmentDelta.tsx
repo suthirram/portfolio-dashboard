@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import type { MonthlyInvestment } from '../../features/history/historyShared'
 import { MIN_YEAR, PERFORMANCE_COLUMN_LABELS, PERFORMANCE_COLUMN_SYMBOL } from '../../features/history/historyShared'
 import { InvestmentDeltaChart } from '../../features/transactions/InvestmentDeltaChart'
@@ -105,6 +106,9 @@ export function Ui2InvestmentDelta({ refreshKey }: { refreshKey: number }) {
                 <strong>{year}</strong>
                 <button type="button" className="ui2-btn" aria-label="Next year"
                   disabled={year >= currentYear} onClick={() => setYear(shown => shown + 1)}>›</button>
+                {(fromHistory || months.length > 0) && (
+                  <Link to={`/recap/${year}`} className="ui2-btn" style={{ marginLeft: 4 }}>✦ Year recap</Link>
+                )}
               </div>
               {columns.length > 1 && (
                 <div className="u2-tx-delta-columns" role="group" aria-label="Investment delta column">
