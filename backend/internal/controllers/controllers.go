@@ -34,6 +34,7 @@ type Controller struct {
 	dividends    *services.DividendsService
 	tradeImport  *services.TradeImportService
 	gold         *services.GoldService // nil when Postgres is not configured (DD-003 §1) — gold routes answer 503
+	recap        *services.RecapService
 	logger       *zap.Logger
 	cookieSecure bool
 }
@@ -88,6 +89,7 @@ func newWithDeps(store *persistence.Store, priceService services.PriceFetcher, p
 		fxRefetch:    services.NewOverallRefetch(store.Overall, store.Snapshots, priceService, closer, logger),
 		dividends:    services.NewDividendsService(store.Transactions, store.Holdings, store, logger),
 		tradeImport:  services.NewTradeImportService(store.Transactions, store.Holdings, store, recomputer, logger),
+		recap:        services.NewRecapService(store, logger),
 		logger:       logger,
 		cookieSecure: cookieSecure,
 	}

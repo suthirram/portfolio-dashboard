@@ -1052,6 +1052,67 @@ components:
         error:
           type: string
 
+    # ---- /api/recap ----
+    RecapResponse:
+      type: object
+      properties:
+        year:
+          type: integer
+        currencies:
+          type: array
+          items:
+            type: string
+        by_currency:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/CurrencyRecap"
+
+    CurrencyRecap:
+      type: object
+      properties:
+        currency:
+          type: string
+        start_value:
+          type: number
+          format: double
+        end_value:
+          type: number
+          format: double
+        capital_deployed:
+          type: number
+          format: double
+        trade_count:
+          type: integer
+        new_holdings:
+          type: integer
+        dividend_income:
+          type: number
+          format: double
+        realized_pnl:
+          type: number
+          format: double
+        best_performer:
+          $ref: "#/components/schemas/HoldingPerf"
+        worst_performer:
+          $ref: "#/components/schemas/HoldingPerf"
+        xirr:
+          type: number
+          format: double
+          nullable: true
+
+    HoldingPerf:
+      type: object
+      properties:
+        script:
+          type: string
+        symbol:
+          type: string
+        currency:
+          type: string
+        pct_change:
+          type: number
+          format: double
+
     # ---- /api/history ----
 
     HistoryRegionSnapshot:

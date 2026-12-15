@@ -1,0 +1,32 @@
+recap_year:
+  get:
+    summary: Get year-in-review recap stats
+    operationId: getRecap
+    tags: [Recap]
+    parameters:
+      - name: year
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+      - name: userId
+        in: query
+        required: false
+        description: Super admin only — view another user's recap
+        schema:
+          type: string
+    responses:
+      "200":
+        description: Recap stats for the year
+        content:
+          application/json:
+            schema:
+              $ref: "../portfolio-api.yaml#/components/schemas/RecapResponse"
+      "400":
+        $ref: "../portfolio-api.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../portfolio-api.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../portfolio-api.yaml#/components/responses/Forbidden"

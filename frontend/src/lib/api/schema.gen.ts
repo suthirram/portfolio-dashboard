@@ -1382,6 +1382,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recap/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get year-in-review recap stats */
+        get: operations["getRecap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users/{id}/dividends": {
         parameters: {
             query?: never;
@@ -2555,6 +2572,39 @@ export interface components {
              * @description Annualized rate as a fraction (0.12 = 12%); null when non-convergent
              */
             xirr?: number | null;
+        };
+        HoldingPerf: {
+            script?: string;
+            symbol?: string;
+            currency?: string;
+            /** Format: double */
+            pct_change?: number;
+        };
+        CurrencyRecap: {
+            currency?: string;
+            /** Format: double */
+            start_value?: number;
+            /** Format: double */
+            end_value?: number;
+            /** Format: double */
+            capital_deployed?: number;
+            trade_count?: number;
+            new_holdings?: number;
+            /** Format: double */
+            dividend_income?: number;
+            /** Format: double */
+            realized_pnl?: number;
+            best_performer?: components["schemas"]["HoldingPerf"];
+            worst_performer?: components["schemas"]["HoldingPerf"];
+            /** Format: double */
+            xirr?: number | null;
+        };
+        RecapResponse: {
+            year?: number;
+            currencies?: string[];
+            by_currency?: {
+                [key: string]: components["schemas"]["CurrencyRecap"];
+            };
         };
     };
     responses: {
@@ -4839,6 +4889,34 @@ export interface operations {
                     "application/json": components["schemas"]["TradeImportPreview"];
                 };
             };
+        };
+    };
+    getRecap: {
+        parameters: {
+            query?: {
+                /** @description Super admin only — view another user's recap */
+                userId?: string;
+            };
+            header?: never;
+            path: {
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recap stats for the year */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecapResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     adminListUserDividends: {
