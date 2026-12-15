@@ -128,6 +128,16 @@ func (s *RecapService) Build(ctx context.Context, userId primitive.ObjectID, yea
 		}
 	}
 
+	// Ledger fallback: when no pre-year snapshot exists for a currency (new
+	// historical importer, or snapshot job never ran before this year) but
+	// there are holdings at year-end, replay each holding's ledger as-of jan1
+	// to derive a cost-basis start value. This prevents the XIRR computation
+	// from treating the entire portfolio value as a 1-year return.
+	if err := s.loadLedgerStartValues(ctx, userId, jan1, interim); err != nil {
+		retErr = err
+		return nil, err
+	}
+
 	// Compute XIRR per currency. Iterate all currencies that have any portfolio
 	// data — not just those with transactions — so buy-and-hold users (no
 	// trades in the year) still get a valid rate.
@@ -163,6 +173,39 @@ func (s *RecapService) Build(ctx context.Context, userId primitive.ObjectID, yea
 		}
 	}
 
+	// Combined XIRR: merge all per-currency flows into INR using eurInrRate,
+	// then run XIRR once. Only computed when multiple currencies exist OR any
+	// single currency has XIRR data, so the Combined tab always shows a rate.
+	{
+		var combinedFlows []cashFlow
+		var combinedSV, combinedEV float64
+		for cur := range xirrCurrencies {
+			mul := 1.0
+			if cur == domain.CurrencyEUR && eurInrRate > 0 {
+				mul = eurInrRate
+			}
+			sv := interim.startValue[cur] * mul
+			ev := interim.endValue[cur] * mul
+			combinedSV += sv
+			combinedEV += ev
+			if sv > 0 {
+				combinedFlows = append(combinedFlows, cashFlow{Date: jan1, Amount: -sv})
+			}
+			for _, f := range interim.cashFlows[cur] {
+				combinedFlows = append(combinedFlows, cashFlow{Date: f.Date, Amount: f.Amount * mul})
+			}
+		}
+		if combinedEV > 0 {
+			combinedFlows = append(combinedFlows, cashFlow{Date: dec31, Amount: combinedEV})
+		}
+		if (combinedSV > 0 || len(combinedFlows) > 0) && combinedEV > 0 {
+			if rate, ok := xirr(combinedFlows); ok {
+				pct := rate * 100
+				interim.xirr["combined"] = &pct
+			}
+		}
+	}
+
 	stats := assembleRecapStats(year, interim, eurInrRate)
 	return stats, nil
 }
@@ -187,6 +230,40 @@ func (s *RecapService) loadSnapshotValues(ctx context.Context, userId primitive.
 	if last != nil {
 		for cur, b := range last.Buckets {
 			interim.endValue[cur] = b.Current
+		}
+	}
+	return nil
+}
+
+// loadLedgerStartValues fills startValue for currencies where no pre-year
+// snapshot exists (LatestBefore returned nothing) but end-of-year holdings do.
+// It replays each holding's full ledger as-of jan1 to get the cost-basis
+// position, preventing historical importers from getting nonsense XIRR.
+func (s *RecapService) loadLedgerStartValues(ctx context.Context, userId primitive.ObjectID, jan1 time.Time, interim *recapInterim) error {
+	needsLedger := map[string]bool{}
+	for cur, ev := range interim.endValue {
+		if ev > 0 && interim.startValue[cur] == 0 {
+			needsLedger[cur] = true
+		}
+	}
+	if len(needsLedger) == 0 {
+		return nil
+	}
+	holdings, err := s.store.Holdings.ListByUser(ctx, userId)
+	if err != nil {
+		return err
+	}
+	for _, holding := range holdings {
+		if !needsLedger[holding.Currency] {
+			continue
+		}
+		txns, err := s.store.Transactions.ListByHolding(ctx, userId, holding.ID)
+		if err != nil {
+			return err
+		}
+		pos, _ := RecomputePosition(asOfLedger(txns, jan1))
+		if pos.StocksOwned > 0 && pos.AvgCostPrice > 0 {
+			interim.startValue[holding.Currency] += pos.StocksOwned * pos.AvgCostPrice
 		}
 	}
 	return nil
@@ -357,6 +434,7 @@ func assembleRecapStats(year int, interim *recapInterim, eurInrRate float64) *Re
 			NewHoldings:    interim.newHoldings,
 			BestPerformer:  combinedBest,
 			WorstPerformer: combinedWorst,
+			XIRR:           interim.xirr["combined"],
 		}
 		for _, c := range currencies {
 			mul := 1.0
