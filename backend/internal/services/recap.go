@@ -128,12 +128,25 @@ func (s *RecapService) Build(ctx context.Context, userId primitive.ObjectID, yea
 		}
 	}
 
-	// Compute XIRR per currency: prepend the Jan 1 portfolio value as an outflow
-	// and append the Dec 31 value as the terminal inflow, then run the solver.
-	for cur, flows := range interim.cashFlows {
+	// Compute XIRR per currency. Iterate all currencies that have any portfolio
+	// data — not just those with transactions — so buy-and-hold users (no
+	// trades in the year) still get a valid rate.
+	xirrCurrencies := map[string]bool{}
+	for cur := range interim.cashFlows {
+		xirrCurrencies[cur] = true
+	}
+	for cur := range interim.startValue {
+		xirrCurrencies[cur] = true
+	}
+	for cur := range interim.endValue {
+		xirrCurrencies[cur] = true
+	}
+	for cur := range xirrCurrencies {
 		sv := interim.startValue[cur]
 		ev := interim.endValue[cur]
-		if ev <= 0 {
+		flows := interim.cashFlows[cur]
+		// Need at least one outflow source: either a start value or transactions.
+		if sv <= 0 && len(flows) == 0 {
 			continue
 		}
 		allFlows := make([]cashFlow, 0, len(flows)+2)
@@ -141,7 +154,9 @@ func (s *RecapService) Build(ctx context.Context, userId primitive.ObjectID, yea
 			allFlows = append(allFlows, cashFlow{Date: jan1, Amount: -sv})
 		}
 		allFlows = append(allFlows, flows...)
-		allFlows = append(allFlows, cashFlow{Date: dec31, Amount: ev})
+		if ev > 0 {
+			allFlows = append(allFlows, cashFlow{Date: dec31, Amount: ev})
+		}
 		if rate, ok := xirr(allFlows); ok {
 			pct := rate * 100
 			interim.xirr[cur] = &pct
@@ -201,6 +216,13 @@ func (s *RecapService) loadTxnStats(ctx context.Context, userId primitive.Object
 			interim.dividendIncome[txn.Currency] += txn.Amount
 			interim.cashFlows[txn.Currency] = append(interim.cashFlows[txn.Currency],
 				cashFlow{Date: txn.Date, Amount: txn.Amount})
+		case domain.TxnOpening:
+			// Opening event = initial cost basis; treat as a buy outflow so new
+			// holdings opened during the year enter the XIRR series correctly.
+			if txn.Amount > 0 {
+				interim.cashFlows[txn.Currency] = append(interim.cashFlows[txn.Currency],
+					cashFlow{Date: txn.Date, Amount: -txn.Amount})
+			}
 		}
 	}
 	return nil
