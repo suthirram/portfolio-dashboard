@@ -50,10 +50,10 @@ describe('ShellLayout', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/history')
   })
 
-  it('renders the page alone for an account without the glass UI', () => {
-    session.user = { ...session.user, ui_revamp: false, ui_mode: 'classic' }
+  it('wraps the page in the glass shell for a glass account', () => {
+    session.user = { ...session.user, ui_revamp: true, ui_mode: 'glass' }
     renderShell()
-    expect(screen.queryByRole('complementary', { name: 'Main navigation' })).toBeNull()
+    expect(screen.getByRole('complementary', { name: 'Main navigation' })).toBeInTheDocument()
     expect(screen.getByTestId('where')).toHaveTextContent('/history')
   })
 

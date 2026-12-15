@@ -35,7 +35,7 @@ const session = vi.hoisted(() => ({ caller: null as User | null, glass: false })
 
 vi.mock('../auth/AuthContext', () => {
   const auth = () => {
-    const user = { ...(session.caller ?? superAdmin), ui_revamp: session.glass, ui_mode: session.glass ? 'glass' : 'classic' as const }
+    const user = { ...(session.caller ?? superAdmin), ui_revamp: session.glass, ui_mode: 'glass' as const }
     return { user, loading: false, logout: vi.fn(), refresh: refreshCaller }
   }
   return { useAuth: auth, useAuthOptional: auth }
@@ -91,11 +91,12 @@ describe('AdminUserList action buttons', () => {
     expect(api.adminSetUserDeltaFromHistory).toHaveBeenCalledWith('sa1', { enabled: true })
   })
 
-  // PD-059: one interface per account, picked from Classic, Glass or UI_2.0.
+  // PD-059 R26: Classic removed; picker offers Glass and UI_2.0 only.
   it('sets an account to UI_2.0 and back to Glass', async () => {
+    vi.mocked(api.adminListUsers).mockResolvedValueOnce([{ ...rowUser, ui_mode: 'glass' }])
     render(<MemoryRouter><AdminUserList /></MemoryRouter>)
     const picker = await screen.findByRole('combobox', { name: 'Interface for alice' })
-    expect(picker).toHaveValue('classic')
+    expect(picker).toHaveValue('glass')
     fireEvent.change(picker, { target: { value: 'ui2' } })
     await waitFor(() => expect(api.adminSetUserUiMode).toHaveBeenCalledWith('u1', { mode: 'ui2' }))
     // The picker is disabled while the change saves and the list reloads.
@@ -119,7 +120,7 @@ describe('AdminUserList action buttons', () => {
   })
 
   it('refreshes the signed-in user after switching their own interface', async () => {
-    vi.mocked(api.adminListUsers).mockResolvedValueOnce([{ ...superAdmin, ui_mode: 'classic' }])
+    vi.mocked(api.adminListUsers).mockResolvedValueOnce([{ ...superAdmin, ui_mode: 'glass' }])
     render(<MemoryRouter><AdminUserList /></MemoryRouter>)
     fireEvent.change(await screen.findByRole('combobox', { name: 'Interface for root' }), { target: { value: 'ui2' } })
     await waitFor(() => expect(refreshCaller).toHaveBeenCalledTimes(1))

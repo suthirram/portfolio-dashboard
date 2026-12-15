@@ -15,9 +15,9 @@ export type UiMode = User['ui_mode']
 export const UI_V2 = 'v2'
 export const UI_2 = 'ui2'
 const STORAGE_KEY = 'pd_ui'
-const ATTRIBUTE: Record<UiMode, string> = { classic: '', glass: UI_V2, ui2: UI_2 }
+const ATTRIBUTE: Partial<Record<UiMode, string>> = { glass: UI_V2, ui2: UI_2 }
 
-export const UI_MODE_LABELS: Record<UiMode, string> = { classic: 'Classic', glass: 'Glass', ui2: 'UI_2.0' }
+export const UI_MODE_LABELS: Partial<Record<UiMode, string>> = { glass: 'Glass', ui2: 'UI_2.0' }
 
 export function applyUiMode(mode: UiMode) {
   if (typeof document === 'undefined') return
@@ -47,10 +47,10 @@ export function useUiRevamp(): boolean {
 }
 
 // useUiMode is the signed-in account's interface.
-// Outside an AuthProvider (no context) → classic; signed-out session → ui2.
+// Outside an AuthProvider (no context) → glass; signed-out session → ui2.
 export function useUiMode(): UiMode {
   const auth = useAuthOptional()
-  if (auth === null) return 'classic'
+  if (auth === null) return 'glass'
   return auth.user?.ui_mode ?? 'ui2'
 }
 
@@ -61,7 +61,7 @@ export function UiModeSync() {
   const user = auth?.user
   const loading = auth?.loading ?? true
   useEffect(() => {
-    if (!loading && user) applyUiMode(user.ui_mode ?? 'classic')
+    if (!loading && user) applyUiMode(user.ui_mode ?? 'ui2')
   }, [loading, user])
   return null
 }

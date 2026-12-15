@@ -33,8 +33,6 @@ describe('ui mode', () => {
     applyUiMode('ui2')
     expect(document.documentElement.dataset.ui).toBe('ui2')
     expect(isUiV2()).toBe(false)
-    applyUiMode('classic')
-    expect(document.documentElement.dataset.ui).toBeUndefined()
   })
 
   it('applies the remembered mode at boot', () => {
@@ -61,16 +59,12 @@ describe('ui mode', () => {
     auth.value = { user: { ui_mode: 'glass' }, loading: false }
     rerender(<UiModeSync />)
     expect(document.documentElement.dataset.ui).toBe('v2')
-
-    auth.value = { user: { ui_mode: 'classic' }, loading: false }
-    rerender(<UiModeSync />)
-    expect(document.documentElement.dataset.ui).toBeUndefined()
   })
 
-  it('useUiMode: classic outside provider, ui2 for signed-out session', () => {
-    // No provider (null context) → classic so test-only renders stay unaffected.
+  it('useUiMode: glass outside provider, ui2 for signed-out session', () => {
+    // No provider (null context) → glass so test-only renders use the glass path.
     auth.value = null
-    expect(renderHook(() => useUiMode()).result.current).toBe('classic')
+    expect(renderHook(() => useUiMode()).result.current).toBe('glass')
     // Provider present, user signed out → ui2 (new default).
     auth.value = { user: null, loading: false }
     expect(renderHook(() => useUiMode()).result.current).toBe('ui2')
