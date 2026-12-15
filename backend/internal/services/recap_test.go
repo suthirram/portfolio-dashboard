@@ -421,3 +421,31 @@ func TestRecapOpeningFlowsAndLedgerFallback(t *testing.T) {
 		}
 	})
 }
+
+// TestAssembleRecapStats_UnvaluedYear pins that a year without a closing
+// snapshot does not report its opening value, so the recap shows its
+// no-history state instead of a -100% "loss".
+func TestAssembleRecapStats_UnvaluedYear(t *testing.T) {
+	newInterim := func() *recapInterim {
+		return &recapInterim{
+			startValue:      map[string]float64{"INR": 1000},
+			endValue:        map[string]float64{},
+			capitalDeployed: map[string]float64{},
+			dividendIncome:  map[string]float64{},
+			realizedPnL:     map[string]float64{},
+		}
+	}
+
+	unvalued := assembleRecapStats(2025, newInterim(), 0)
+	if len(unvalued.Currencies) != 0 || unvalued.ByCurrency["combined"] != nil {
+		t.Errorf("no closing snapshot: currencies = %v, combined = %+v; want no recap data", unvalued.Currencies, unvalued.ByCurrency["combined"])
+	}
+
+	valued := newInterim()
+	valued.endValue["INR"] = 1100
+	valued.endDate = time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
+	stats := assembleRecapStats(2025, valued, 0)
+	if inr := stats.ByCurrency["INR"]; inr == nil || inr.StartValue != 1000 || inr.EndValue != 1100 {
+		t.Errorf("valued year: INR = %+v, want start 1000, end 1100", inr)
+	}
+}

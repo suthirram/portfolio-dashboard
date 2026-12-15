@@ -373,7 +373,14 @@ func (s *RecapService) loadRealizedPnL(ctx context.Context, userId primitive.Obj
 // Per-currency performers are derived from snapshotLines; the combined view
 // converts EUR amounts to INR using eurInrRate before summing. When eurInrRate
 // is 0 (no stored rate available) the raw values are summed as a fallback.
+// Without a closing snapshot the opening value is withheld: the portfolio is
+// unvalued, and pairing it with a zero end would read as a total loss.
 func assembleRecapStats(year int, interim *recapInterim, eurInrRate float64) *RecapStats {
+	startValue := interim.startValue
+	if interim.endDate.IsZero() {
+		startValue = map[string]float64{}
+	}
+
 	bestByCur := map[string]*HoldingPerf{}
 	worstByCur := map[string]*HoldingPerf{}
 	var combinedBest, combinedWorst *HoldingPerf
@@ -384,10 +391,10 @@ func assembleRecapStats(year int, interim *recapInterim, eurInrRate float64) *Re
 		}
 		pct := (line.ClosePrice - line.AvgCost) / line.AvgCost * 100
 		perf := &HoldingPerf{Script: line.Script, Symbol: line.Symbol, Currency: line.Currency, PctChange: pct}
-		if b := bestByCur[line.Currency]; b == nil || pct > b.PctChange {
+		if best := bestByCur[line.Currency]; best == nil || pct > best.PctChange {
 			bestByCur[line.Currency] = perf
 		}
-		if w := worstByCur[line.Currency]; w == nil || pct < w.PctChange {
+		if worst := worstByCur[line.Currency]; worst == nil || pct < worst.PctChange {
 			worstByCur[line.Currency] = perf
 		}
 		if combinedBest == nil || pct > combinedBest.PctChange {
@@ -399,20 +406,20 @@ func assembleRecapStats(year int, interim *recapInterim, eurInrRate float64) *Re
 	}
 
 	seen := map[string]bool{}
-	for c := range interim.startValue {
-		seen[c] = true
+	for cur := range startValue {
+		seen[cur] = true
 	}
-	for c := range interim.endValue {
-		seen[c] = true
+	for cur := range interim.endValue {
+		seen[cur] = true
 	}
-	for c := range interim.capitalDeployed {
-		seen[c] = true
+	for cur := range interim.capitalDeployed {
+		seen[cur] = true
 	}
-	for c := range interim.dividendIncome {
-		seen[c] = true
+	for cur := range interim.dividendIncome {
+		seen[cur] = true
 	}
-	for c := range interim.realizedPnL {
-		seen[c] = true
+	for cur := range interim.realizedPnL {
+		seen[cur] = true
 	}
 	for _, line := range interim.snapshotLines {
 		seen[line.Currency] = true
@@ -420,21 +427,21 @@ func assembleRecapStats(year int, interim *recapInterim, eurInrRate float64) *Re
 
 	stats := &RecapStats{Year: year, ByCurrency: map[string]*CurrencyRecap{}}
 	var currencies []string
-	for _, c := range domain.AllCurrencies {
-		if !seen[c] {
+	for _, cur := range domain.AllCurrencies {
+		if !seen[cur] {
 			continue
 		}
-		currencies = append(currencies, c)
-		stats.ByCurrency[c] = &CurrencyRecap{
-			Currency:        c,
-			StartValue:      interim.startValue[c],
-			EndValue:        interim.endValue[c],
-			CapitalDeployed: interim.capitalDeployed[c],
-			DividendIncome:  interim.dividendIncome[c],
-			RealizedPnL:     interim.realizedPnL[c],
-			BestPerformer:   bestByCur[c],
-			WorstPerformer:  worstByCur[c],
-			XIRR:            interim.xirr[c],
+		currencies = append(currencies, cur)
+		stats.ByCurrency[cur] = &CurrencyRecap{
+			Currency:        cur,
+			StartValue:      startValue[cur],
+			EndValue:        interim.endValue[cur],
+			CapitalDeployed: interim.capitalDeployed[cur],
+			DividendIncome:  interim.dividendIncome[cur],
+			RealizedPnL:     interim.realizedPnL[cur],
+			BestPerformer:   bestByCur[cur],
+			WorstPerformer:  worstByCur[cur],
+			XIRR:            interim.xirr[cur],
 		}
 	}
 	stats.Currencies = currencies
@@ -448,16 +455,16 @@ func assembleRecapStats(year int, interim *recapInterim, eurInrRate float64) *Re
 			WorstPerformer: combinedWorst,
 			XIRR:           interim.xirr["combined"],
 		}
-		for _, c := range currencies {
+		for _, cur := range currencies {
 			mul := 1.0
-			if c == domain.CurrencyEUR && eurInrRate > 0 {
+			if cur == domain.CurrencyEUR && eurInrRate > 0 {
 				mul = eurInrRate
 			}
-			combined.StartValue += interim.startValue[c] * mul
-			combined.EndValue += interim.endValue[c] * mul
-			combined.CapitalDeployed += interim.capitalDeployed[c] * mul
-			combined.DividendIncome += interim.dividendIncome[c] * mul
-			combined.RealizedPnL += interim.realizedPnL[c] * mul
+			combined.StartValue += startValue[cur] * mul
+			combined.EndValue += interim.endValue[cur] * mul
+			combined.CapitalDeployed += interim.capitalDeployed[cur] * mul
+			combined.DividendIncome += interim.dividendIncome[cur] * mul
+			combined.RealizedPnL += interim.realizedPnL[cur] * mul
 		}
 		stats.ByCurrency["combined"] = combined
 	}
