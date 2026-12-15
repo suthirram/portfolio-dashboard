@@ -45,7 +45,7 @@
 | Create | `frontend/src/features/recap/useRecapData.ts` | data hook: fetch + loading + error states |
 | Create | `frontend/src/features/recap/RecapPage.test.tsx` | renders loading state, error state, 8 cards with fixture data |
 | Modify | `frontend/src/App.tsx` | add `/recap/:year` route behind `RequireAuth` |
-| Modify | `frontend/src/features/history/HistoryTable.tsx` | "Year recap →" link in each year-group header |
+| Modify | `frontend/src/features/transactions/InvestmentDeltaPanel.tsx` | "Year recap →" link beside year stepper; shown when `fromHistory` or months non-empty |
 
 ## PR sequence
 
@@ -750,13 +750,17 @@ it('skips xirr card when xirr is null', async () => {
 
 ### Step 3.5 — Add History entry point
 
-In `HistoryTable.tsx`, inside the year-group header row, add:
+In `InvestmentDeltaPanel.tsx`, beside the year stepper (‹ 2025 ›), add a recap link that navigates to `/recap/${year}`. Show it only when there is data for the year (`fromHistory || months.length > 0`):
 
 ```tsx
-<Link to={`/recap/${year}`} className="recap-link">Year recap →</Link>
+{(fromHistory || months.length > 0) && (
+  <Link to={`/recap/${year}`} className="btn btn-sm recap-link">
+    ✦ Year recap
+  </Link>
+)}
 ```
 
-Only shown when at least one snapshot row exists for the year (already true when the row group renders).
+The panel already owns `year` from `useInvestmentDelta`, so no new state is needed.
 
 ### Step 3.6 — Lint
 
@@ -778,7 +782,7 @@ cd frontend && npx vitest run src/features/recap/
 
 ```
 git add frontend/src/features/recap/ frontend/src/App.tsx \
-        frontend/src/features/history/HistoryTable.tsx
+        frontend/src/features/transactions/InvestmentDeltaPanel.tsx
 ```
 
 ---

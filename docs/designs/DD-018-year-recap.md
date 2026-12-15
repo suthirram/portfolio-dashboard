@@ -93,7 +93,9 @@ CSS `@keyframes` only — no animation library. Cards fade+slide in. Progress do
 
 ### 3.4 Entry point
 
-History page (`HistoryTable.tsx`): a "Year recap →" link in each year-group header row. Only shown when at least one snapshot exists for the year.
+**Investment Delta panel** (`InvestmentDeltaPanel.tsx`): a "Year recap →" link beside the year stepper (‹ 2025 ›). The panel already holds the active `year` value, so the link is a `<Link to={`/recap/${year}`}>` — no extra state. Shown only when at least one snapshot exists for the year (`fromHistory` is true or `months` is non-empty).
+
+The Dashboard summary area is a secondary entry point (future); v1 surfaces the button where the year context already lives.
 
 ### 3.5 Empty states
 
@@ -104,7 +106,7 @@ History page (`HistoryTable.tsx`): a "Year recap →" link in each year-group he
 
 * Own portfolio: any authenticated user at `/recap/:year`
 * Admin act-as: not in v1 (super admin `?userId=` only)
-* History page entry point only shown for the caller's own portfolio
+* Investment Delta entry point only shown for the caller's own portfolio (Delta panel already scopes to the caller)
 
 ## 5. No new dependencies
 

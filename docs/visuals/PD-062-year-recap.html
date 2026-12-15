@@ -343,72 +343,130 @@ body {
   text-align: center;
 }
 .entry-label strong { color: var(--fg); }
+
+/* ── Investment Delta panel stub ── */
+.delta-panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--card-bg);
+}
+.delta-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.delta-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: .02em;
+}
+.delta-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.delta-year {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 36px;
+  text-align: center;
+}
+.btn-stepper {
+  background: var(--subtle);
+  border: none;
+  color: var(--muted);
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-stepper:disabled { opacity: .3; cursor: default; }
+.delta-chart-stub {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 20px 16px 0;
+  height: 140px;
+}
+.chart-bar {
+  flex: 1;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 3px 3px 0 0;
+  min-height: 4px;
+}
+.chart-bar.loss {
+  background: color-mix(in srgb, var(--loss) 50%, transparent);
+}
+.chart-months {
+  display: flex;
+  gap: 6px;
+  padding: 6px 16px 14px;
+}
+.chart-months span {
+  flex: 1;
+  text-align: center;
+  font-size: 10px;
+  color: var(--muted);
+}
 </style>
 
-<!-- ── History page (entry point) ── -->
+<!-- ── Transactions page — Investment Delta panel (entry point) ── -->
 <div class="app">
   <div class="topbar">
     <div class="breadcrumb">
       <a href="#">Portfolio</a>
       <span class="sep">›</span>
-      <span>History</span>
+      <span>Transactions</span>
     </div>
   </div>
 
   <section class="history-section">
-    <h2>Portfolio History</h2>
-    <div style="overflow-x: auto">
-      <table class="history-table">
-        <thead>
-          <tr>
-            <th>Month</th>
-            <th>INR Invested</th>
-            <th>INR Current</th>
-            <th>Change</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr class="year-row">
-            <td colspan="4">2025 — 12 months</td>
-            <td><button class="recap-link" onclick="openRecap()">✦ Year recap</button></td>
-          </tr>
-          <tr>
-            <td>Dec 2025</td>
-            <td>₹14,20,000</td>
-            <td class="gain-text">₹18,64,000</td>
-            <td class="gain-text">+31.3%</td>
-            <td></td>
-          </tr>
-          <tr>
-            <td>Nov 2025</td>
-            <td>₹14,20,000</td>
-            <td class="gain-text">₹17,90,000</td>
-            <td class="gain-text">+26.1%</td>
-            <td></td>
-          </tr>
-          <tr>
-            <td>Oct 2025</td>
-            <td>₹13,00,000</td>
-            <td class="loss-text">₹12,70,000</td>
-            <td class="loss-text">−2.3%</td>
-            <td></td>
-          </tr>
-          <tr class="year-row">
-            <td colspan="4">2024 — 12 months</td>
-            <td><span class="recap-link" style="opacity:.45;cursor:default">✦ Year recap</span></td>
-          </tr>
-          <tr>
-            <td>Dec 2024</td>
-            <td>₹9,80,000</td>
-            <td class="gain-text">₹11,20,000</td>
-            <td class="gain-text">+14.3%</td>
-            <td></td>
-          </tr>
-        </tbody>
-      </table>
+    <h2>Transactions</h2>
+
+    <!-- Investment Delta panel stub -->
+    <div class="delta-panel">
+      <div class="delta-header">
+        <span class="delta-title">▲ Investment delta · 2025</span>
+        <div class="delta-controls">
+          <button class="btn-stepper" aria-label="Previous year">‹</button>
+          <span class="delta-year">2025</span>
+          <button class="btn-stepper" aria-label="Next year" disabled>›</button>
+          <button class="recap-link" onclick="openRecap()">✦ Year recap</button>
+        </div>
+      </div>
+      <div class="delta-chart-stub">
+        <div class="chart-bar" style="height:55%"></div>
+        <div class="chart-bar" style="height:70%"></div>
+        <div class="chart-bar" style="height:48%"></div>
+        <div class="chart-bar" style="height:90%"></div>
+        <div class="chart-bar loss" style="height:35%"></div>
+        <div class="chart-bar" style="height:62%"></div>
+        <div class="chart-bar" style="height:78%"></div>
+        <div class="chart-bar" style="height:85%"></div>
+        <div class="chart-bar loss" style="height:28%"></div>
+        <div class="chart-bar" style="height:95%"></div>
+        <div class="chart-bar" style="height:72%"></div>
+        <div class="chart-bar" style="height:88%"></div>
+      </div>
+      <div class="chart-months">
+        <span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span>
+        <span>May</span><span>Jun</span><span>Jul</span><span>Aug</span>
+        <span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span>
+      </div>
     </div>
-    <p class="entry-label">↑ Click <strong>✦ Year recap</strong> on a year row to see the animated recap</p>
+
+    <p class="entry-label">↑ Click <strong>✦ Year recap</strong> beside the year stepper to open the recap</p>
   </section>
 </div>
 
