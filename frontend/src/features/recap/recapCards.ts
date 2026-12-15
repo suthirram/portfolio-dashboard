@@ -80,7 +80,7 @@ export function buildCards(recap: CurrencyRecap): CardProps[] {
       index: cards.length,
       label: 'Star performer',
       value: best.script!,
-      subLabel: `+${(best.pct_change ?? 0).toFixed(1)}% return`,
+      subLabel: `${(best.pct_change ?? 0) >= 0 ? '+' : ''}${(best.pct_change ?? 0).toFixed(1)}% return`,
       color: 'gain',
     })
   }

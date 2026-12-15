@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, useSearchParams, Link } from 'react-router-dom'
 import { useRecapData } from './useRecapData'
 import RecapCurrencyTabs from './RecapCurrencyTabs'
 import RecapCarousel from './RecapCarousel'
@@ -8,8 +8,10 @@ import { buildCards } from './recapCards'
 
 export default function RecapPage() {
   const { year } = useParams<{ year: string }>()
+  const [searchParams] = useSearchParams()
   const yearNum = parseInt(year ?? '0', 10)
-  const { data, loading, error } = useRecapData(yearNum)
+  const userId = searchParams.get('userId') ?? undefined
+  const { data, loading, error } = useRecapData(yearNum, userId)
   const [activeCurrency, setActiveCurrency] = useState('combined')
 
   const handleTabSelect = (currency: string) => {
@@ -52,7 +54,7 @@ export default function RecapPage() {
 
 const overlay: CSSProperties = {
   position: 'fixed', inset: 0, zIndex: 100,
-  background: 'var(--bg)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+  background: 'var(--bg-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center',
   overflowY: 'auto',
 }
 const container: CSSProperties = {

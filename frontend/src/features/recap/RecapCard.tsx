@@ -23,8 +23,8 @@ export default function RecapCard({ card }: Props) {
             <BarChart data={card.chartData} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
               <Tooltip
                 contentStyle={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12 }}
-                formatter={(val: number) => [val.toLocaleString('en-IN', { maximumFractionDigits: 0 }), 'Value']}
-                labelFormatter={(label: number) => `Year ${label}`}
+                formatter={(val: unknown) => [Number(val).toLocaleString('en-IN', { maximumFractionDigits: 0 }), 'Value']}
+                labelFormatter={(label: unknown) => `Year ${label}`}
               />
               <Bar dataKey="value" fill="var(--accent)" radius={[2, 2, 0, 0]} />
             </BarChart>

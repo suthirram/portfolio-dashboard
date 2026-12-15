@@ -244,7 +244,8 @@ export const api = {
   adminListAdmins:      () => request<User[]>('GET', '/admin/admins'),
 
   // Year in Review (PD-062).
-  getRecap: (year: number) => request<RecapResponse>('GET', `/recap/${year}`),
+  getRecap: (year: number, userId?: string) =>
+    request<RecapResponse>('GET', `/recap/${year}${userId ? `?userId=${userId}` : ''}`),
 }
 
 // ---- History types ----

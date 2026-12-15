@@ -10,18 +10,18 @@ interface RecapState {
   error: string | null
 }
 
-export function useRecapData(year: number): RecapState {
+export function useRecapData(year: number, userId?: string): RecapState {
   const [state, setState] = useState<RecapState>({ data: null, loading: true, error: null })
 
   useEffect(() => {
     setState({ data: null, loading: true, error: null })
-    api.getRecap(year)
+    api.getRecap(year, userId)
       .then(data => setState({ data, loading: false, error: null }))
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : 'Failed to load recap'
         setState({ data: null, loading: false, error: msg })
       })
-  }, [year])
+  }, [year, userId])
 
   return state
 }
