@@ -5,6 +5,7 @@ import { useRecapData } from './useRecapData'
 import RecapCurrencyTabs from './RecapCurrencyTabs'
 import RecapCarousel from './RecapCarousel'
 import { buildCards } from './recapCards'
+import './recap.css'
 
 export default function RecapPage() {
   const { year } = useParams<{ year: string }>()
@@ -19,12 +20,12 @@ export default function RecapPage() {
   }
 
   const cards = data?.by_currency?.[activeCurrency]
-    ? buildCards(data.by_currency[activeCurrency])
+    ? buildCards(data.by_currency[activeCurrency], yearNum)
     : []
 
   return (
     <div style={overlay}>
-      <div style={container}>
+      <div className="recap-page" style={container}>
         <div style={header}>
           <Link to="/transactions" style={backLink}>← Back</Link>
           <h1 style={title}>{yearNum} · Year in Review</h1>
@@ -54,11 +55,13 @@ export default function RecapPage() {
 
 const overlay: CSSProperties = {
   position: 'fixed', inset: 0, zIndex: 100,
-  background: 'var(--bg-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+  background: 'var(--bg-primary)', display: 'flex',
   overflowY: 'auto',
 }
+// margin: auto centres within the flex overlay but, unlike align-items:
+// center, lets overflow grow downward so the header stays reachable.
 const container: CSSProperties = {
-  width: '100%', maxWidth: 600, padding: '32px 16px',
+  width: '100%', maxWidth: 600, padding: '32px 16px', margin: 'auto',
   display: 'flex', flexDirection: 'column', alignItems: 'center',
 }
 const header: CSSProperties = {

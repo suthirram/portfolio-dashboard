@@ -1,52 +1,51 @@
-import type { CSSProperties } from 'react'
 import type { CardProps } from './recapCards'
-import { BarChart, Bar, ResponsiveContainer, Tooltip } from 'recharts'
+import AnimatedValue from './AnimatedValue'
+import RecapGraphic from './RecapGraphic'
 
 interface Props {
   card: CardProps
+  position: 'past' | 'active' | 'future'
 }
 
-export default function RecapCard({ card }: Props) {
-  const color =
-    card.color === 'gain' ? 'var(--green)' :
-    card.color === 'loss' ? 'var(--red)' :
-    'var(--text)'
+export default function RecapCard({ card, position }: Props) {
+  const colorClass = card.color === 'gain' ? 'gain' : card.color === 'loss' ? 'loss' : card.color === 'gold' ? 'gold' : ''
+  const tone = colorClass ? ` ${colorClass}` : ''
+  const active = position === 'active'
 
   return (
-    <div style={wrap}>
-      <p style={labelStyle}>{card.label}</p>
-      <p style={{ ...valueStyle, color }}>{card.value}</p>
-      <p style={subStyle}>{card.subLabel}</p>
-      {card.chartData && (
-        <div style={{ width: '100%', height: 120, marginTop: 16 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={card.chartData} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
-              <Tooltip
-                contentStyle={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12 }}
-                formatter={(val: unknown) => [Number(val).toLocaleString('en-IN', { maximumFractionDigits: 0 }), 'Value']}
-                labelFormatter={(label: unknown) => `Year ${label}`}
-              />
-              <Bar dataKey="value" fill="var(--accent)" radius={[2, 2, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+    <div className={`recap-card ${position}`} data-index={card.index} aria-hidden={!active}>
+      {/* Mount graphics only while active so their entrance animations replay. */}
+      {card.kind && <div className="card-graphic">{active && <RecapGraphic kind={card.kind} metric={card.metric} />}</div>}
+      <div className="card-label">{card.label}</div>
+      <div className={`card-value${tone}${/\d/.test(card.value) ? '' : ' is-text'}`}>
+        <AnimatedValue value={card.value} active={active} />
+      </div>
+      <div className={`card-accent-bar${tone}`} />
+      <div className={`card-sublabel${tone}`}>{card.subLabel}</div>
+      {card.chartData && card.chartData.length > 0 && (
+        <CompoundChart data={card.chartData} />
       )}
     </div>
   )
 }
 
-const wrap: CSSProperties = {
-  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-  padding: '32px 24px', textAlign: 'center', width: '100%',
-}
-const labelStyle: CSSProperties = {
-  fontSize: 13, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
-  color: 'var(--text-muted)', marginBottom: 8,
-}
-const valueStyle: CSSProperties = {
-  fontSize: 'clamp(2rem, 8vw, 4rem)', fontWeight: 800, lineHeight: 1.1,
-  marginBottom: 8, wordBreak: 'break-word',
-}
-const subStyle: CSSProperties = {
-  fontSize: 14, color: 'var(--text-secondary)',
+function CompoundChart({ data }: { data: Array<{ year: number; value: number }> }) {
+  const max = Math.max(...data.map(point => point.value), 1)
+  const milestones = new Set([5, 10, 15, 20])
+  return (
+    <div className="compound-chart" aria-label="20-year compounding projection">
+      <div className="comp-bars">
+        {data.map((point, i) => (
+          <div
+            key={point.year}
+            className={`comp-bar${milestones.has(point.year) ? ' milestone' : ''}`}
+            style={{ height: `${(point.value / max) * 100}%`, animationDelay: `${0.35 + i * 0.03}s` }}
+          />
+        ))}
+      </div>
+      <div className="comp-axis">
+        <span>Y1</span><span>Y5</span><span>Y10</span><span>Y15</span><span>Y20</span>
+      </div>
+    </div>
+  )
 }

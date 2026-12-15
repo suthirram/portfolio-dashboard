@@ -112,7 +112,16 @@ features/recap/
 
 ### 3.3 Animation
 
-CSS `@keyframes` only — no animation library. Cards fade+slide in. Progress dots at bottom. Left/right arrow keys and swipe advance/retreat. No autoplay. Tab switch triggers a brief fade-reset on the carousel.
+CSS `@keyframes` only — no animation library. Tab switch remounts the carousel, resetting it to card 1.
+
+**Story-style playback (owner decision, 2026-12-15 — supersedes the original "no autoplay"):**
+
+* A segmented progress bar sits at the top of the card, one segment per card. The active segment fills over 5 s; its `animationend` advances to the next card. Playback stops on the last card.
+* Hover over the card or press Space to pause (the fill freezes in place); leaving or pressing Space again resumes. This is the WCAG 2.2.2 pause control.
+* Left/right arrow keys, the ‹ › buttons, the dots, and tapping the card (left third = back, elsewhere = forward) navigate manually.
+* The incoming card opens with a circular reveal from the tap point (or from the side it comes from), and each card has its own animated graphic and count-up value.
+* With `prefers-reduced-motion`, the reveal, tilt, graphics and count-up are off. The progress bar (a linear fill, not motion) and autoplay remain, so hover/Space still pause.
+* When the final card is the SIP projection (INR/EUR tabs), a synthesised champagne-pop sound plays and money bags burst once from the bottom-left. The Combined tab's final card has no sound or burst.
 
 ### 3.4 Entry point
 

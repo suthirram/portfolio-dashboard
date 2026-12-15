@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react'
 import type { components } from '../../lib/api/schema.gen'
 
 type RecapResponse = components['schemas']['RecapResponse']
@@ -20,17 +19,17 @@ export default function RecapCurrencyTabs({ stats, active, onSelect }: Props) {
   const tabs = ['combined', ...(stats.currencies ?? [])]
 
   return (
-    <div style={bar} role="tablist">
+    <div className="currency-tabs" role="tablist" aria-label="Currency">
       {tabs.map(tab => {
         if (tab !== 'combined' && !hasData(stats.by_currency, tab)) return null
         return (
           <button
             key={tab}
-            role="tab"
             type="button"
+            role="tab"
             aria-selected={tab === active}
+            className={`currency-tab${tab === active ? ' active' : ''}`}
             onClick={() => onSelect(tab)}
-            style={{ ...tabBtn, ...(tab === active ? activeTabBtn : {}) }}
           >
             {tab === 'combined' ? 'Combined' : tab}
           </button>
@@ -38,16 +37,4 @@ export default function RecapCurrencyTabs({ stats, active, onSelect }: Props) {
       })}
     </div>
   )
-}
-
-const bar: CSSProperties = {
-  display: 'flex', gap: 4, padding: '0 0 16px',
-}
-const tabBtn: CSSProperties = {
-  padding: '6px 16px', borderRadius: 999, border: '1px solid var(--border)',
-  background: 'transparent', cursor: 'pointer', fontSize: 13, fontWeight: 500,
-  color: 'var(--text-secondary)',
-}
-const activeTabBtn: CSSProperties = {
-  background: 'var(--accent)', border: '1px solid var(--accent)', color: '#fff',
 }
