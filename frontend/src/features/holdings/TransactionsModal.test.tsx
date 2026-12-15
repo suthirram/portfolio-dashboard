@@ -5,7 +5,7 @@ import { api } from '../../lib/api/client'
 import TransactionsModal from './TransactionsModal'
 import { useUiMode } from '../../lib/uiMode'
 
-vi.mock('../../lib/uiMode', () => ({ useUiMode: vi.fn(() => 'classic') }))
+vi.mock('../../lib/uiMode', () => ({ useUiMode: vi.fn(() => 'glass') }))
 
 vi.mock('../../lib/api/client', () => ({
   api: {
@@ -25,7 +25,7 @@ const holding = {
 describe('TransactionsModal numeric input', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useUiMode).mockReturnValue('classic')
+    vi.mocked(useUiMode).mockReturnValue('glass')
     vi.mocked(api.listTransactions).mockResolvedValue([])
   })
 
@@ -161,7 +161,7 @@ describe('TransactionsModal numeric input', () => {
       expect.objectContaining({ type: 'opening', realized_seed: -8.5 }), undefined)
   })
 
-  it('rejects a cleared date in the Classic editor', async () => {
+  it('rejects a cleared date in the glass editor', async () => {
     const { container } = render(<TransactionsModal holding={holding} onClose={() => {}} onChanged={() => {}} />)
     fireEvent.change(container.querySelector('input[type="date"]')!, { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: /Add transaction/ }))
@@ -232,7 +232,7 @@ describe('TransactionsModal numeric input', () => {
     await waitFor(() => expect(api.listTransactions).toHaveBeenCalledWith('holding-1', 'second'))
   })
 
-  it('keeps the Classic editor open while deletion is pending', async () => {
+  it('keeps the glass editor open while deletion is pending', async () => {
     vi.mocked(api.listTransactions).mockResolvedValue([
       { id: 'event-1', type: 'buy', date: '2026-01-05', quantity: 1, amount: 100 },
     ])

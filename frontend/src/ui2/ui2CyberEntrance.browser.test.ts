@@ -80,7 +80,8 @@ describe.skipIf(!browser)('UI_2.0 Cyber entrance in Chromium', () => {
     } finally { await page.close() }
   })
 
-  it.each(['classic', 'glass'])('leaves the %s interface without a UI_2.0 entrance', async mode => {
+  it('leaves the glass interface without a UI_2.0 entrance', async () => {
+    const mode = 'glass'
     const page = await preview({ mode })
     try {
       expect(await page.locator('.ui2-shell').count()).toBe(0)

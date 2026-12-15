@@ -76,7 +76,8 @@ it('selecting a sector entry opens the sector grouping and focuses its heading',
   expect(screen.getByRole('tab', { name: /Holdings/ })).toHaveAttribute('aria-selected', 'true')
 })
 
-it.each(['classic', 'glass'])('keeps existing row actions in %s', mode => {
+it('keeps existing row actions in glass mode', () => {
+  const mode = 'glass'
   state.mode = mode
   mount()
   expect(screen.getAllByRole('button', { name: 'Edit Twin' })).toHaveLength(2)

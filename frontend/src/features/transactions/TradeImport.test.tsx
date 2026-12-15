@@ -4,7 +4,7 @@ import { ApiError } from '../../lib/api/client'
 import type { Holding } from '../../types'
 
 const mockApi = vi.hoisted(() => ({ previewTradeImport: vi.fn(), importTrades: vi.fn() }))
-const mockUiMode = vi.hoisted(() => ({ mode: 'classic' as string }))
+const mockUiMode = vi.hoisted(() => ({ mode: 'glass' as string }))
 
 vi.mock('../../lib/api/client', async () => {
   const actual = await vi.importActual<typeof import('../../lib/api/client')>('../../lib/api/client')
@@ -37,7 +37,7 @@ const ready = { counts: { ready: 2, replace: 1, covered: 0, invalid: 0, total: 3
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockUiMode.mode = 'classic'
+  mockUiMode.mode = 'glass'
   mockApi.previewTradeImport.mockResolvedValueOnce(needsLg).mockResolvedValueOnce(ready)
   mockApi.importTrades.mockResolvedValue({ imported: 2, replaced: 1, covered: 0, created_holdings: 1 })
 })
@@ -95,17 +95,17 @@ describe('TradeImportModal', () => {
 })
 
 describe('TradeImportModal ui_mode guard', () => {
-  it('re-renders without a hooks error when ui_mode changes from classic to ui2', async () => {
-    mockUiMode.mode = 'classic'
+  it('re-renders without a hooks error when ui_mode changes from glass to ui2', async () => {
+    mockUiMode.mode = 'glass'
     const { rerender } = renderModal()
     expect(screen.getByText(/dates read as/)).toBeInTheDocument()
 
     // Simulate account flipping to ui2 while modal is open.
-    // Classic hooks in ClassicTradeImportModal must stay stable — React
+    // Glass hooks in ClassicTradeImportModal must stay stable — React
     // throws if the hook count changes across re-renders.
     mockUiMode.mode = 'ui2'
     expect(() => rerender(<TradeImportModal holdings={holdings} onClose={vi.fn()} onImported={vi.fn()} />)).not.toThrow()
-    // Classic dialog landmark is gone; ui2 path took over.
+    // Glass dialog landmark is gone; ui2 path took over.
     expect(screen.queryByRole('dialog', { name: 'Import trades' })).toBeNull()
   })
 })

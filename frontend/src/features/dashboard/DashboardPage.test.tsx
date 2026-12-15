@@ -11,7 +11,7 @@ const dashboard = vi.hoisted(() => ({
   enriched: [] as unknown[],
   summary: null as unknown,
   uiRevamp: false,
-  uiMode: 'classic' as string,
+  uiMode: 'glass' as string,
   xirr: null as unknown,
   summaryProps: null as null | { computedDayChangeInr?: GroupDayChange | null; computedDayChangeEur?: GroupDayChange | null },
 }))
@@ -244,7 +244,7 @@ describe('DashboardPage in UI_2.0', () => {
   }
 
   afterEach(() => {
-    dashboard.uiMode = 'classic'
+    dashboard.uiMode = 'glass'
     dashboard.xirr = null
     dashboard.holdings = []
     dashboard.enriched = []

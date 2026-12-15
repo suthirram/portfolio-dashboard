@@ -519,12 +519,11 @@ describe('HoldingsByCurrency ui2Panel mode', () => {
     expect(screen.getByText(/1 of 2 holdings/)).toBeInTheDocument()
   })
 
-  it('does not render the panel wrapper in classic mode', () => {
+  it('does not render the panel wrapper without ui2Panel prop', () => {
     render(<HoldingsByCurrency
       holdings={twoHoldings} loading={false} onEdit={noop} onDelete={noop}
     />)
     expect(screen.queryByRole('region', { name: 'Holdings' })).not.toBeInTheDocument()
-    // Classic stat block present
     expect(screen.getByText(/Cost \(INR\)/)).toBeInTheDocument()
   })
 })
