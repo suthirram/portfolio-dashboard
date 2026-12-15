@@ -20,13 +20,24 @@
   align-items: center;
 }
 
+/* The native arrow hugs the right edge with no padding; draw a theme-coloured
+   chevron instead and reserve matching space for it. */
 :root[data-ui="ui2"] .u2h-month-select {
+  -webkit-appearance: none;
+  appearance: none;
   border: 1px solid var(--u2-border);
-  background: var(--u2-panel);
+  background-color: var(--u2-panel);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--u2-text) 50%),
+    linear-gradient(135deg, var(--u2-text) 50%, transparent 50%);
+  background-position: calc(100% - 20px) 50%, calc(100% - 15px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
   color: var(--u2-text);
   border-radius: 6px;
   font: 700 15px var(--u2-font);
-  padding: 10px 15px;
+  padding: 10px 38px 10px 15px;
+  cursor: pointer;
 }
 
 :root[data-ui="ui2"] .u2h-controls {
