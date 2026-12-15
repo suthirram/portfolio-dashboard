@@ -328,3 +328,86 @@ func TestRecapLoadSnapshotValues_StaleStart(t *testing.T) {
 		})
 	}
 }
+
+// TestRecapOpeningFlowsAndLedgerFallback pins two flow rules: an opening event
+// effective inside the year is new money (an outflow on its effective date)
+// while an unset or earlier one is already in the Jan 1 value; and a currency
+// sold out during the year still gets its Jan 1 cost basis from the ledger.
+func TestRecapOpeningFlowsAndLedgerFallback(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	jan1 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	dec31 := time.Date(2025, 12, 31, 23, 59, 59, 0, time.UTC)
+	txnDoc := func(userId, holdingId primitive.ObjectID, txnType string, quantity, amount float64, date time.Time, openingDate *time.Time) bson.D {
+		doc := bson.D{
+			{Key: "_id", Value: primitive.NewObjectID()},
+			{Key: "user_id", Value: userId},
+			{Key: "holding_id", Value: holdingId},
+			{Key: "type", Value: txnType},
+			{Key: "quantity", Value: quantity},
+			{Key: "amount", Value: amount},
+			{Key: "currency", Value: "INR"},
+			{Key: "date", Value: primitive.NewDateTimeFromTime(date)},
+		}
+		if openingDate != nil {
+			doc = append(doc, bson.E{Key: "opening_date", Value: primitive.NewDateTimeFromTime(*openingDate)})
+		}
+		return doc
+	}
+
+	mt.Run("only in-year openings become outflows", func(mt *mtest.T) {
+		userId := primitive.NewObjectID()
+		june := time.Date(2025, 6, 10, 0, 0, 0, 0, time.UTC)
+		created := time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC)
+		ns := mt.DB.Name() + ".transactions"
+		mt.AddMockResponses(
+			mtest.CreateCursorResponse(0, ns, mtest.FirstBatch,
+				txnDoc(userId, primitive.NewObjectID(), "opening", 10, 5000, june, &june),
+				txnDoc(userId, primitive.NewObjectID(), "opening", 10, 9000, created, nil),
+			),
+		)
+		svc := NewRecapService(persistence.New(mt.DB), zap.NewNop())
+		interim := &recapInterim{
+			capitalDeployed: map[string]float64{},
+			dividendIncome:  map[string]float64{},
+			cashFlows:       map[string][]cashFlow{},
+		}
+		if err := svc.loadTxnStats(context.Background(), userId, jan1, dec31, interim); err != nil {
+			t.Fatalf("loadTxnStats: %v", err)
+		}
+		flows := interim.cashFlows["INR"]
+		if len(flows) != 1 || flows[0].Amount != -5000 || !flows[0].Date.Equal(june) {
+			t.Errorf("INR flows = %+v, want one -5000 outflow on %s (unset opening excluded)", flows, june)
+		}
+	})
+
+	mt.Run("sold-out currency gets its Jan 1 basis", func(mt *mtest.T) {
+		userId := primitive.NewObjectID()
+		holdingId := primitive.NewObjectID()
+		mt.AddMockResponses(
+			mtest.CreateCursorResponse(0, mt.DB.Name()+".holdings", mtest.FirstBatch, bson.D{
+				{Key: "_id", Value: holdingId},
+				{Key: "user_id", Value: userId},
+				{Key: "script", Value: "TCS"},
+				{Key: "currency", Value: "INR"},
+			}),
+			mtest.CreateCursorResponse(0, mt.DB.Name()+".transactions", mtest.FirstBatch,
+				txnDoc(userId, holdingId, "buy", 10, 1000, time.Date(2023, 5, 1, 0, 0, 0, 0, time.UTC), nil),
+				txnDoc(userId, holdingId, "sell", 10, 1300, time.Date(2025, 4, 1, 0, 0, 0, 0, time.UTC), nil),
+			),
+		)
+		svc := NewRecapService(persistence.New(mt.DB), zap.NewNop())
+		interim := &recapInterim{
+			startValue: map[string]float64{},
+			endValue:   map[string]float64{},
+			cashFlows: map[string][]cashFlow{
+				"INR": {{Date: time.Date(2025, 4, 1, 0, 0, 0, 0, time.UTC), Amount: 1300}},
+			},
+		}
+		if err := svc.loadLedgerStartValues(context.Background(), userId, jan1, interim); err != nil {
+			t.Fatalf("loadLedgerStartValues: %v", err)
+		}
+		if interim.startValue["INR"] != 1000 {
+			t.Errorf("startValue[INR] = %.0f, want 1000 (cost basis held on Jan 1)", interim.startValue["INR"])
+		}
+	})
+}

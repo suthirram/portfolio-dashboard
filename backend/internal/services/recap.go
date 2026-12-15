@@ -237,9 +237,16 @@ func (s *RecapService) loadSnapshotValues(ctx context.Context, userId primitive.
 // It replays each holding's full ledger as-of jan1 to get the cost-basis
 // position, preventing historical importers from getting nonsense XIRR.
 func (s *RecapService) loadLedgerStartValues(ctx context.Context, userId primitive.ObjectID, jan1 time.Time, interim *recapInterim) error {
+	// A currency sold out during the year has no closing value but still needs
+	// its Jan 1 basis, or its sale proceeds would have no matching outflow.
 	needsLedger := map[string]bool{}
-	for cur, ev := range interim.endValue {
-		if ev > 0 && interim.startValue[cur] == 0 {
+	for cur, endValue := range interim.endValue {
+		if endValue > 0 && interim.startValue[cur] == 0 {
+			needsLedger[cur] = true
+		}
+	}
+	for cur, flows := range interim.cashFlows {
+		if len(flows) > 0 && interim.startValue[cur] == 0 {
 			needsLedger[cur] = true
 		}
 	}
@@ -293,9 +300,13 @@ func (s *RecapService) loadTxnStats(ctx context.Context, userId primitive.Object
 			interim.dividendIncome[txn.Currency] += txn.Amount
 			interim.cashFlows[txn.Currency] = append(interim.cashFlows[txn.Currency],
 				cashFlow{Date: txn.Date, Amount: txn.Amount})
-			// TxnOpening is intentionally excluded: its cost is already captured by
-			// startValue (snapshot-based market value at start of year). Including it
-			// would double-count for existing holdings and produce negative XIRR.
+		case domain.TxnOpening:
+			// Only an opening effective within the year is new money; an earlier
+			// or unset one is already in the Jan 1 value (same rule as asOfLedger).
+			if openingOnOrAfter(txn, from) {
+				interim.cashFlows[txn.Currency] = append(interim.cashFlows[txn.Currency],
+					cashFlow{Date: domain.UTCDate(*txn.OpeningDate), Amount: -txn.Amount})
+			}
 		}
 	}
 	return nil
