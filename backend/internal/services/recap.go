@@ -103,7 +103,7 @@ func (s *RecapService) Build(ctx context.Context, userId primitive.ObjectID, yea
 	g.Go(func() error { return s.loadSnapshotValues(gCtx, userId, jan1, dec31, interim) })
 	g.Go(func() error { return s.loadTxnStats(gCtx, userId, jan1, dec31, interim) })
 	g.Go(func() error { return s.loadNewHoldings(gCtx, userId, jan1, dec31, interim) })
-	g.Go(func() error { return s.loadPerformers(gCtx, userId, jan1Next, interim) })
+	g.Go(func() error { return s.loadPerformers(gCtx, userId, jan1, dec31, interim) })
 
 	if err := g.Wait(); err != nil {
 		retErr = err
@@ -116,7 +116,15 @@ func (s *RecapService) Build(ctx context.Context, userId primitive.ObjectID, yea
 		return nil, err
 	}
 
-	stats := assembleRecapStats(year, interim)
+	// Load the last stored EUR→INR rate for the year for combined FX conversion.
+	var eurInrRate float64
+	if s.store.Overall != nil {
+		if day, err := s.store.Overall.LatestBefore(ctx, userId, jan1Next); err == nil && day.EurInr != nil {
+			eurInrRate = *day.EurInr
+		}
+	}
+
+	stats := assembleRecapStats(year, interim, eurInrRate)
 	return stats, nil
 }
 
@@ -177,10 +185,12 @@ func (s *RecapService) loadNewHoldings(ctx context.Context, userId primitive.Obj
 	return nil
 }
 
-// loadPerformers loads the last snapshot before nextJan1 (the last snapshot of
-// the year) and stores its lines for performer computation in assembleRecapStats.
-func (s *RecapService) loadPerformers(ctx context.Context, userId primitive.ObjectID, nextJan1 time.Time, interim *recapInterim) error {
-	snap, err := s.store.Snapshots.LatestBefore(ctx, userId, nextJan1)
+// loadPerformers loads the last snapshot within the year window [from, to] and
+// stores its lines for performer computation in assembleRecapStats. Using the
+// bounded range prevents a previous-year snapshot from seeding performers when
+// no snapshot exists for the requested year (DD-018 §3.5).
+func (s *RecapService) loadPerformers(ctx context.Context, userId primitive.ObjectID, from, to time.Time, interim *recapInterim) error {
+	snap, err := s.store.Snapshots.LastInRange(ctx, userId, from, to)
 	if err == persistence.ErrNotFound {
 		return nil
 	}
@@ -220,9 +230,10 @@ func (s *RecapService) loadRealizedPnL(ctx context.Context, userId primitive.Obj
 }
 
 // assembleRecapStats builds RecapStats from the populated interim data.
-// Per-currency performers are derived from snapshotLines; combined sums all
-// currencies without FX conversion in v1 (amounts are mixed-currency totals).
-func assembleRecapStats(year int, interim *recapInterim) *RecapStats {
+// Per-currency performers are derived from snapshotLines; the combined view
+// converts EUR amounts to INR using eurInrRate before summing. When eurInrRate
+// is 0 (no stored rate available) the raw values are summed as a fallback.
+func assembleRecapStats(year int, interim *recapInterim, eurInrRate float64) *RecapStats {
 	bestByCur := map[string]*HoldingPerf{}
 	worstByCur := map[string]*HoldingPerf{}
 	var combinedBest, combinedWorst *HoldingPerf
@@ -296,11 +307,15 @@ func assembleRecapStats(year int, interim *recapInterim) *RecapStats {
 			WorstPerformer: combinedWorst,
 		}
 		for _, c := range currencies {
-			combined.StartValue += interim.startValue[c]
-			combined.EndValue += interim.endValue[c]
-			combined.CapitalDeployed += interim.capitalDeployed[c]
-			combined.DividendIncome += interim.dividendIncome[c]
-			combined.RealizedPnL += interim.realizedPnL[c]
+			mul := 1.0
+			if c == domain.CurrencyEUR && eurInrRate > 0 {
+				mul = eurInrRate
+			}
+			combined.StartValue += interim.startValue[c] * mul
+			combined.EndValue += interim.endValue[c] * mul
+			combined.CapitalDeployed += interim.capitalDeployed[c] * mul
+			combined.DividendIncome += interim.dividendIncome[c] * mul
+			combined.RealizedPnL += interim.realizedPnL[c] * mul
 		}
 		stats.ByCurrency["combined"] = combined
 	}
