@@ -253,30 +253,33 @@ func (s *RecapService) loadTxnStats(ctx context.Context, userId primitive.Object
 // two cut-offs (the day before year-start and year-end) and takes the delta.
 // This reuses the existing average-cost engine so the recap never diverges from
 // what the ledger service itself computes.
+//
+// IMPORTANT — opening transaction membership: filtering by txn.Date alone would
+// discard the entire cost basis for holdings whose OpeningDate is unset (the
+// ordering Date defaults to creation / migration time, which may fall after the
+// cutoff being tested). asOfLedger from snapshot_recompute.go implements the
+// correct membership rule: a non-opening event is included iff Date < cutoff;
+// an opening event is included iff OpeningDate is nil (unset = timeless
+// baseline) OR OpeningDate < cutoff (declared date is before the cutoff).
+// Using asOfLedger at both cutoffs matches the semantics used by the existing
+// snapshot-recompute path.
 func (s *RecapService) loadRealizedPnL(ctx context.Context, holdingIds []primitive.ObjectID, jan1, dec31 time.Time, stats *RecapStats) error {
- yearStart := jan1.Add(-time.Nanosecond) // exclusive upper bound for prior-year slice
+ // asOfLedger uses a strict cutoff (Date < cutoff), so pass jan1 for
+ // "everything before the year" and dec31+1ns for "through end of year".
+ startCutoff := jan1
+ endCutoff := dec31.Add(time.Nanosecond)
+
  for _, holdingId := range holdingIds {
   all, err := s.store.Transactions.ListByHolding(ctx, holdingId)
   if err != nil {
    return err
   }
-  // Position at start of year (excludes jan1 and later events).
-  priorYear := make([]domain.Transaction, 0, len(all))
-  for _, txn := range all {
-   if !txn.Date.After(yearStart) {
-    priorYear = append(priorYear, txn)
-   }
-  }
-  posStart, _ := RecomputePosition(priorYear)
+  // Position at start of year — excludes any event dated on/after jan1,
+  // but retains the opening baseline (see asOfLedger for membership rule).
+  posStart, _ := RecomputePosition(asOfLedger(all, startCutoff))
 
-  // Position at end of year (includes everything ≤ dec31).
-  throughYear := make([]domain.Transaction, 0, len(all))
-  for _, txn := range all {
-   if !txn.Date.After(dec31) {
-    throughYear = append(throughYear, txn)
-   }
-  }
-  posEnd, _ := RecomputePosition(throughYear)
+  // Position at end of year — includes everything through dec31.
+  posEnd, _ := RecomputePosition(asOfLedger(all, endCutoff))
 
   // Delta is the P&L realized during the year for this holding.
   yearPnL := posEnd.RealizedPnL - posStart.RealizedPnL
@@ -424,6 +427,70 @@ func TestRecapService_AggregatesYear(t *testing.T) {
   // No sells → realized P&L must be zero (not some garbage from proceed amounts).
   if combined.RealizedPnL != 0.0 {
    t.Errorf("RealizedPnL = %.2f, want 0.00 (no sells)", combined.RealizedPnL)
+  }
+ })
+
+ mt.Run("opening baseline retained when OpeningDate is unset", func(mt *mtest.T) {
+  // Opening entered in 2026 (default creation time) but position began in 2024.
+  // A 2025 sell must still see the ₹10,000 cost basis even though the opening
+  // txn.Date (2026) > endCutoff (2025-12-31). asOfLedger retains the opening
+  // unconditionally when OpeningDate is nil.
+  userId := primitive.NewObjectID()
+  holdingId := primitive.NewObjectID()
+  store := persistence.New(mt.DB)
+
+  openingDoc := bson.D{
+   {Key: "_id", Value: primitive.NewObjectID()},
+   {Key: "user_id", Value: userId},
+   {Key: "holding_id", Value: holdingId},
+   {Key: "type", Value: "opening"},
+   {Key: "quantity", Value: 10.0},
+   {Key: "amount", Value: 10000.0},
+   {Key: "currency", Value: "INR"},
+   // Date is 2026 (migration time) — after endCutoff; must still be included.
+   {Key: "date", Value: primitive.NewDateTimeFromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))},
+   {Key: "created_at", Value: primitive.NewDateTimeFromTime(time.Now())},
+   // OpeningDate is absent (nil) — timeless baseline.
+  }
+  sellDoc := bson.D{
+   {Key: "_id", Value: primitive.NewObjectID()},
+   {Key: "user_id", Value: userId},
+   {Key: "holding_id", Value: holdingId},
+   {Key: "type", Value: "sell"},
+   {Key: "quantity", Value: 1.0},
+   {Key: "amount", Value: 900.0},
+   {Key: "currency", Value: "INR"},
+   {Key: "date", Value: primitive.NewDateTimeFromTime(time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC))},
+   {Key: "created_at", Value: primitive.NewDateTimeFromTime(time.Now())},
+  }
+
+  mt.AddMockResponses(
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
+   // ListByUserInRange: sell only (opening is a 2026 date, outside the year window)
+   mtest.CreateCursorResponse(1, mt.DB.Name()+".transactions", mtest.FirstBatch, sellDoc),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".transactions", mtest.NextBatch),
+   mtest.CreateSuccessResponse(bson.D{{Key: "n", Value: int64(0)}}),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".portfolio_snapshots", mtest.FirstBatch),
+   // loadRealizedPnL — ListByHolding returns both docs
+   mtest.CreateCursorResponse(1, mt.DB.Name()+".transactions", mtest.FirstBatch, openingDoc, sellDoc),
+   mtest.CreateCursorResponse(0, mt.DB.Name()+".transactions", mtest.NextBatch),
+  )
+
+  svc := services.NewRecapService(store, zaptest.NewLogger(t))
+  stats, err := svc.Build(context.Background(), userId, 2025)
+  if err != nil {
+   t.Fatalf("Build: %v", err)
+  }
+  combined := stats.ByCurrency["combined"]
+  if combined == nil {
+   t.Fatal("missing combined bucket")
+  }
+  // With opening retained: 1 share sold at ₹900, basis ₹1,000 → loss of ₹100.
+  // Without opening (filtering on Date): ErrOversell discarded, P&L = ₹900.
+  const wantPnL = -100.0
+  if combined.RealizedPnL != wantPnL {
+   t.Errorf("RealizedPnL = %.2f, want %.2f (opening retained despite 2026 Date)", combined.RealizedPnL, wantPnL)
   }
  })
 
