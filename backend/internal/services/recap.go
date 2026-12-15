@@ -168,7 +168,10 @@ func (s *RecapService) Build(ctx context.Context, userId primitive.ObjectID, yea
 }
 
 func (s *RecapService) loadSnapshotValues(ctx context.Context, userId primitive.ObjectID, from, to time.Time, interim *recapInterim) error {
-	first, err := s.store.Snapshots.FirstInRange(ctx, userId, from, to)
+	// startValue = last snapshot strictly before Jan 1 so mid-year joiners get
+	// startValue = 0 (no prior snapshot) and their buy outflows are not
+	// double-counted against an in-year snapshot value.
+	start, err := s.store.Snapshots.LatestBefore(ctx, userId, from)
 	if err != nil && err != persistence.ErrNotFound {
 		return err
 	}
@@ -176,8 +179,8 @@ func (s *RecapService) loadSnapshotValues(ctx context.Context, userId primitive.
 	if err != nil && err != persistence.ErrNotFound {
 		return err
 	}
-	if first != nil {
-		for cur, b := range first.Buckets {
+	if start.Date != (time.Time{}) {
+		for cur, b := range start.Buckets {
 			interim.startValue[cur] = b.Current
 		}
 	}
