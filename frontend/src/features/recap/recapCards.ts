@@ -32,7 +32,7 @@ function fmt(amount: number, currency: string): string {
   return `₹${Math.round(amount).toLocaleString('en-IN')}`
 }
 
-export function buildCards(recap: CurrencyRecap): CardProps[] {
+export function buildCards(recap: CurrencyRecap, year: number): CardProps[] {
   const cards: CardProps[] = []
   const cur = recap.currency === 'combined' ? 'INR' : (recap.currency ?? 'INR')
 
@@ -163,11 +163,11 @@ export function buildCards(recap: CurrencyRecap): CardProps[] {
   if (showSip) {
     cards.push({
       index: cards.length,
-      label: 'Your 2026 · a foundation',
+      label: `Your ${year} · a foundation`,
       kind: 'teaser',
       value: 'Keep going →',
       subLabel:
-        'Your investment journey does not end here. If you continue investing with the same discipline as in 2026, every year compounds the last.',
+        `Your investment journey does not end here. If you continue investing with the same discipline as in ${year}, every year compounds the last.`,
       color: 'neutral',
     })
 

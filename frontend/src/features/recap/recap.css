@@ -502,7 +502,8 @@
 }
 
 /* 3D flip-through between cards. */
-.card-stage { perspective: 1200px; min-height: 400px; }
+/* Height yields on short viewports so the whole recap fits a small phone. */
+.card-stage { perspective: 1200px; min-height: min(400px, 52vh); }
 .recap-card { transform-style: preserve-3d; }
 .recap-card.past { transform: translateX(-70px) rotateY(22deg) scale(0.9); filter: blur(8px); }
 .recap-card.future { transform: translateX(70px) rotateY(-22deg) scale(0.9); filter: blur(8px); }
