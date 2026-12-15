@@ -14,7 +14,9 @@ export interface CardProps {
 function fmt(amount: number, currency: string): string {
   if (currency === 'EUR') return `€${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
   if (currency === 'USD') return `$${amount.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
-  return `₹${(amount / 100000).toFixed(1)}L`
+  if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`
+  if (amount >= 1000) return `₹${(amount / 1000).toFixed(1)}K`
+  return `₹${Math.round(amount).toLocaleString('en-IN')}`
 }
 
 export function buildCards(recap: CurrencyRecap): CardProps[] {
