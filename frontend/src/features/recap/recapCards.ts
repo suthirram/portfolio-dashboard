@@ -7,13 +7,14 @@ export interface CardProps {
   label: string
   value: string
   subLabel: string
-  color?: 'gain' | 'loss' | 'neutral'
+  color?: 'gain' | 'loss' | 'neutral' | 'gold'
   chartData?: Array<{ year: number; value: number }>
 }
 
 function fmt(amount: number, currency: string): string {
   if (currency === 'EUR') return `€${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
   if (currency === 'USD') return `$${amount.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+  if (amount >= 10000000) return `₹${(amount / 10000000).toFixed(2)} Cr`
   if (amount >= 100000) return `₹${(amount / 100000).toFixed(1)}L`
   if (amount >= 1000) return `₹${(amount / 1000).toFixed(1)}K`
   return `₹${Math.round(amount).toLocaleString('en-IN')}`
@@ -83,7 +84,7 @@ export function buildCards(recap: CurrencyRecap): CardProps[] {
       label: 'Star performer',
       value: best.script!,
       subLabel: `${(best.pct_change ?? 0) >= 0 ? '+' : ''}${(best.pct_change ?? 0).toFixed(1)}% return`,
-      color: 'gain',
+      color: 'gold',
     })
   }
 

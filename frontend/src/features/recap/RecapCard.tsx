@@ -1,52 +1,43 @@
-import type { CSSProperties } from 'react'
 import type { CardProps } from './recapCards'
-import { BarChart, Bar, ResponsiveContainer, Tooltip } from 'recharts'
 
 interface Props {
   card: CardProps
+  active: boolean
 }
 
-export default function RecapCard({ card }: Props) {
-  const color =
-    card.color === 'gain' ? 'var(--green)' :
-    card.color === 'loss' ? 'var(--red)' :
-    'var(--text)'
+export default function RecapCard({ card, active }: Props) {
+  const colorClass = card.color === 'gain' ? 'gain' : card.color === 'loss' ? 'loss' : card.color === 'gold' ? 'gold' : ''
 
   return (
-    <div style={wrap}>
-      <p style={labelStyle}>{card.label}</p>
-      <p style={{ ...valueStyle, color }}>{card.value}</p>
-      <p style={subStyle}>{card.subLabel}</p>
-      {card.chartData && (
-        <div style={{ width: '100%', height: 120, marginTop: 16 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={card.chartData} margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
-              <Tooltip
-                contentStyle={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12 }}
-                formatter={(val: unknown) => [Number(val).toLocaleString('en-IN', { maximumFractionDigits: 0 }), 'Value']}
-                labelFormatter={(label: unknown) => `Year ${label}`}
-              />
-              <Bar dataKey="value" fill="var(--accent)" radius={[2, 2, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+    <div className={`recap-card${active ? ' active' : ''}`} data-index={card.index}>
+      <div className="card-label">{card.label}</div>
+      <div className={`card-value${colorClass ? ` ${colorClass}` : ''}`}>{card.value}</div>
+      <div className={`card-accent-bar${colorClass ? ` ${colorClass}` : ''}`} />
+      <div className={`card-sublabel${colorClass ? ` ${colorClass}` : ''}`}>{card.subLabel}</div>
+      {card.chartData && card.chartData.length > 0 && (
+        <CompoundChart data={card.chartData} />
       )}
     </div>
   )
 }
 
-const wrap: CSSProperties = {
-  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-  padding: '32px 24px', textAlign: 'center', width: '100%',
-}
-const labelStyle: CSSProperties = {
-  fontSize: 13, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
-  color: 'var(--text-muted)', marginBottom: 8,
-}
-const valueStyle: CSSProperties = {
-  fontSize: 'clamp(2rem, 8vw, 4rem)', fontWeight: 800, lineHeight: 1.1,
-  marginBottom: 8, wordBreak: 'break-word',
-}
-const subStyle: CSSProperties = {
-  fontSize: 14, color: 'var(--text-secondary)',
+function CompoundChart({ data }: { data: Array<{ year: number; value: number }> }) {
+  const max = Math.max(...data.map(d => d.value), 1)
+  const milestones = new Set([5, 10, 15, 20])
+  return (
+    <div className="compound-chart" aria-label="20-year compounding projection">
+      <div className="comp-bars">
+        {data.map(d => (
+          <div
+            key={d.year}
+            className={`comp-bar${milestones.has(d.year) ? ' milestone' : ''}`}
+            style={{ height: `${(d.value / max) * 100}%` }}
+          />
+        ))}
+      </div>
+      <div className="comp-axis">
+        <span>Y1</span><span>Y5</span><span>Y10</span><span>Y15</span><span>Y20</span>
+      </div>
+    </div>
+  )
 }

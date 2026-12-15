@@ -1,0 +1,172 @@
+/* Year Recap — card stage, tabs, compound chart */
+
+.currency-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 0 20px;
+}
+
+.currency-tab {
+  padding: 6px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.currency-tab.active,
+.currency-tab[aria-selected="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* ── card stage ── */
+
+.card-stage {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  min-height: 300px;
+}
+
+.recap-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 28px 28px;
+  text-align: center;
+  width: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(32px);
+  transition: opacity 0.25s, transform 0.25s;
+}
+
+.recap-card.active {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
+  position: relative;
+}
+
+.card-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.card-value {
+  font-size: clamp(2rem, 8vw, 3.5rem);
+  font-weight: 800;
+  line-height: 1.1;
+  margin-bottom: 2px;
+  word-break: break-word;
+  color: var(--text);
+}
+
+.card-value.gain { color: var(--green); }
+.card-value.loss { color: var(--red); }
+.card-value.gold { color: #f0a500; }
+
+.card-accent-bar {
+  width: 40px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  margin: 10px 0 8px;
+}
+
+.card-accent-bar.gain { background: var(--green); }
+.card-accent-bar.loss { background: var(--red); }
+.card-accent-bar.gold { background: #f0a500; }
+
+.card-sublabel {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.card-sublabel.gain { color: var(--green); }
+.card-sublabel.loss { color: var(--red); }
+
+/* ── compound chart ── */
+
+.compound-chart {
+  width: 100%;
+  margin-top: 20px;
+}
+
+.comp-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 80px;
+}
+
+.comp-bar {
+  flex: 1;
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+  opacity: 0.6;
+  min-height: 2px;
+}
+
+.comp-bar.milestone {
+  opacity: 1;
+  background: var(--green);
+}
+
+.comp-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: 4px;
+  padding: 0 2px;
+}
+
+/* ── carousel controls ── */
+
+.recap-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.recap-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.recap-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  background: var(--border);
+  transition: background 0.15s;
+}
+
+.recap-dot.active {
+  background: var(--accent);
+}
+
+.recap-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 10px;
+}

@@ -5,6 +5,7 @@ import { useRecapData } from './useRecapData'
 import RecapCurrencyTabs from './RecapCurrencyTabs'
 import RecapCarousel from './RecapCarousel'
 import { buildCards } from './recapCards'
+import './recap.css'
 
 export default function RecapPage() {
   const { year } = useParams<{ year: string }>()
