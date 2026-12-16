@@ -96,11 +96,7 @@ func runServe(cmd *cobra.Command, _ []string) error {
 	// log and degrade instead of aborting startup.
 	gormDB := connectPostgres(ctx, cfg, logger)
 	if gormDB != nil {
-		defer func() {
-			if sqlDB, err := gormDB.DB(); err == nil {
-				_ = sqlDB.Close()
-			}
-		}()
+		defer closePostgres(gormDB)
 	}
 
 	h := controllers.New(database, logger, cfg.CookieSecure)
@@ -142,8 +138,10 @@ func buildConfig(cmd *cobra.Command) config.Config {
 	return cfg
 }
 
-// connectPostgres connects and migrates the gold database. Never fatal: any
-// failure returns nil (gold features off) and the server boots without it.
+// connectPostgres connects to the gold database. Never fatal: any failure
+// returns nil (gold features off) and the server boots without it. It never
+// migrates: the schema belongs to the single-task `migrate` job (DD-019), so
+// concurrent cold starts cannot race golang-migrate's lock.
 func connectPostgres(ctx context.Context, cfg config.Config, logger *zap.Logger) *gorm.DB {
 	if cfg.PostgresURI == "" {
 		logger.Info("postgres not configured; gold features disabled")
@@ -157,19 +155,14 @@ func connectPostgres(ctx context.Context, cfg config.Config, logger *zap.Logger)
 		logger.Warn("postgres unavailable; gold features disabled", zap.String("error", err.Error()))
 		return nil
 	}
-	// Migration uses a separate 60-second context so the advisory-lock wait
-	// (serialising concurrent Cloud Run boots) does not race against the
-	// shorter startup ping timeout.
-	migrCtx, migrCancel := context.WithTimeout(ctx, 60*time.Second)
-	defer migrCancel()
-	if err := db.MigratePostgres(migrCtx, gormDB, logger); err != nil {
-		logger.Error("postgres migration failed; gold features disabled", zap.String("error", err.Error()))
-		if sqlDB, e := gormDB.DB(); e == nil {
-			_ = sqlDB.Close()
-		}
-		return nil
-	}
 	return gormDB
+}
+
+// closePostgres releases the gold pool; a close error is not actionable.
+func closePostgres(gormDB *gorm.DB) {
+	if sqlDB, err := gormDB.DB(); err == nil {
+		_ = sqlDB.Close()
+	}
 }
 
 func connectMongo(ctx context.Context, cfg config.Config, logger *zap.Logger) (*mongo.Database, func(), error) {

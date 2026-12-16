@@ -38,6 +38,23 @@ services:
       timeout: 5s
       retries: 5
 
+  # One-shot: Postgres schema + pending Mongo steps before the backend serves
+  # (DD-019). Same image as backend.
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    command: ["./portfolio-api", "migrate"]
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/portfolio?replicaSet=rs0
+      POSTGRES_URI: postgres://portfolio:portfolio@postgres:5432/portfolio?sslmode=disable
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   backend:
     build:
       context: ./backend
@@ -50,10 +67,8 @@ services:
       POSTGRES_URI: postgres://portfolio:portfolio@postgres:5432/portfolio?sslmode=disable
       PORT: 8080
     depends_on:
-      mongodb:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   frontend:

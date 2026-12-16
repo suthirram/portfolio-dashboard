@@ -5,12 +5,9 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"embed"
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -46,16 +43,14 @@ func ConnectPostgres(ctx context.Context, uri string, logger *zap.Logger) (*gorm
 	return db, nil
 }
 
-// MigratePostgres converts any legacy schema_migrations table to the
-// golang-migrate format, then applies embedded *.up.sql files that have not
-// yet been recorded.
-func MigratePostgres(ctx context.Context, db *gorm.DB, logger *zap.Logger) error {
+// MigratePostgres applies the embedded *.up.sql files golang-migrate has
+// not yet recorded. It holds golang-migrate's advisory lock throughout, so
+// only the single-task `migrate` job calls it (DD-019), over a direct
+// (non-pooler) connection.
+func MigratePostgres(_ context.Context, db *gorm.DB, logger *zap.Logger) error {
 	sqlDB, err := db.DB()
 	if err != nil {
 		return fmt.Errorf("get sql.DB: %w", err)
-	}
-	if err := convertMigrationHistory(ctx, sqlDB); err != nil {
-		return fmt.Errorf("convert migration history: %w", err)
 	}
 	src, err := iofs.New(migrationsFS, "migrations")
 	if err != nil {
@@ -74,77 +69,6 @@ func MigratePostgres(ctx context.Context, db *gorm.DB, logger *zap.Logger) error
 	}
 	logger.Info("postgres migrations up to date")
 	return nil
-}
-
-// convertMigrationHistory converts the hand-written schema_migrations table
-// (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ) to golang-migrate's
-// format (version BIGINT NOT NULL PRIMARY KEY, dirty BOOLEAN NOT NULL).
-// Idempotent: a no-op when applied_at is absent (table already converted
-// or missing entirely).
-func convertMigrationHistory(ctx context.Context, sqlDB *sql.DB) error {
-	var hasOldFormat bool
-	if err := sqlDB.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM information_schema.columns
-			WHERE table_name = 'schema_migrations'
-			AND column_name = 'applied_at'
-		)
-	`).Scan(&hasOldFormat); err != nil {
-		return fmt.Errorf("probe schema_migrations: %w", err)
-	}
-	if !hasOldFormat {
-		return nil
-	}
-
-	rows, err := sqlDB.QueryContext(ctx,
-		`SELECT version FROM schema_migrations ORDER BY version`)
-	if err != nil {
-		return fmt.Errorf("read old schema_migrations: %w", err)
-	}
-	defer rows.Close()
-
-	var nums []int64
-	for rows.Next() {
-		var v string
-		if err := rows.Scan(&v); err != nil {
-			return err
-		}
-		// "0001_gold_schema.sql" or "0001_gold_schema.up.sql" → prefix "0001" → 1
-		prefix, _, _ := strings.Cut(v, "_")
-		n, err := strconv.ParseInt(prefix, 10, 64)
-		if err != nil {
-			return fmt.Errorf("non-numeric migration prefix %q: %w", v, err)
-		}
-		nums = append(nums, n)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	tx, err := sqlDB.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	if _, err := tx.ExecContext(ctx, `DROP TABLE schema_migrations`); err != nil {
-		return fmt.Errorf("drop old schema_migrations: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `
-		CREATE TABLE schema_migrations (
-			version BIGINT  NOT NULL PRIMARY KEY,
-			dirty   BOOLEAN NOT NULL
-		)
-	`); err != nil {
-		return fmt.Errorf("create new schema_migrations: %w", err)
-	}
-	for _, n := range nums {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO schema_migrations (version, dirty) VALUES ($1, false)`, n); err != nil {
-			return fmt.Errorf("insert version %d: %w", n, err)
-		}
-	}
-	return tx.Commit()
 }
 
 // gormZapLogger bridges GORM's logger interface to zap. Slow queries
