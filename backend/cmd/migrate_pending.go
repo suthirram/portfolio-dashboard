@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -10,6 +12,7 @@ import (
 	"go.uber.org/zap"
 
 	"portfolio-dashboard/internal/config"
+	"portfolio-dashboard/internal/db"
 	"portfolio-dashboard/internal/logging"
 	"portfolio-dashboard/internal/migration"
 	"portfolio-dashboard/internal/persistence"
@@ -29,7 +32,8 @@ func migrationSteps(store *persistence.Store, logger *zap.Logger) []migration.St
 	}
 }
 
-// runMigratePending runs every registered step not yet done, recording each
+// runMigratePending applies the Postgres schema, then runs every registered
+// step not yet done, recording each
 // step's status in the migrations collection. A failed step exits non-zero;
 // the next run retries it from its saved cursor.
 func runMigratePending(cmd *cobra.Command, _ []string) error {
@@ -39,6 +43,12 @@ func runMigratePending(cmd *cobra.Command, _ []string) error {
 	}
 	defer closeSession()
 
+	// The gold schema goes first; its error is held so the independent Mongo
+	// steps still run.
+	cfg := config.Default()
+	cfg.ApplyEnv()
+	schemaErr := migratePostgresSchema(ctx, cfg, logger)
+
 	report, err := migration.NewRunner(store.Migrations, logger).RunPending(ctx, migrationSteps(store, logger))
 	logger.Info("migrations finished",
 		zap.Strings("ran", report.Ran),
@@ -46,7 +56,23 @@ func runMigratePending(cmd *cobra.Command, _ []string) error {
 		zap.String("held", report.Held),
 		zap.String("failed", report.Failed),
 	)
-	return err
+	return errors.Join(schemaErr, err)
+}
+
+// migratePostgresSchema applies the embedded gold schema (DD-019). It runs
+// only here, in the single-task migrate job, never at serve boot. Postgres
+// unconfigured or unreachable is skipped, as gold is optional; a migration
+// error is returned.
+func migratePostgresSchema(ctx context.Context, cfg config.Config, logger *zap.Logger) error {
+	gormDB := connectPostgres(ctx, cfg, logger)
+	if gormDB == nil {
+		return nil
+	}
+	defer closePostgres(gormDB)
+	if err := db.MigratePostgres(ctx, gormDB, logger); err != nil {
+		return fmt.Errorf("postgres schema: %w", err)
+	}
+	return nil
 }
 
 // cliSession loads config, builds the logger and connects Mongo for a

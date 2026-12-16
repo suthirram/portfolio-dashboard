@@ -1,4 +1,4 @@
-.PHONY: dev dev-db dev-trace prod down backend backend-trace frontend install tidy generate
+.PHONY: dev dev-db dev-trace prod down backend backend-trace frontend install tidy generate migrate
 
 # Start the dev databases only: MongoDB + Postgres (gold tracking)
 dev-db:
@@ -21,6 +21,10 @@ down:
 # Run backend locally
 backend:
 	cd backend && go run . serve
+
+# Apply the Postgres schema and pending Mongo steps (what the deploy job runs)
+migrate:
+	cd backend && go run . migrate
 
 # Start dev containers, then run the backend with traces sent to local Tempo.
 # Clear inherited cloud headers and override the traces-specific endpoint too.
@@ -46,6 +50,6 @@ generate:
 # Full local dev (start the DBs, then open two tabs for backend + frontend)
 dev: dev-db
 	@echo ""
-	@echo "MongoDB + Postgres running. Now open two terminals:"
+	@echo "MongoDB + Postgres running. Run 'make migrate' once, then open two terminals:"
 	@echo "  Terminal 1: make backend"
 	@echo "  Terminal 2: make frontend"

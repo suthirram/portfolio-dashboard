@@ -27,6 +27,10 @@ An existing dev volume from before the switch: run
 `docker compose -f docker-compose.dev.yml up -d --force-recreate mongodb`
 once; data is kept.
 
+Apply the schema once per fresh database (and after pulling a new
+`backend/internal/db/migrations/*.sql`): `make migrate`. The backend does
+not migrate on boot; without this, gold endpoints answer `500`.
+
 ### 2. Start the backend
 
 ```bash

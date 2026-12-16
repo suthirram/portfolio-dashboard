@@ -3,8 +3,6 @@ package persistence
 import (
 	"context"
 	"errors"
-	"net/url"
-	"os"
 	"testing"
 	"time"
 
@@ -14,47 +12,18 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 
 	"portfolio-dashboard/internal/db"
+	"portfolio-dashboard/internal/db/pgtest"
 	"portfolio-dashboard/internal/domain"
 )
 
-// goldTestStore connects to a dedicated portfolio_test database (created on
-// first run), migrates it, and truncates the gold tables so every test
+// goldTestStore connects to the shared portfolio_test database (see
+// pgtest.Database), migrates it, and truncates the gold tables so every test
 // starts clean. Skips when no local Postgres is reachable — these are
 // integration tests over real SQL, run with `make dev-db` up.
 func goldTestStore(t *testing.T) *GoldDao {
 	t.Helper()
 
-	adminURI := os.Getenv("POSTGRES_URI")
-	if adminURI == "" {
-		adminURI = "postgres://portfolio:portfolio@localhost:5432/portfolio?sslmode=disable" //nolint:gosec // local-dev compose credentials
-	}
-
-	adminDB, err := gorm.Open(postgres.Open(adminURI), &gorm.Config{Logger: gormlogger.Discard})
-	if err != nil {
-		t.Skipf("postgres not available: %v", err)
-	}
-	adminSQL, _ := adminDB.DB()
-	if err := adminSQL.Ping(); err != nil {
-		t.Skipf("postgres not available: %v", err)
-	}
-	// Close admin connection only after provisioning is complete.
-	defer func() { _ = adminSQL.Close() }()
-
-	var exists bool
-	adminDB.Raw(`SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'portfolio_test')`).Scan(&exists)
-	if !exists {
-		if err := adminDB.Exec(`CREATE DATABASE portfolio_test`).Error; err != nil {
-			t.Fatalf("create test database: %v", err)
-		}
-	}
-
-	u, err := url.Parse(adminURI)
-	if err != nil {
-		t.Fatalf("parse postgres uri: %v", err)
-	}
-	u.Path = "/portfolio_test"
-	testURI := u.String()
-
+	testURI := pgtest.Database(t, "portfolio_test", false)
 	testDB, err := gorm.Open(postgres.Open(testURI), &gorm.Config{Logger: gormlogger.Discard})
 	if err != nil {
 		t.Fatalf("connect test database: %v", err)
