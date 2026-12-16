@@ -871,19 +871,41 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 Expected: `connected to postgres`, `postgres migrations up to date`,
 `migrations finished` from the latest execution.
 
-* [ ] **Scenario 2 — concurrent cold starts keep gold.** On dev
-(`portfolio-dashboard-api-dev`), once scaled to zero, fire parallel
-requests so Cloud Run starts several instances, then fetch gold:
+* [ ] **Scenario 2 — concurrent cold starts keep gold.** Dev
+(`portfolio-dashboard-api-dev`) deploys with `--max-instances 1`, which can
+never start two instances, so the check passes even without the fix. Open
+it up temporarily: `--concurrency 1` makes Cloud Run start one instance per
+in-flight request, and `--min-instances 0` lets the new revision start cold.
 
 ```bash
-DEV=https://<dev service url>
+REGION=europe-west1
+gcloud run services describe portfolio-dashboard-api-dev --region $REGION \
+  --format='value(spec.template.spec.containerConcurrency)'   # note it, for the restore below
+gcloud run services update portfolio-dashboard-api-dev --region $REGION \
+  --max-instances 4 --concurrency 1 --min-instances 0
+SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+DEV=$(gcloud run services describe portfolio-dashboard-api-dev --region $REGION --format='value(status.url)')
 for i in 1 2 3 4; do curl -s -o /dev/null -w '%{http_code}\n' "$DEV/api/branding" & done; wait
-gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="portfolio-dashboard-api-dev" AND jsonPayload.msg=~"postgres"' \
-  --project portfolio-dashboard-suthir --limit 10 --format='value(timestamp,labels.instanceId,jsonPayload.msg)'
+sleep 20
+gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"portfolio-dashboard-api-dev\" AND timestamp>=\"$SINCE\" AND jsonPayload.msg=~\"postgres\"" \
+  --project portfolio-dashboard-suthir --limit 20 --format='value(labels.instanceId,jsonPayload.msg)' | sort | uniq -c
 ```
 
-Expected: one `connected to postgres` per instance; no `migrations` or
-`migration failed` lines; gold page loads (logged in) with `200`s.
+Expected: `connected to postgres` from **at least two distinct instance
+IDs** (otherwise the scenario is not verified: re-run the curl burst), and
+no `migrations` or `migration failed` lines. Then, logged in, load the gold
+page several times. Every `/api/gold/*` call returns `200`.
+
+Restore the deploy settings (`deploy-dev.yml` sets `--max-instances 1`; the
+next dev deploy would restore it too):
+
+```bash
+gcloud run services update portfolio-dashboard-api-dev --region $REGION \
+  --max-instances 1 --concurrency <value noted above>
+```
+
+Expected: `gcloud run services describe portfolio-dashboard-api-dev --region $REGION --format='value(spec.template.metadata.annotations)'`
+shows `autoscaling.knative.dev/maxScale=1`.
 
 * [ ] **Scenario 3 — Postgres unreachable.** Locally, against a scratch
 Mongo database:
