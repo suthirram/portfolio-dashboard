@@ -126,27 +126,36 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 	if err := normalizeEdit(&put); err != nil {
 		return LogoEntry{}, err
 	}
-	company, err := s.companyFor(ctx, key)
-	if err != nil {
-		return LogoEntry{}, err
-	}
-	if put.editing() {
-		if _, err := decideLogo(caller, company, LogoRequest{Action: ActionEditCompany}); err != nil {
-			return LogoEntry{}, err
-		}
-	}
-	var op LogoOp
-	var normalized NormalizedLogo
-	if put.HasImage {
-		if op, err = decideLogo(caller, company, LogoRequest{Action: ActionUpload}); err != nil {
-			return LogoEntry{}, err
-		}
-		if normalized, err = NormalizeLogo(put.Image); err != nil {
-			return LogoEntry{}, err
-		}
-	}
+	// The company is read and every decision taken inside the transaction:
+	// a concurrent change then conflicts and WithTransaction re-runs this
+	// with fresh state, instead of acting on a stale decision. The image is
+	// decoded after the decision (a forbidden caller never costs a decode)
+	// and before any write, at most once across retries.
+	var normalized *NormalizedLogo
 	var entry LogoEntry
-	err = s.runner.InTransaction(ctx, func(ctx context.Context) error {
+	err := s.runner.InTransaction(ctx, func(ctx context.Context) error {
+		company, err := s.companyFor(ctx, key)
+		if err != nil {
+			return err
+		}
+		if put.editing() {
+			if _, err := decideLogo(caller, company, LogoRequest{Action: ActionEditCompany}); err != nil {
+				return err
+			}
+		}
+		var op LogoOp
+		if put.HasImage {
+			if op, err = decideLogo(caller, company, LogoRequest{Action: ActionUpload}); err != nil {
+				return err
+			}
+			if normalized == nil {
+				decoded, err := NormalizeLogo(put.Image)
+				if err != nil {
+					return err
+				}
+				normalized = &decoded
+			}
+		}
 		now := s.now()
 		current := company
 		if put.editing() {
@@ -278,19 +287,21 @@ func (s *LogoService) Delete(ctx context.Context, caller *domain.User, symbol st
 	defer endSpan(span, &retErr)
 	logger := s.log(ctx)
 	key := domain.NormalizeSymbol(symbol)
-	company, err := s.companyFor(ctx, key)
-	if err != nil {
-		return LogoEntry{}, err
-	}
-	op, err := decideLogo(caller, company, LogoRequest{Action: ActionDelete})
-	if err != nil {
-		return LogoEntry{}, err
-	}
 	var entry LogoEntry
-	err = s.runner.InTransaction(ctx, func(ctx context.Context) error {
+	// Read and decide inside the transaction (see Put): an upload committing
+	// in between must turn "delete company" back into "remove logo", not
+	// delete a company that just got a logo.
+	err := s.runner.InTransaction(ctx, func(ctx context.Context) error {
+		company, err := s.companyFor(ctx, key)
+		if err != nil {
+			return err
+		}
+		op, err := decideLogo(caller, company, LogoRequest{Action: ActionDelete})
+		if err != nil {
+			return err
+		}
 		switch op {
 		case OpRemove:
-			var err error
 			entry, err = s.setDecided(ctx, key, company, nil, caller.ID, s.now())
 			return err
 		case OpDeleteCompany:
