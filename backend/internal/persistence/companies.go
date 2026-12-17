@@ -94,3 +94,50 @@ func (s *CompanyStore) findAndUpdate(ctx context.Context, filter, update bson.M)
 	err := s.col.FindOneAndUpdate(ctx, filter, update, options.FindOneAndUpdate().SetReturnDocument(options.Before)).Decode(&before)
 	return before, translateFindErr(err)
 }
+
+// UpdateDetails renames company id and/or replaces its symbol list, and
+// returns it after the change. A symbol linked to another company returns
+// ErrDuplicate.
+func (s *CompanyStore) UpdateDetails(ctx context.Context, id primitive.ObjectID, name *string, symbols []string, at time.Time) (domain.Company, error) {
+	set := bson.M{"updated_at": at}
+	if name != nil {
+		set["name"] = *name
+	}
+	if symbols != nil {
+		set["symbols"] = symbols
+	}
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	var after domain.Company
+	err := s.col.FindOneAndUpdate(ctx, bson.M{"_id": id}, bson.M{"$set": set},
+		options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&after)
+	if mongo.IsDuplicateKeyError(err) {
+		return domain.Company{}, ErrDuplicate
+	}
+	return after, translateFindErr(err)
+}
+
+// Delete removes company id; its symbols become unknown (New).
+func (s *CompanyStore) Delete(ctx context.Context, id primitive.ObjectID) error {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	_, err := s.col.DeleteOne(ctx, bson.M{"_id": id})
+	return err
+}
+
+// ByDisplay lists the companies in one stored display state (New is
+// derived from holdings by the caller, so it lists state none here).
+func (s *CompanyStore) ByDisplay(ctx context.Context, display domain.LogoDisplay) ([]domain.Company, error) {
+	var filter bson.M
+	switch display {
+	case domain.DisplayPending:
+		filter = bson.M{"state": domain.LogoPending}
+	case domain.DisplayDecided:
+		filter = bson.M{"state": domain.LogoDecided, "media_id": bson.M{"$exists": true}}
+	case domain.DisplayRemoved:
+		filter = bson.M{"state": domain.LogoDecided, "media_id": bson.M{"$exists": false}}
+	default:
+		filter = bson.M{"state": domain.LogoNone}
+	}
+	return s.find(ctx, filter)
+}
