@@ -7,9 +7,14 @@ import './StockIcon.css'
 // StockIcon is a holding's tile in both UIs (DD-020 §6.1): the company logo
 // when the viewer's map has one they may see, else the ticker letters.
 export function StockIcon({ symbol }: { symbol: string }) {
-  const entry = useLogo(symbol)
+  return <StockTile symbol={symbol} mediaId={useLogo(symbol)?.media_id} />
+}
+
+// StockTile renders mediaId's image, or symbol's letters when there is none
+// or the image fails to load. The Logos page uses it directly, since a
+// company's logo there comes from the company, not the viewer's map.
+export function StockTile({ symbol, mediaId }: { symbol: string; mediaId?: string }) {
   const [failedId, setFailedId] = useState<string | null>(null)
-  const mediaId = entry?.media_id
   if (mediaId && mediaId !== failedId) {
     return (
       <div className="stock-icon u2-stock-icon stock-icon-logo" aria-hidden="true">

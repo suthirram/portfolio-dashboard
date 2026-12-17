@@ -43,6 +43,17 @@ func TestDecideLogo_SuperAdminManagesCompanies(t *testing.T) {
 	}
 }
 
+func TestDecideLogo_RejectsStaleDeleteState(t *testing.T) {
+	logo := primitive.NewObjectID()
+	decided := &domain.Company{State: domain.LogoDecided, MediaId: &logo}
+	if _, err := decideLogo(logoUser(domain.RoleSuperAdmin), decided, LogoRequest{
+		Action:        ActionDelete,
+		ExpectedState: domain.DisplayRemoved,
+	}); !errors.Is(err, ErrLogoChanged) {
+		t.Fatalf("stale delete error = %v, want ErrLogoChanged", err)
+	}
+}
+
 func TestDecideLogo_UsersAndRegionAdminsForbidden(t *testing.T) {
 	logo := primitive.NewObjectID()
 	decided := &domain.Company{State: domain.LogoDecided, MediaId: &logo}

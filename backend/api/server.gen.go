@@ -176,6 +176,12 @@ type ListLogosParams struct {
 	IfNoneMatch *string    `json:"If-None-Match,omitempty"`
 }
 
+// DeleteLogoParams defines parameters for DeleteLogo.
+type DeleteLogoParams struct {
+	// Expect Display state shown by the caller; a mismatch returns 409
+	Expect *LogoState `form:"expect,omitempty" json:"expect,omitempty"`
+}
+
 // GetForexRateParams defines parameters for GetForexRate.
 type GetForexRateParams struct {
 	From *string `form:"from,omitempty" json:"from,omitempty"`
@@ -560,7 +566,7 @@ type ServerInterface interface {
 	ListLogos(ctx echo.Context, params ListLogosParams) error
 	// Step the symbol's logo down one level (role and state decide)
 	// (DELETE /logos/{symbol})
-	DeleteLogo(ctx echo.Context, symbol string) error
+	DeleteLogo(ctx echo.Context, symbol string, params DeleteLogoParams) error
 	// Upload a logo for a symbol (role and state decide the effect)
 	// (PUT /logos/{symbol})
 	PutLogo(ctx echo.Context, symbol string) error
@@ -1936,8 +1942,17 @@ func (w *ServerInterfaceWrapper) DeleteLogo(ctx echo.Context) error {
 
 	ctx.Set(string(CookieAuthScopes), []string{})
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteLogoParams
+	// ------------- Optional query parameter "expect" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "expect", ctx.QueryParams(), &params.Expect, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter expect: %s", err))
+	}
+
 	// Invoke the callback with all the unmarshaled arguments
-	err = w.Handler.DeleteLogo(ctx, symbol)
+	err = w.Handler.DeleteLogo(ctx, symbol, params)
 	return err
 }
 
@@ -5860,6 +5875,7 @@ func (response ListLogos403JSONResponse) VisitListLogosResponse(w http.ResponseW
 
 type DeleteLogoRequestObject struct {
 	Symbol string `json:"symbol"`
+	Params DeleteLogoParams
 }
 
 type DeleteLogoResponseObject interface {
@@ -5904,6 +5920,20 @@ func (response DeleteLogo404JSONResponse) VisitDeleteLogoResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteLogo409JSONResponse struct{ ConflictJSONResponse }
+
+func (response DeleteLogo409JSONResponse) VisitDeleteLogoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8961,10 +8991,11 @@ func (sh *strictHandler) ListLogos(ctx echo.Context, params ListLogosParams) err
 }
 
 // DeleteLogo operation middleware
-func (sh *strictHandler) DeleteLogo(ctx echo.Context, symbol string) error {
+func (sh *strictHandler) DeleteLogo(ctx echo.Context, symbol string, params DeleteLogoParams) error {
 	var request DeleteLogoRequestObject
 
 	request.Symbol = symbol
+	request.Params = params
 
 	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
 		return sh.ssi.DeleteLogo(ctx.Request().Context(), request.(DeleteLogoRequestObject))
