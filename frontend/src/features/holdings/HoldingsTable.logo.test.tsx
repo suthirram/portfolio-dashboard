@@ -14,7 +14,7 @@ const holding = {
 describe('HoldingsTable tile (glass)', () => {
   it('shows the company logo from the shared map', () => {
     const { container } = render(
-      <LogoMapContext.Provider value={{ logos: { 'JPL.NS': { state: 'decided', media_id: 'abc' } }, refresh: async () => {} }}>
+      <LogoMapContext.Provider value={{ logos: { 'JPL.NS': { state: 'decided', media_id: 'abc' } }, refresh: async () => {}, register: () => {} }}>
         <HoldingsTable holdings={[holding]} loading={false} onEdit={() => {}} onDelete={() => {}} />
       </LogoMapContext.Provider>,
     )

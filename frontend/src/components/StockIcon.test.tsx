@@ -6,7 +6,7 @@ import { LogoMapContext } from '../lib/logos/LogoMapContext'
 import { StockIcon } from './StockIcon'
 
 const withMap = (logos: Record<string, LogoEntry>, ui: ReactNode) =>
-  render(<LogoMapContext.Provider value={{ logos, refresh: async () => {} }}>{ui}</LogoMapContext.Provider>)
+  render(<LogoMapContext.Provider value={{ logos, refresh: async () => {}, register: () => {} }}>{ui}</LogoMapContext.Provider>)
 
 describe('StockIcon', () => {
   it('shows the logo when the map has one, matching the symbol in any case', () => {

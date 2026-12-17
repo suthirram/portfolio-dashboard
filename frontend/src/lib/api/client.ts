@@ -262,6 +262,13 @@ export async function getLogoMap(etag: string | null): Promise<{ logos: Record<s
   return { logos: body.logos ?? {}, etag: res.headers.get('ETag') }
 }
 
+// getLogos reads the viewer's entries for symbols they may not hold (an
+// admin's act-as views). The server applies the viewer's own visibility.
+export async function getLogos(symbols: string[]): Promise<Record<string, LogoEntry>> {
+  const body = await request<LogoListResponse>('GET', `/logos?symbols=${encodeURIComponent(symbols.join(','))}`)
+  return body.logos ?? {}
+}
+
 // mediaUrl is where an image id is served (cached forever; ADR-0005).
 export const mediaUrl = (mediaId: string) => `${BASE}/media/${encodeURIComponent(mediaId)}`
 
