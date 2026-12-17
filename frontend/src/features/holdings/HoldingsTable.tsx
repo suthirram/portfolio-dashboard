@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import type { HoldingWithPrice, StockXirrCurrency } from '../../types'
 import SectorBadge from './SectorBadge'
+import { StockIcon } from '../../components/StockIcon'
 import { sumTotals, nativeView } from './currencyTotals'
 import { EditIcon, TrashIcon, AlertTriangleIcon, ListIcon } from '../../components/Icon'
 import { filterByView, viewCounts, type HoldingView } from './holdingViews'
@@ -259,16 +260,21 @@ export default function HoldingsTable({ holdings, loading, onEdit, onDelete, onT
 
                 {/* Script */}
                 <TD style={{ textAlign: 'left' }}>
-                  <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{holding.script}</div>
-                  <SectorBadge holding={holding} />
-                  {holding.symbol && (
-                    <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>
-                      {holding.symbol} · {holding.exchange} · {holding.type?.toUpperCase()}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                    <StockIcon symbol={holding.symbol ?? ''} />
+                    <div>
+                      <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{holding.script}</div>
+                      <SectorBadge holding={holding} />
+                      {holding.symbol && (
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 1 }}>
+                          {holding.symbol} · {holding.exchange} · {holding.type?.toUpperCase()}
+                        </div>
+                      )}
+                      {holding.price_error && (
+                        <div style={{ fontSize: 10, color: 'var(--red)', marginTop: 1, display: 'inline-flex', alignItems: 'center', gap: 3 }} title={holding.price_error}><AlertTriangleIcon size={10} /> price unavail.<span className="sr-only">: {holding.price_error}</span></div>
+                      )}
                     </div>
-                  )}
-                  {holding.price_error && (
-                    <div style={{ fontSize: 10, color: 'var(--red)', marginTop: 1, display: 'inline-flex', alignItems: 'center', gap: 3 }} title={holding.price_error}><AlertTriangleIcon size={10} /> price unavail.<span className="sr-only">: {holding.price_error}</span></div>
-                  )}
+                  </div>
                 </TD>
 
                 {/* Shares */}

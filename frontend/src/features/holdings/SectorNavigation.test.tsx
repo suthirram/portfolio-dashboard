@@ -50,7 +50,8 @@ describe('dashboard sector navigation', () => {
     expect(screen.getByRole('button', { name: /^Nil/ })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('status')).toHaveTextContent('no matching holdings')
     expect(screen.getByRole('status')).toHaveFocus()
-    expect(screen.getByText('NIL')).toBeInTheDocument()
+    // Skip the decorative (aria-hidden) stock tile, whose letters are also NIL.
+    expect(screen.getByText('NIL', { ignore: 'script, style, [aria-hidden="true"]' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /Technology/ })).not.toBeInTheDocument()
   })
 

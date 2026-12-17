@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import type { TransactionWithHolding } from '../../types'
 import { TYPE_LABEL } from '../holdings/TransactionsModal'
 import { EditIcon } from '../../components/Icon'
+import { StockIcon } from '../../components/StockIcon'
 import { formatDate } from '../../lib/formDates'
 import { formatMoney, formatQuantity } from '../../lib/currency'
 import {
@@ -80,8 +81,13 @@ export default function TransactionsAllTable({ rows, sort, onSort, onEdit, colum
               <tr key={txn.id} style={{ borderTop: '1px solid var(--border)' }}>
                 <Td style={{ textAlign: 'left' }} className="mono">{formatDate(txn.date)}</Td>
                 <Td style={{ textAlign: 'left' }}>
-                  <div style={{ fontWeight: 600 }}>{txn.script || '—'}</div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{txn.symbol}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                    <StockIcon symbol={txn.symbol ?? ''} />
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{txn.script || '—'}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{txn.symbol}</div>
+                    </div>
+                  </div>
                 </Td>
                 <Td style={{ textAlign: 'left' }}>
                   <span style={{
