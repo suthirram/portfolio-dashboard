@@ -48,7 +48,7 @@ export default function NameConfirmDialog({ names, holdings, heading, context, i
 
   return (
     <div style={modalBackdrop} role="dialog" aria-modal="true" aria-label={heading}>
-      <div ref={root} tabIndex={-1} style={{ ...modalCard, width: 'min(620px, 100%)', maxHeight: '90dvh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div ref={root} tabIndex={-1} className="dialog-panel" style={{ ...modalCard, width: 'min(620px, 100%)', maxHeight: '90dvh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <h2 style={{ fontSize: 15, margin: 0 }}>{heading}{context && ` · ${context}`}</h2>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>{intro}</p>
         {names.map(name => (

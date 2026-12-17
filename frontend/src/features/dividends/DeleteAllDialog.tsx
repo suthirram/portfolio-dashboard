@@ -20,7 +20,7 @@ export default function DeleteAllDialog({ currency, count, userId, onClose, onDe
   useDialogFocus(root, () => { if (!busy) onClose() })
   return (
     <div style={modalBackdrop} role="dialog" aria-modal="true" aria-label={`Delete all ${currency} dividends`}>
-      <div ref={root} tabIndex={-1} style={{ ...modalCard, width: 'min(480px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div ref={root} tabIndex={-1} className="dialog-panel" style={{ ...modalCard, width: 'min(480px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <h2 style={{ fontSize: 15, margin: 0 }}>Delete all {currency} dividends?</h2>
         <p style={{ fontSize: 13, margin: 0 }}><strong>{count} dividends</strong> will be deleted, including ones entered in a holding's ledger.</p>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>Holdings, buys, sells and dividends in the other currency are not affected. Dividend totals on the dashboard and in History update straight away.</p>

@@ -32,7 +32,7 @@ export default function DividendModal({ currency, holdings, editing, userId, onC
 
   return (
     <div style={modalBackdrop} role="dialog" aria-modal="true" aria-label={editing ? 'Edit dividend' : 'Add dividend'}>
-      <div ref={root} tabIndex={-1} style={{ ...modalCard, width: 'min(440px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div ref={root} tabIndex={-1} className="dialog-panel" style={{ ...modalCard, width: 'min(440px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <h2 style={{ fontSize: 15, margin: 0 }}>{editing ? 'Edit dividend' : 'Add dividend'}</h2>
         <div>
           <label style={LABEL} htmlFor="div-holding">Holding ({currency})</label>
@@ -66,7 +66,7 @@ export function DeleteDividendDialog({ row, currency, userId, onClose, onDeleted
   useDialogFocus(root, () => { if (!busy) onClose() })
   return (
     <div style={modalBackdrop} role="dialog" aria-modal="true" aria-label="Delete dividend">
-      <div ref={root} tabIndex={-1} style={{ ...modalCard, width: 'min(420px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div ref={root} tabIndex={-1} className="dialog-panel" style={{ ...modalCard, width: 'min(420px, 100%)', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <h2 style={{ fontSize: 15, margin: 0 }}>Delete dividend?</h2>
         <p style={{ fontSize: 13, margin: 0 }}>{row.script} · {formatDate(row.date)} · {formatMoney(row.amount, currency)}</p>
         <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>The holding's dividend total and every later running total drop by this amount.</p>
