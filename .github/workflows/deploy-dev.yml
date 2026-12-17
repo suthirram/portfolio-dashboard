@@ -3,8 +3,9 @@ name: Deploy backend to Cloud Run (dev)
 
 # Label-triggered dev deploys (PD-044): adding the `dev` label to a PR
 # deploys that PR's head branch to the dev Cloud Run service; every push to
-# a labeled PR re-deploys. One shared dev stack — the newest labeled deploy
-# wins. Prod deploys (deploy-cloudrun.yml, on main) are untouched.
+# a labeled PR re-deploys. Every merge to main also re-deploys main, so dev
+# never falls behind main. One shared dev stack — the newest deploy wins.
+# Prod deploys (deploy-cloudrun.yml, on main) are untouched.
 #
 # Dev isolation without new secrets:
 #   - Mongo: same Atlas cluster / MONGODB_URI secret, but
@@ -17,6 +18,12 @@ name: Deploy backend to Cloud Run (dev)
 on:
   pull_request:
     types: [labeled, synchronize, reopened]
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/deploy-dev.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -34,15 +41,18 @@ concurrency:
 jobs:
   deploy-dev:
     # Label is the approval gate (triage+ collaborators only). Fork PRs are
-    # excluded — WIF secrets don't flow to forks anyway.
+    # excluded — WIF secrets don't flow to forks anyway. Pushes to main and
+    # manual runs deploy main itself.
     if: >-
-      contains(github.event.pull_request.labels.*.name, 'dev') &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event_name != 'pull_request' || (
+        contains(github.event.pull_request.labels.*.name, 'dev') &&
+        github.event.pull_request.head.repo.full_name == github.repository
+      )
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - id: auth
         name: Authenticate to Google Cloud (WIF)
@@ -86,6 +96,7 @@ jobs:
         run: ./deploy/cloudrun/run-migrations.sh "$SERVICE" portfolio-dashboard-migrate-dev "$REGION"
 
       - name: Comment dev URL on the PR
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
