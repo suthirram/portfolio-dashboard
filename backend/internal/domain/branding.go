@@ -15,7 +15,8 @@ const DefaultBrandingFont = BrandingFontRoboto
 // CSS stack names the web font, then its metric-adjusted fallback face
 // ("<label> Fallback", an @font-face in the frontend's base.css, measured
 // from the font file's hhea/hmtx tables), then a system font, so text does
-// not shift when the web font finishes loading.
+// not shift when the web font finishes loading. A system font (Courier New)
+// downloads nothing, so its stack lists system faces only.
 type BrandingFontSpec struct {
 	ID        BrandingFont
 	Label     string
@@ -41,6 +42,7 @@ var BrandingFonts = []BrandingFontSpec{
 	{ID: "open_sans", Label: "Open Sans", CSSFamily: sansStack("Open Sans")},
 	{ID: "poppins", Label: "Poppins", CSSFamily: sansStack("Poppins")},
 	{ID: "work_sans", Label: "Work Sans", CSSFamily: sansStack("Work Sans")},
+	{ID: "courier_new", Label: "Courier New", CSSFamily: `"Courier New", Courier, "Nimbus Mono PS", monospace`},
 }
 
 func (f BrandingFont) Valid() bool {

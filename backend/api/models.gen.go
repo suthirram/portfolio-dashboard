@@ -11,6 +11,7 @@ import (
 
 // Defines values for BrandingFont.
 const (
+	CourierNew    BrandingFont = "courier_new"
 	DmSans        BrandingFont = "dm_sans"
 	IbmPlexSans   BrandingFont = "ibm_plex_sans"
 	Inter         BrandingFont = "inter"
@@ -28,6 +29,8 @@ const (
 // Valid indicates whether the value is a known member of the BrandingFont enum.
 func (e BrandingFont) Valid() bool {
 	switch e {
+	case CourierNew:
+		return true
 	case DmSans:
 		return true
 	case IbmPlexSans:
