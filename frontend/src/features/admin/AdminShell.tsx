@@ -52,6 +52,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
               <SettingsIcon size={14} /> Branding
             </NavLink>
           )}
+          {isSuper && (
+            <NavLink to="/admin/logos" className="btn">
+              <SettingsIcon size={14} /> Logos
+            </NavLink>
+          )}
         </div>
       </div>
 

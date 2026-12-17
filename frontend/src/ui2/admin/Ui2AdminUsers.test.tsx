@@ -58,11 +58,11 @@ beforeEach(() => {
 const pick = async (name: RegExp) => userEvent.click(await screen.findByRole('button', { name }))
 
 describe('Ui2AdminUsers', () => {
-  it('shows the super admin all three sections and the account list', async () => {
+  it('shows the super admin all four sections and the account list', async () => {
     show()
     expect(screen.getByRole('heading', { name: 'A clear view of your users.' })).toBeInTheDocument()
     const tabs = screen.getByRole('navigation', { name: 'Administration sections' })
-    expect(within(tabs).getAllByRole('link').map(link => link.textContent)).toEqual(['Users', 'Administrators', 'Branding'])
+    expect(within(tabs).getAllByRole('link').map(link => link.textContent)).toEqual(['Users', 'Administrators', 'Branding', 'Logos'])
     expect(await screen.findByRole('button', { name: /Alice Morgan/ })).toBeInTheDocument()
     expect(screen.getByText('2 accounts · all regions')).toBeInTheDocument()
   })

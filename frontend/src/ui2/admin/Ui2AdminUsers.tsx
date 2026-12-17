@@ -14,7 +14,7 @@ import './admin.css'
 // Users only; the super admin also gets Administrators and Branding.
 export function Ui2AdminTabs({ isSuper }: { isSuper: boolean }) {
   const tabs: Array<[string, string]> = [['/admin', 'Users'], ...(isSuper
-    ? [['/admin/admins', 'Administrators'], ['/admin/branding', 'Branding']] as Array<[string, string]>
+    ? [['/admin/admins', 'Administrators'], ['/admin/branding', 'Branding'], ['/admin/logos', 'Logos']] as Array<[string, string]>
     : [])]
   return (
     <nav className="u2-admin-tabs" aria-label="Administration sections">

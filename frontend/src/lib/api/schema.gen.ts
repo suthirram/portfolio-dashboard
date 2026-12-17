@@ -1433,7 +1433,12 @@ export interface paths {
         /** Upload a logo for a symbol (role and state decide the effect) */
         put: operations["putLogo"];
         post?: never;
-        delete?: never;
+        /**
+         * Step the symbol's logo down one level (role and state decide)
+         * @description Super admin: Decided → Removed (letters, locked); Removed or New →
+         *     the company is deleted and its symbols become unknown.
+         */
+        delete: operations["deleteLogo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2675,11 +2680,28 @@ export interface components {
             /** @description The pending suggestion is the viewer's own */
             mine?: boolean;
         };
+        LogoCompany: {
+            id: string;
+            name: string;
+            symbols: string[];
+            state: components["schemas"]["LogoState"];
+            media_id?: string;
+            /** Format: date-time */
+            decided_at?: string;
+        };
+        LogoNewSymbol: {
+            symbol: string;
+            holders: number;
+        };
         LogoListResponse: {
             /** @description Entries keyed by upper-case symbol; New symbols are omitted */
             logos?: {
                 [key: string]: components["schemas"]["LogoEntry"];
             };
+            /** @description ?state=pending|decided|removed (super admin) */
+            companies?: components["schemas"]["LogoCompany"][];
+            /** @description ?state=new (super admin) */
+            new_symbols?: components["schemas"]["LogoNewSymbol"][];
         };
         LogoUpdate: {
             /**
@@ -2687,6 +2709,10 @@ export interface components {
              * @description PNG, JPEG or WebP, at most 2 MB
              */
             image?: string;
+            /** @description Super admin; rename the company */
+            name?: string;
+            /** @description Super admin; the company's full symbol list */
+            symbols?: string[];
         };
     };
     responses: {
@@ -5006,6 +5032,8 @@ export interface operations {
             query?: {
                 /** @description Comma-separated symbols; default is every symbol the caller holds */
                 symbols?: string;
+                /** @description Super admin; one Logos-page tab instead of the map */
+                state?: components["schemas"]["LogoState"];
             };
             header?: {
                 "If-None-Match"?: string;
@@ -5032,6 +5060,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            403: components["responses"]["Forbidden"];
         };
     };
     putLogo: {
@@ -5079,6 +5108,30 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    deleteLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The symbol's entry after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoEntry"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getMedia: {
