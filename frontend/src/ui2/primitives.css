@@ -164,7 +164,7 @@
   color: var(--u2-text);
   border: 1px solid var(--u2-border);
   border-radius: 17px;
-  width: min(600px, calc(100% - 32px));
+  width: min(480px, calc(100% - 32px));
   max-height: 90vh;
   overflow: auto;
   overscroll-behavior: contain;

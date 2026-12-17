@@ -63,7 +63,7 @@ function ClassicDividendImportModal({ currency, holdings, userId, onClose, onImp
 
   return (
     <div style={modalBackdrop} role="dialog" aria-modal="true" aria-label="Import dividends">
-      <div ref={root} tabIndex={-1} style={{ ...modalCard, width: 'min(720px, 100%)', maxHeight: '90dvh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div ref={root} tabIndex={-1} className="dialog-panel" style={{ ...modalCard, width: 'min(720px, 100%)', maxHeight: '90dvh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <h2 style={{ fontSize: 15, margin: 0 }}>{ctrl.step === 'result' ? 'Import complete' : ctrl.step === 'preview' ? 'Preview import' : 'Import dividends'}</h2>
         <p style={{ margin: 0, padding: '8px 12px', border: '1px solid var(--blue)', background: 'var(--blue-dim)', borderRadius: 'var(--radius-sm)', fontSize: 12 }}>
           Importing into <strong>{ctrl.label}</strong> · dates read as <strong>DD/MM/YYYY</strong> (1/2/2020 = 1 Feb 2020){ctrl.fileName && ` · ${ctrl.fileName}`}

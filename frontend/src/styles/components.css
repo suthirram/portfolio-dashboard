@@ -562,6 +562,22 @@ a:hover .app-icon .icon-spark,
   box-shadow: var(--shadow-lg);
 }
 
+/* Desktop dialogs read larger: every modal panel (glass .modal-card, the
+ * inline-styled .dialog-panel cards and UI_2.0's .ui2-dialog) scales by 1.25,
+ * so the 480px UI_2.0 dialog becomes the 600px email width and its height,
+ * padding and text grow with it. CSS zoom also scales vh/vw units, so the
+ * height and viewport caps divide it back out to keep the panel on screen;
+ * percent widths are not zoomed and need no correction. Phones and small
+ * windows keep the 1x layout. */
+@media (min-width: 1024px) {
+  :is(.modal-card, .dialog-panel, .ui2-dialog) {
+    --dialog-zoom: 1.25;
+    zoom: var(--dialog-zoom);
+    max-height: calc(90dvh / var(--dialog-zoom)) !important;
+  }
+  .ui2-dialog-wide { width: min(940px, calc(94vw / var(--dialog-zoom))) !important; }
+}
+
 .holding-form-card { max-height: calc(100dvh - 24px); overflow-y: auto; }
 .classification-overlay { position: fixed; inset: 0; z-index: 150; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(0,0,0,.65); }
 .classification-card { width: 100%; max-width: 500px; max-height: calc(100dvh - 24px); overflow-y: auto; padding: 24px; background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); }

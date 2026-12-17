@@ -59,7 +59,7 @@ function ClassicTradeImportModal({ holdings, userId, onClose, onImported }: Prop
 
   return (
     <div style={modalBackdrop} role="dialog" aria-modal="true" aria-label="Import trades">
-      <div ref={root} tabIndex={-1} style={{ ...modalCard, width: 'min(720px, 100%)', maxHeight: '90dvh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div ref={root} tabIndex={-1} className="dialog-panel" style={{ ...modalCard, width: 'min(720px, 100%)', maxHeight: '90dvh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <h2 style={{ fontSize: 15, margin: 0 }}>
           {ctrl.step === 'result' ? 'Import complete' : ctrl.step === 'preview' ? 'Preview import' : 'Import trades'}
         </h2>
