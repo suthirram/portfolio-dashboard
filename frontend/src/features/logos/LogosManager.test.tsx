@@ -92,6 +92,19 @@ describe('LogosManager', () => {
     expect(screen.queryByText('GOLDBEES.NS')).not.toBeInTheDocument()
   })
 
+  it('hides the previous tab rows when the new tab fails to load', async () => {
+    client.listLogoTab.mockImplementation(async (state: string) => {
+      if (state === 'removed') return tabs.removed
+      throw new Error('offline')
+    })
+    render(<LogosManager />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Removed' }))
+    expect(await screen.findByText('HDFC Bank')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Decided' }))
+    await waitFor(() => expect(screen.queryByText('HDFC Bank')).not.toBeInTheDocument())
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load logos')
+  })
+
   it('keeps the Edit form and what was typed when the save is refused', async () => {
     const { ApiError } = await import('../../lib/api/client')
     client.putLogo.mockRejectedValue(new ApiError(409, 'a symbol is already linked to another company'))

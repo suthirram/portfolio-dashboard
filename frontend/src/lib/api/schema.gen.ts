@@ -5112,7 +5112,10 @@ export interface operations {
     };
     deleteLogo: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Display state shown by the caller; a mismatch returns 409 */
+                expect?: components["schemas"]["LogoState"];
+            };
             header?: never;
             path: {
                 symbol: string;
@@ -5132,6 +5135,7 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getMedia: {

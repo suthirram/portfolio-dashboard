@@ -120,6 +120,10 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
     setEditingId(null)
     setLinkingSymbol(null)
     setConfirmDeleteId(null)
+    setCompanies([])
+    setNewSymbols([])
+    setError(null)
+    setLoading(true)
     shownTab.current = state
     setTab(state)
   }

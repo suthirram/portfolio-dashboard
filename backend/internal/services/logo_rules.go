@@ -15,6 +15,7 @@ var (
 	ErrLogoAwaitingReview = errors.New("logo: a logo for this company is awaiting review")
 	ErrLogoStale          = errors.New("logo: the suggestion changed since you reviewed it")
 	ErrLogoNotPending     = errors.New("logo: nothing to review")
+	ErrLogoChanged        = errors.New("logo: company state changed")
 )
 
 // LogoAction is what a caller asks for on one symbol.
@@ -43,8 +44,9 @@ const (
 
 // LogoRequest is one request against a symbol's company.
 type LogoRequest struct {
-	Action    LogoAction
-	ApproveId primitive.ObjectID // ActionApprove: the image the super admin reviewed
+	Action        LogoAction
+	ApproveId     primitive.ObjectID // ActionApprove: the image the super admin reviewed
+	ExpectedState domain.LogoDisplay // ActionDelete: state the caller saw
 }
 
 // decideLogo returns the transition for (caller, company, request), or a
@@ -64,6 +66,9 @@ func decideLogo(caller *domain.User, company *domain.Company, request LogoReques
 	case ActionDelete:
 		if company == nil {
 			return 0, ErrLogoNotFound
+		}
+		if request.ExpectedState != "" && company.Display() != request.ExpectedState {
+			return 0, ErrLogoChanged
 		}
 		if company.Display() == domain.DisplayDecided {
 			return OpRemove, nil
