@@ -248,6 +248,46 @@ func TestPutLogo_SymbolTaken409(t *testing.T) {
 	})
 }
 
+// writeCommands are the wire commands that change data; an aborted
+// transaction (abortTransaction) changes nothing.
+var writeCommands = map[string]bool{"insert": true, "update": true, "delete": true, "findAndModify": true}
+
+// The company is read inside the write transaction, so a concurrent change
+// conflicts and the transaction re-runs with fresh state instead of acting
+// on a stale decision (e.g. deleting a company that just got a logo).
+func TestLogoWrites_ReadCompanyInsideTransaction(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("read in transaction", func(mt *mtest.T) {
+		decided := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "symbols", Value: bson.A{"TCS.NS"}},
+			{Key: "state", Value: "decided"}, {Key: "media_id", Value: primitive.NewObjectID()}}
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		writes := map[string]func(){
+			"DELETE": func() {
+				if _, err := h.DeleteLogo(userCtx(scopedUser()), api.DeleteLogoRequestObject{Symbol: "TCS.NS"}); err != nil {
+					t.Fatalf("DeleteLogo: %v", err)
+				}
+			},
+			"PUT": func() {
+				if _, err := h.PutLogo(userCtx(scopedUser()), api.PutLogoRequestObject{Symbol: "TCS.NS", Body: multipartImage(t, []byte("x"))}); err != nil {
+					t.Fatalf("PutLogo: %v", err)
+				}
+			},
+		}
+		for name, write := range writes {
+			mt.ClearEvents()
+			mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, decided))
+			write()
+			started := mt.GetStartedEvent()
+			if started == nil || started.CommandName != "find" {
+				t.Fatalf("%s: first command = %v, want the company find", name, started)
+			}
+			if inTransaction, _ := started.Command.Lookup("startTransaction").BooleanOK(); !inTransaction {
+				t.Errorf("%s: the company was read outside the write transaction", name)
+			}
+		}
+	})
+}
+
 // A rename or relink sent with a bad image is refused as a whole: the image
 // is validated before any write, so the company is never left renamed
 // beside a 413/415.
@@ -301,7 +341,7 @@ func TestPutLogo_BadImageWritesNothing(t *testing.T) {
 				t.Errorf("response = %T", resp)
 			}
 			for _, event := range mt.GetAllStartedEvents() {
-				if event.CommandName != "find" {
+				if writeCommands[event.CommandName] {
 					t.Errorf("issued %q; a refused request must not write", event.CommandName)
 				}
 			}
