@@ -49,13 +49,28 @@ type LogoRequest struct {
 
 // decideLogo returns the transition for (caller, company, request), or a
 // typed error the controller maps to 400 / 403 / 404 / 409 (DD-020 §2).
-// company is nil when the symbol is unknown. Slice 1 lets only the super
-// admin upload; later slices widen it.
-func decideLogo(caller *domain.User, _ *domain.Company, request LogoRequest) (LogoOp, error) {
-	if caller.IsSuperAdmin() && request.Action == ActionUpload {
-		return OpSetDecided, nil
+// company is nil when the symbol is unknown. Only the super admin acts so
+// far; DELETE steps down one level: Decided → Removed, Removed or None →
+// the company is deleted.
+func decideLogo(caller *domain.User, company *domain.Company, request LogoRequest) (LogoOp, error) {
+	if !caller.IsSuperAdmin() {
+		return 0, ErrLogoForbidden
 	}
-	return 0, ErrLogoForbidden
+	switch request.Action {
+	case ActionUpload:
+		return OpSetDecided, nil
+	case ActionEditCompany:
+		return OpEditCompany, nil
+	case ActionDelete:
+		if company == nil {
+			return 0, ErrLogoNotFound
+		}
+		if company.Display() == domain.DisplayDecided {
+			return OpRemove, nil
+		}
+		return OpDeleteCompany, nil
+	}
+	return 0, ErrLogoInvalid
 }
 
 // LogoEntry is one symbol's logo as a viewer may see it (DD-020 §3.1).

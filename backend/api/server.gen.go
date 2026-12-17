@@ -169,8 +169,11 @@ type GetOverallHistoryParams struct {
 // ListLogosParams defines parameters for ListLogos.
 type ListLogosParams struct {
 	// Symbols Comma-separated symbols; default is every symbol the caller holds
-	Symbols     *string `form:"symbols,omitempty" json:"symbols,omitempty"`
-	IfNoneMatch *string `json:"If-None-Match,omitempty"`
+	Symbols *string `form:"symbols,omitempty" json:"symbols,omitempty"`
+
+	// State Super admin; one Logos-page tab instead of the map
+	State       *LogoState `form:"state,omitempty" json:"state,omitempty"`
+	IfNoneMatch *string    `json:"If-None-Match,omitempty"`
 }
 
 // GetForexRateParams defines parameters for GetForexRate.
@@ -555,6 +558,9 @@ type ServerInterface interface {
 	// The viewer's symbol → logo map
 	// (GET /logos)
 	ListLogos(ctx echo.Context, params ListLogosParams) error
+	// Step the symbol's logo down one level (role and state decide)
+	// (DELETE /logos/{symbol})
+	DeleteLogo(ctx echo.Context, symbol string) error
 	// Upload a logo for a symbol (role and state decide the effect)
 	// (PUT /logos/{symbol})
 	PutLogo(ctx echo.Context, symbol string) error
@@ -1888,6 +1894,13 @@ func (w *ServerInterfaceWrapper) ListLogos(ctx echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter symbols: %s", err))
 	}
 
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", ctx.QueryParams(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter state: %s", err))
+	}
+
 	headers := ctx.Request().Header
 	// ------------- Optional header parameter "If-None-Match" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
@@ -1907,6 +1920,24 @@ func (w *ServerInterfaceWrapper) ListLogos(ctx echo.Context) error {
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.ListLogos(ctx, params)
+	return err
+}
+
+// DeleteLogo converts echo context to params.
+func (w *ServerInterfaceWrapper) DeleteLogo(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "symbol" -------------
+	var symbol string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "symbol", ctx.Param("symbol"), &symbol, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter symbol: %s", err))
+	}
+
+	ctx.Set(string(CookieAuthScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.DeleteLogo(ctx, symbol)
 	return err
 }
 
@@ -2294,6 +2325,7 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.GET(options.BaseURL+"/holdings/:id/transactions", wrapper.ListTransactions, options.OperationMiddlewares["listTransactions"]...)
 	router.POST(options.BaseURL+"/holdings/:id/transactions", wrapper.CreateTransaction, options.OperationMiddlewares["createTransaction"]...)
 	router.GET(options.BaseURL+"/logos", wrapper.ListLogos, options.OperationMiddlewares["listLogos"]...)
+	router.DELETE(options.BaseURL+"/logos/:symbol", wrapper.DeleteLogo, options.OperationMiddlewares["deleteLogo"]...)
 	router.PUT(options.BaseURL+"/logos/:symbol", wrapper.PutLogo, options.OperationMiddlewares["putLogo"]...)
 	router.GET(options.BaseURL+"/market/forex", wrapper.GetForexRate, options.OperationMiddlewares["getForexRate"]...)
 	router.GET(options.BaseURL+"/market/price", wrapper.GetMarketPrice, options.OperationMiddlewares["getMarketPrice"]...)
@@ -5812,6 +5844,70 @@ func (response ListLogos304Response) VisitListLogosResponse(w http.ResponseWrite
 	return nil
 }
 
+type ListLogos403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListLogos403JSONResponse) VisitListLogosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteLogoRequestObject struct {
+	Symbol string `json:"symbol"`
+}
+
+type DeleteLogoResponseObject interface {
+	VisitDeleteLogoResponse(w http.ResponseWriter) error
+}
+
+type DeleteLogo200JSONResponse LogoEntry
+
+func (response DeleteLogo200JSONResponse) VisitDeleteLogoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteLogo403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteLogo403JSONResponse) VisitDeleteLogoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteLogo404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteLogo404JSONResponse) VisitDeleteLogoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PutLogoRequestObject struct {
 	Symbol string `json:"symbol"`
 	Body   *multipart.Reader
@@ -6722,6 +6818,9 @@ type StrictServerInterface interface {
 	// The viewer's symbol → logo map
 	// (GET /logos)
 	ListLogos(ctx context.Context, request ListLogosRequestObject) (ListLogosResponseObject, error)
+	// Step the symbol's logo down one level (role and state decide)
+	// (DELETE /logos/{symbol})
+	DeleteLogo(ctx context.Context, request DeleteLogoRequestObject) (DeleteLogoResponseObject, error)
 	// Upload a logo for a symbol (role and state decide the effect)
 	// (PUT /logos/{symbol})
 	PutLogo(ctx context.Context, request PutLogoRequestObject) (PutLogoResponseObject, error)
@@ -8855,6 +8954,31 @@ func (sh *strictHandler) ListLogos(ctx echo.Context, params ListLogosParams) err
 		return err
 	} else if validResponse, ok := response.(ListLogosResponseObject); ok {
 		return validResponse.VisitListLogosResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// DeleteLogo operation middleware
+func (sh *strictHandler) DeleteLogo(ctx echo.Context, symbol string) error {
+	var request DeleteLogoRequestObject
+
+	request.Symbol = symbol
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteLogo(ctx.Request().Context(), request.(DeleteLogoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteLogo")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(DeleteLogoResponseObject); ok {
+		return validResponse.VisitDeleteLogoResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}

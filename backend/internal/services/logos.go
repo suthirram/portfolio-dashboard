@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -99,39 +100,82 @@ func (s *LogoService) companyFor(ctx context.Context, symbol string) (*domain.Co
 	return &company, nil
 }
 
-// Upload stores raw as symbol's logo for caller, per decideLogo. It decides
-// before decoding, so a forbidden caller never costs an image decode; the
-// media and company writes share one transaction.
-func (s *LogoService) Upload(ctx context.Context, caller *domain.User, symbol string, raw []byte) (_ LogoEntry, retErr error) {
-	ctx, span := tracer.Start(ctx, "LogoService.Upload")
+// LogoPut is one PUT /logos/{symbol}: an image and/or, for the super admin,
+// a rename or a new symbol list.
+type LogoPut struct {
+	Image    []byte
+	HasImage bool
+	Name     *string
+	Symbols  []string // nil = unchanged; otherwise the full new list
+}
+
+func (put LogoPut) editing() bool { return put.Name != nil || put.Symbols != nil }
+
+// Put applies one PUT for caller. Everything that can be refused (the role
+// and state decisions, the edit's fields, the image) is checked before any
+// write, and every write runs in one transaction, so a failed request
+// changes nothing: never a rename applied beside a rejected image.
+func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol string, put LogoPut) (_ LogoEntry, retErr error) {
+	ctx, span := tracer.Start(ctx, "LogoService.Put")
 	defer endSpan(span, &retErr)
 	logger := s.log(ctx)
 	key := domain.NormalizeSymbol(symbol)
-	if key == "" {
+	if key == "" || (!put.HasImage && !put.editing()) {
 		return LogoEntry{}, ErrLogoInvalid
 	}
-	company, err := s.companyFor(ctx, key)
-	if err != nil {
+	if err := normalizeEdit(&put); err != nil {
 		return LogoEntry{}, err
 	}
-	op, err := decideLogo(caller, company, LogoRequest{Action: ActionUpload})
-	if err != nil {
-		return LogoEntry{}, err
-	}
-	normalized, err := NormalizeLogo(raw)
-	if err != nil {
-		return LogoEntry{}, err
-	}
+	// The company is read and every decision taken inside the transaction:
+	// a concurrent change then conflicts and WithTransaction re-runs this
+	// with fresh state, instead of acting on a stale decision. The image is
+	// decoded after the decision (a forbidden caller never costs a decode)
+	// and before any write, at most once across retries.
+	var normalized *NormalizedLogo
 	var entry LogoEntry
-	err = s.runner.InTransaction(ctx, func(ctx context.Context) error {
+	err := s.runner.InTransaction(ctx, func(ctx context.Context) error {
+		company, err := s.companyFor(ctx, key)
+		if err != nil {
+			return err
+		}
+		if put.editing() {
+			if _, err := decideLogo(caller, company, LogoRequest{Action: ActionEditCompany}); err != nil {
+				return err
+			}
+		}
+		var op LogoOp
+		if put.HasImage {
+			if op, err = decideLogo(caller, company, LogoRequest{Action: ActionUpload}); err != nil {
+				return err
+			}
+			if normalized == nil {
+				decoded, err := NormalizeLogo(put.Image)
+				if err != nil {
+					return err
+				}
+				normalized = &decoded
+			}
+		}
 		now := s.now()
+		current := company
+		if put.editing() {
+			edited, err := s.applyEdit(ctx, key, company, put, now)
+			if err != nil {
+				return err
+			}
+			current = &edited
+		}
+		if !put.HasImage {
+			entry = entryFor(current, caller.ID)
+			return nil
+		}
 		mediaId, err := s.media.Put(ctx, domain.Media{Hash: normalized.Hash, ContentType: "image/png", Bytes: normalized.PNG,
 			Width: normalized.Width, Height: normalized.Height, Size: len(normalized.PNG), UploadedBy: caller.ID, CreatedAt: now})
 		if err != nil {
 			return err
 		}
 		if op == OpSetDecided {
-			entry, err = s.setDecided(ctx, key, company, &mediaId, caller.ID, now)
+			entry, err = s.setDecided(ctx, key, current, &mediaId, caller.ID, now)
 			return err
 		}
 		return ErrLogoForbidden
@@ -139,7 +183,8 @@ func (s *LogoService) Upload(ctx context.Context, caller *domain.User, symbol st
 	if err != nil {
 		return LogoEntry{}, err
 	}
-	logger.Info("logo uploaded", zap.String("symbol", key), zap.String("by", caller.ID.Hex()))
+	logger.Info("logo put", zap.String("symbol", key), zap.Bool("image", put.HasImage), zap.Bool("edit", put.editing()),
+		zap.String("by", caller.ID.Hex()))
 	return entry, nil
 }
 
@@ -194,6 +239,138 @@ func (s *LogoService) dropUnreferenced(ctx context.Context, mediaIds []primitive
 		}
 	}
 	return nil
+}
+
+// normalizeEdit cleans a rename and a symbol list in place: symbols are
+// normalized and must leave at least one; a name must not be blank.
+func normalizeEdit(put *LogoPut) error {
+	if put.Symbols != nil {
+		put.Symbols = normalizeSymbols(put.Symbols)
+		if len(put.Symbols) == 0 {
+			return ErrLogoInvalid
+		}
+	}
+	if put.Name != nil {
+		trimmed := strings.TrimSpace(*put.Name)
+		if trimmed == "" {
+			return ErrLogoInvalid
+		}
+		put.Name = &trimmed
+	}
+	return nil
+}
+
+// applyEdit renames key's company or replaces its symbols, creating the
+// company (state none) when the symbol is unknown, which is how a New
+// symbol gets linked. A symbol linked elsewhere returns ErrDuplicate.
+func (s *LogoService) applyEdit(ctx context.Context, key string, company *domain.Company, put LogoPut, now time.Time) (domain.Company, error) {
+	if company != nil {
+		return s.companies.UpdateDetails(ctx, company.Id, put.Name, put.Symbols, now)
+	}
+	created := domain.Company{Name: key, Symbols: []string{key}, State: domain.LogoNone, CreatedAt: now, UpdatedAt: now}
+	if put.Name != nil {
+		created.Name = *put.Name
+	}
+	if put.Symbols != nil {
+		created.Symbols = put.Symbols
+	}
+	if err := s.companies.Insert(ctx, &created); err != nil {
+		return domain.Company{}, err
+	}
+	return created, nil
+}
+
+// Delete steps symbol's company down one level for caller (DD-020 §2):
+// remove the logo (locked to letters), or delete the company.
+func (s *LogoService) Delete(ctx context.Context, caller *domain.User, symbol string) (_ LogoEntry, retErr error) {
+	ctx, span := tracer.Start(ctx, "LogoService.Delete")
+	defer endSpan(span, &retErr)
+	logger := s.log(ctx)
+	key := domain.NormalizeSymbol(symbol)
+	var entry LogoEntry
+	// Read and decide inside the transaction (see Put): an upload committing
+	// in between must turn "delete company" back into "remove logo", not
+	// delete a company that just got a logo.
+	err := s.runner.InTransaction(ctx, func(ctx context.Context) error {
+		company, err := s.companyFor(ctx, key)
+		if err != nil {
+			return err
+		}
+		op, err := decideLogo(caller, company, LogoRequest{Action: ActionDelete})
+		if err != nil {
+			return err
+		}
+		switch op {
+		case OpRemove:
+			entry, err = s.setDecided(ctx, key, company, nil, caller.ID, s.now())
+			return err
+		case OpDeleteCompany:
+			if err := s.companies.Delete(ctx, company.Id); err != nil {
+				return err
+			}
+			entry = LogoEntry{Display: domain.DisplayNew}
+			return s.dropUnreferenced(ctx, droppedMedia(*company, nil))
+		}
+		return ErrLogoForbidden
+	})
+	if err != nil {
+		return LogoEntry{}, err
+	}
+	logger.Info("logo delete step", zap.String("symbol", key), zap.String("result", string(entry.Display)), zap.String("by", caller.ID.Hex()))
+	return entry, nil
+}
+
+// LogoListing is one tab of the Logos page.
+type LogoListing struct {
+	Companies  []domain.Company
+	NewSymbols []persistence.SymbolCount
+}
+
+// List returns one Logos-page tab; super admin only. The role check comes
+// before the unscoped HeldSymbols read.
+func (s *LogoService) List(ctx context.Context, caller *domain.User, display domain.LogoDisplay) (_ LogoListing, retErr error) {
+	ctx, span := tracer.Start(ctx, "LogoService.List")
+	defer endSpan(span, &retErr)
+	if !caller.IsSuperAdmin() {
+		return LogoListing{}, ErrLogoForbidden
+	}
+	if display != domain.DisplayNew {
+		companies, err := s.companies.ByDisplay(ctx, display)
+		return LogoListing{Companies: companies}, err
+	}
+	held, err := s.holdings.HeldSymbols(ctx)
+	if err != nil {
+		return LogoListing{}, err
+	}
+	symbols := make([]string, 0, len(held))
+	for _, count := range held {
+		symbols = append(symbols, count.Symbol)
+	}
+	linked, err := s.companies.BySymbols(ctx, symbols)
+	if err != nil {
+		return LogoListing{}, err
+	}
+	return LogoListing{NewSymbols: newSymbols(held, linked)}, nil
+}
+
+// newSymbols keeps the held symbols whose company (if any) has no logo
+// state yet: the Logos page's New tab.
+func newSymbols(held []persistence.SymbolCount, linked []domain.Company) []persistence.SymbolCount {
+	settled := make(map[string]bool)
+	for index := range linked {
+		if linked[index].Display() != domain.DisplayNew {
+			for _, symbol := range linked[index].Symbols {
+				settled[symbol] = true
+			}
+		}
+	}
+	var out []persistence.SymbolCount
+	for _, count := range held {
+		if !settled[count.Symbol] {
+			out = append(out, count)
+		}
+	}
+	return out
 }
 
 // Media returns an image viewer may see; ErrLogoNotFound otherwise, so

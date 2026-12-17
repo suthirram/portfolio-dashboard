@@ -1607,6 +1607,33 @@ components:
         mine:
           type: boolean
           description: The pending suggestion is the viewer's own
+    LogoCompany:
+      type: object
+      required: [id, name, symbols, state]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        symbols:
+          type: array
+          items:
+            type: string
+        state:
+          $ref: "#/components/schemas/LogoState"
+        media_id:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+    LogoNewSymbol:
+      type: object
+      required: [symbol, holders]
+      properties:
+        symbol:
+          type: string
+        holders:
+          type: integer
     LogoListResponse:
       type: object
       properties:
@@ -1615,6 +1642,16 @@ components:
           description: Entries keyed by upper-case symbol; New symbols are omitted
           additionalProperties:
             $ref: "#/components/schemas/LogoEntry"
+        companies:
+          type: array
+          description: "?state=pending|decided|removed (super admin)"
+          items:
+            $ref: "#/components/schemas/LogoCompany"
+        new_symbols:
+          type: array
+          description: "?state=new (super admin)"
+          items:
+            $ref: "#/components/schemas/LogoNewSymbol"
     LogoUpdate:
       type: object
       properties:
@@ -1622,6 +1659,14 @@ components:
           type: string
           format: binary
           description: PNG, JPEG or WebP, at most 2 MB
+        name:
+          type: string
+          description: Super admin; rename the company
+        symbols:
+          type: array
+          description: Super admin; the company's full symbol list
+          items:
+            type: string
 
   responses:
     BadRequest:
