@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -194,6 +195,157 @@ func (s *LogoService) dropUnreferenced(ctx context.Context, mediaIds []primitive
 		}
 	}
 	return nil
+}
+
+// CompanyEdit is a super-admin change to a company's name and/or symbols.
+type CompanyEdit struct {
+	Name    *string
+	Symbols []string // nil = unchanged; otherwise the full new list
+}
+
+// EditCompany renames symbol's company or replaces its symbols, creating
+// the company (state none) when the symbol is unknown, which is how a New
+// symbol gets linked.
+func (s *LogoService) EditCompany(ctx context.Context, caller *domain.User, symbol string, edit CompanyEdit) (_ domain.Company, retErr error) {
+	ctx, span := tracer.Start(ctx, "LogoService.EditCompany")
+	defer endSpan(span, &retErr)
+	logger := s.log(ctx)
+	key := domain.NormalizeSymbol(symbol)
+	if key == "" {
+		return domain.Company{}, ErrLogoInvalid
+	}
+	if edit.Symbols != nil {
+		edit.Symbols = normalizeSymbols(edit.Symbols)
+		if len(edit.Symbols) == 0 {
+			return domain.Company{}, ErrLogoInvalid
+		}
+	}
+	if edit.Name != nil {
+		trimmed := strings.TrimSpace(*edit.Name)
+		if trimmed == "" {
+			return domain.Company{}, ErrLogoInvalid
+		}
+		edit.Name = &trimmed
+	}
+	company, err := s.companyFor(ctx, key)
+	if err != nil {
+		return domain.Company{}, err
+	}
+	if _, err := decideLogo(caller, company, LogoRequest{Action: ActionEditCompany}); err != nil {
+		return domain.Company{}, err
+	}
+	now := s.now()
+	if company == nil {
+		created := domain.Company{Name: key, Symbols: []string{key}, State: domain.LogoNone, CreatedAt: now, UpdatedAt: now}
+		if edit.Name != nil {
+			created.Name = *edit.Name
+		}
+		if edit.Symbols != nil {
+			created.Symbols = edit.Symbols
+		}
+		if err := s.companies.Insert(ctx, &created); err != nil {
+			return domain.Company{}, err
+		}
+		logger.Info("company created", zap.String("symbol", key), zap.String("by", caller.ID.Hex()))
+		return created, nil
+	}
+	updated, err := s.companies.UpdateDetails(ctx, company.Id, edit.Name, edit.Symbols, now)
+	if err != nil {
+		return domain.Company{}, err
+	}
+	logger.Info("company edited", zap.String("company", company.Id.Hex()), zap.String("by", caller.ID.Hex()))
+	return updated, nil
+}
+
+// Delete steps symbol's company down one level for caller (DD-020 §2):
+// remove the logo (locked to letters), or delete the company.
+func (s *LogoService) Delete(ctx context.Context, caller *domain.User, symbol string) (_ LogoEntry, retErr error) {
+	ctx, span := tracer.Start(ctx, "LogoService.Delete")
+	defer endSpan(span, &retErr)
+	logger := s.log(ctx)
+	key := domain.NormalizeSymbol(symbol)
+	company, err := s.companyFor(ctx, key)
+	if err != nil {
+		return LogoEntry{}, err
+	}
+	op, err := decideLogo(caller, company, LogoRequest{Action: ActionDelete})
+	if err != nil {
+		return LogoEntry{}, err
+	}
+	var entry LogoEntry
+	err = s.runner.InTransaction(ctx, func(ctx context.Context) error {
+		switch op {
+		case OpRemove:
+			var err error
+			entry, err = s.setDecided(ctx, key, company, nil, caller.ID, s.now())
+			return err
+		case OpDeleteCompany:
+			if err := s.companies.Delete(ctx, company.Id); err != nil {
+				return err
+			}
+			entry = LogoEntry{Display: domain.DisplayNew}
+			return s.dropUnreferenced(ctx, droppedMedia(*company, nil))
+		}
+		return ErrLogoForbidden
+	})
+	if err != nil {
+		return LogoEntry{}, err
+	}
+	logger.Info("logo delete step", zap.String("symbol", key), zap.String("result", string(entry.Display)), zap.String("by", caller.ID.Hex()))
+	return entry, nil
+}
+
+// LogoListing is one tab of the Logos page.
+type LogoListing struct {
+	Companies  []domain.Company
+	NewSymbols []persistence.SymbolCount
+}
+
+// List returns one Logos-page tab; super admin only. The role check comes
+// before the unscoped HeldSymbols read.
+func (s *LogoService) List(ctx context.Context, caller *domain.User, display domain.LogoDisplay) (_ LogoListing, retErr error) {
+	ctx, span := tracer.Start(ctx, "LogoService.List")
+	defer endSpan(span, &retErr)
+	if !caller.IsSuperAdmin() {
+		return LogoListing{}, ErrLogoForbidden
+	}
+	if display != domain.DisplayNew {
+		companies, err := s.companies.ByDisplay(ctx, display)
+		return LogoListing{Companies: companies}, err
+	}
+	held, err := s.holdings.HeldSymbols(ctx)
+	if err != nil {
+		return LogoListing{}, err
+	}
+	symbols := make([]string, 0, len(held))
+	for _, count := range held {
+		symbols = append(symbols, count.Symbol)
+	}
+	linked, err := s.companies.BySymbols(ctx, symbols)
+	if err != nil {
+		return LogoListing{}, err
+	}
+	return LogoListing{NewSymbols: newSymbols(held, linked)}, nil
+}
+
+// newSymbols keeps the held symbols whose company (if any) has no logo
+// state yet: the Logos page's New tab.
+func newSymbols(held []persistence.SymbolCount, linked []domain.Company) []persistence.SymbolCount {
+	settled := make(map[string]bool)
+	for index := range linked {
+		if linked[index].Display() != domain.DisplayNew {
+			for _, symbol := range linked[index].Symbols {
+				settled[symbol] = true
+			}
+		}
+	}
+	var out []persistence.SymbolCount
+	for _, count := range held {
+		if !settled[count.Symbol] {
+			out = append(out, count)
+		}
+	}
+	return out
 }
 
 // Media returns an image viewer may see; ErrLogoNotFound otherwise, so
