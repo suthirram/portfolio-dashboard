@@ -31,6 +31,7 @@ type logoUpload struct {
 	hasImage bool
 	name     *string
 	symbols  []string
+	approve  *string // media_id: the pending image the super admin approves
 }
 
 // logoTextPartLimit caps a text part (name, one symbol).
@@ -56,15 +57,18 @@ func readLogoUpload(reader *multipart.Reader) (logoUpload, error) {
 				return upload, services.ErrLogoInvalid
 			}
 			upload.image, upload.hasImage = data, true
-		case "name", "symbols":
+		case "name", "symbols", "media_id":
 			value, err := io.ReadAll(io.LimitReader(part, logoTextPartLimit))
 			if err != nil {
 				return upload, services.ErrLogoInvalid
 			}
 			text := string(value)
-			if part.FormName() == "name" {
+			switch part.FormName() {
+			case "name":
 				upload.name = &text
-			} else {
+			case "media_id":
+				upload.approve = &text
+			default:
 				upload.symbols = append(upload.symbols, text)
 			}
 		}
@@ -135,11 +139,18 @@ func (h *Controller) PutLogo(ctx context.Context, request api.PutLogoRequestObje
 	if err != nil {
 		return h.putLogoError(ctx, err)
 	}
+	put := services.LogoPut{Image: upload.image, HasImage: upload.hasImage, Name: upload.name, Symbols: upload.symbols}
+	if upload.approve != nil {
+		reviewedId, err := primitive.ObjectIDFromHex(*upload.approve)
+		if err != nil {
+			return h.putLogoError(ctx, services.ErrLogoInvalid)
+		}
+		put.ApproveId = &reviewedId
+	}
 	// One call: the service validates everything, then applies the rename,
-	// symbol links and image in a single transaction (all or nothing).
-	entry, err := h.logos.Put(ctx, caller, request.Symbol, services.LogoPut{
-		Image: upload.image, HasImage: upload.hasImage, Name: upload.name, Symbols: upload.symbols,
-	})
+	// symbol links, approval or image in a single transaction (all or
+	// nothing).
+	entry, err := h.logos.Put(ctx, caller, request.Symbol, put)
 	if err != nil {
 		return h.putLogoError(ctx, err)
 	}
@@ -151,6 +162,10 @@ func logoCompanyToAPI(company domain.Company) api.LogoCompany {
 		State: api.LogoState(company.Display()), DecidedAt: company.DecidedAt}
 	if company.MediaId != nil {
 		out.MediaId = new(company.MediaId.Hex())
+	}
+	if company.Pending != nil {
+		out.Pending = &api.LogoPending{MediaId: company.Pending.MediaId.Hex(), SubmittedBy: company.Pending.SubmittedBy.Hex(),
+			SubmittedAt: company.Pending.SubmittedAt}
 	}
 	return out
 }
@@ -185,7 +200,7 @@ func (h *Controller) DeleteLogo(ctx context.Context, request api.DeleteLogoReque
 	switch {
 	case errors.Is(err, services.ErrLogoForbidden):
 		return api.DeleteLogo403JSONResponse{ForbiddenJSONResponse: forbiddenMsg(err.Error())}, nil
-	case errors.Is(err, services.ErrLogoNotFound):
+	case errors.Is(err, services.ErrLogoNotFound), errors.Is(err, services.ErrLogoNotPending):
 		return api.DeleteLogo404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse{Error: new(err.Error())}}, nil
 	case err != nil:
 		h.reqLog(ctx).Error("logo delete failed", zap.Error(err))

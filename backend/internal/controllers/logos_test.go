@@ -38,14 +38,16 @@ func multipartImage(t *testing.T, content []byte) *multipart.Reader {
 	return multipart.NewReader(&body, writer.Boundary())
 }
 
-// Users and region admins can't set logos in slice 1; the decision comes
-// before any image work.
-func TestPutLogo_UserForbidden(t *testing.T) {
+// A super-admin decision is final: users and region admins can't upload over
+// it. The decision comes before any image work.
+func TestPutLogo_UserForbiddenOnDecided(t *testing.T) {
 	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
 	mt.Run("user upload", func(mt *mtest.T) {
 		regionAdmin := &domain.User{ID: primitive.NewObjectID(), Role: domain.RoleAdmin, Region: "india"}
+		decided := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "symbols", Value: bson.A{"TCS.NS"}},
+			{Key: "state", Value: "decided"}, {Key: "media_id", Value: primitive.NewObjectID()}}
 		for _, caller := range []*domain.User{scopedUser(), regionAdmin} {
-			mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch))
+			mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, decided))
 			h := newIntegrationHandler(mt, &mockPriceFetcher{})
 			resp, err := h.PutLogo(userCtx(caller), api.PutLogoRequestObject{Symbol: "TCS.NS", Body: multipartImage(t, []byte("x"))})
 			if err != nil {
@@ -54,6 +56,107 @@ func TestPutLogo_UserForbidden(t *testing.T) {
 			if _, ok := resp.(api.PutLogo403JSONResponse); !ok {
 				t.Errorf("%s: response = %T, want 403", caller.Role, resp)
 			}
+		}
+	})
+}
+
+// A user may only suggest a logo for a symbol they hold.
+func TestPutLogo_SuggestionNeedsTheHolding(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("not held", func(mt *mtest.T) {
+		mt.AddMockResponses(
+			mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch), // unknown symbol
+			mtest.CreateCursorResponse(0, holdingsNS(mt), mtest.FirstBatch, bson.D{
+				{Key: "_id", Value: primitive.NewObjectID()}, {Key: "symbol", Value: "INFY.NS"}, {Key: "script", Value: "Infosys"}}),
+		)
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		resp, err := h.PutLogo(userCtx(scopedUser()), api.PutLogoRequestObject{Symbol: "TCS.NS", Body: multipartImage(t, []byte("x"))})
+		if err != nil {
+			t.Fatalf("PutLogo: %v", err)
+		}
+		if _, ok := resp.(api.PutLogo403JSONResponse); !ok {
+			t.Errorf("response = %T, want 403", resp)
+		}
+	})
+}
+
+// The first suggestion wins: someone else's pending suggestion answers 409
+// "awaiting review" instead of a second upload.
+func TestPutLogo_SecondSuggestion409(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("someone else's pending", func(mt *mtest.T) {
+		company := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "name", Value: "TCS.NS"},
+			{Key: "symbols", Value: bson.A{"TCS.NS"}}, {Key: "state", Value: "pending"},
+			{Key: "pending", Value: bson.D{{Key: "media_id", Value: primitive.NewObjectID()}, {Key: "submitted_by", Value: primitive.NewObjectID()}}}}
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company))
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		resp, err := h.PutLogo(userCtx(scopedUser()), api.PutLogoRequestObject{Symbol: "TCS.NS", Body: multipartImage(t, []byte("x"))})
+		if err != nil {
+			t.Fatalf("PutLogo: %v", err)
+		}
+		if _, ok := resp.(api.PutLogo409JSONResponse); !ok {
+			t.Errorf("response = %T, want 409", resp)
+		}
+	})
+}
+
+// An approve-only request (just media_id) reaches the approval and makes the
+// reviewed image the live logo.
+func TestPutLogo_ApproveReviewedImage(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("approve-only request", func(mt *mtest.T) {
+		reviewed := primitive.NewObjectID()
+		company := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "name", Value: "TCS.NS"},
+			{Key: "symbols", Value: bson.A{"TCS.NS"}}, {Key: "state", Value: "pending"},
+			{Key: "pending", Value: bson.D{{Key: "media_id", Value: reviewed}, {Key: "submitted_by", Value: primitive.NewObjectID()}}}}
+		mt.AddMockResponses(
+			mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company), // companyFor
+			mtest.CreateSuccessResponse(bson.E{Key: "value", Value: company}),         // Approve (document before)
+			mtest.CreateSuccessResponse(),                                             // commitTransaction
+		)
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		if err := writer.WriteField("media_id", reviewed.Hex()); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		resp, err := h.PutLogo(userCtx(superAdminUser()), api.PutLogoRequestObject{Symbol: "TCS.NS", Body: multipart.NewReader(&body, writer.Boundary())})
+		if err != nil {
+			t.Fatalf("PutLogo: %v", err)
+		}
+		approved, ok := resp.(api.PutLogo200JSONResponse)
+		if !ok || approved.State != "decided" || approved.MediaId == nil || *approved.MediaId != reviewed.Hex() {
+			t.Errorf("response = %#v, want 200 decided with the reviewed image", resp)
+		}
+	})
+}
+
+// Approving an image other than the pending one (the submitter replaced it
+// during review) is a 409, never a silent approval of the new image.
+func TestPutLogo_ApproveStale409(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("stale approve", func(mt *mtest.T) {
+		company := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "symbols", Value: bson.A{"TCS.NS"}}, {Key: "state", Value: "pending"},
+			{Key: "pending", Value: bson.D{{Key: "media_id", Value: primitive.NewObjectID()}, {Key: "submitted_by", Value: primitive.NewObjectID()}}}}
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company))
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		if err := writer.WriteField("media_id", primitive.NewObjectID().Hex()); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		resp, err := h.PutLogo(userCtx(superAdminUser()), api.PutLogoRequestObject{Symbol: "TCS.NS", Body: multipart.NewReader(&body, writer.Boundary())})
+		if err != nil {
+			t.Fatalf("PutLogo: %v", err)
+		}
+		if _, ok := resp.(api.PutLogo409JSONResponse); !ok {
+			t.Errorf("response = %T, want 409", resp)
 		}
 	})
 }
