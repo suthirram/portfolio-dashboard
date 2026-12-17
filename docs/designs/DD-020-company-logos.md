@@ -1,8 +1,10 @@
 # DD-020: Company Logos — Design Document
 
 * **Status**: Draft v1
-* **PRD**: [PRD-020](../prds/PRD-020-company-logos.md)
+* **Implements**: [PRD-020](../prds/PRD-020-company-logos.md)
+* **Rollout plan**: [PD-064](../plans/PD-064-company-logos.md)
 * **ADR**: [ADR-0005](../adrs/ADR-0005-media-in-mongo.md) (media bytes in Mongo)
+* **Dependencies**: [PD-064 manifest](../feature-deps/PD-064-company-logos.md)
 * **Visual spec**: [PD-064-company-logos.html](../visuals/PD-064-company-logos.html)
 
 ## 0. Decisions at a glance
@@ -106,7 +108,7 @@ Every write is one atomic `findOneAndUpdate` whose filter includes the expected 
 | `PUT image` | user / admin | Pending, other's | — | `409 awaiting review` |
 | `PUT image` | user / admin | Decided / Removed | — | `403` |
 | `PUT image` | super admin | any | Decided (`media_id` = upload; clears `pending`) | — |
-| `PUT mediaId` (approve) | super admin | Pending with `pending.media_id = mediaId` | Decided (`media_id = mediaId`) | stale id → `409 changed, re-review`; not Pending → `409` |
+| `PUT media_id` (approve) | super admin | Pending with `pending.media_id` = the sent `media_id` | Decided (`media_id` = the approved image) | stale id → `409 changed, re-review`; not Pending → `409` |
 | `PUT name / symbols` | super admin | any (company must exist, or is created) | unchanged | symbol linked elsewhere → `409`; empty symbols → `400` |
 | `DELETE` | user / admin | Pending, own | New (withdraw) | otherwise `403` |
 | `DELETE` | super admin | Pending | New (reject) | — |
@@ -114,7 +116,7 @@ Every write is one atomic `findOneAndUpdate` whose filter includes the expected 
 | `DELETE` | super admin | Removed / New | company deleted → symbols New | — |
 | any write | any | unknown symbol on DELETE | — | `404` |
 
-Rules this table guarantees (PRD-020 §Rules):
+Rules this table guarantees (PRD-020 §5):
 
 * Users never overwrite or refill a super-admin decision (rows 4, 8).
 * First suggestion wins (row 3; the filter `state: none` makes the second writer match nothing).
@@ -169,7 +171,7 @@ GET    /api/media/{id}                image/png
 ```
 
 * Symbols with no company are omitted (= New, letters).
-* `mediaId` appears only when the viewer may see the image: Decided, or Pending + `mine`.
+* `media_id` appears only when the viewer may see the image: Decided, or Pending + `mine`.
 * `ETag` = weak hash of the body; `If-None-Match` match → `304` with no body.
 * The same entry drives the Edit dialog's logo section (§6.3), so the dialog needs no extra endpoint.
 
@@ -182,11 +184,11 @@ GET    /api/media/{id}                image/png
 | Part | Who | Meaning |
 |---|---|---|
 | `image` (file) | anyone | upload (suggest / replace / set) |
-| `mediaId` | super admin | approve this pending image |
+| `media_id` | super admin | approve this pending image |
 | `name` | super admin | rename the company |
 | `symbols` (repeated) | super admin | replace the full symbol list (uppercased, ≥ 1) |
 
-`image` and `mediaId` are mutually exclusive (`400`). A user sending anything but `image` gets `403`. Response: the symbol's entry (§3.1 shape) plus, for the super admin, the company.
+`image` and `media_id` are mutually exclusive (`400`). A user sending anything but `image` gets `403`. Response: the symbol's entry (§3.1 shape) plus, for the super admin, the company.
 
 Status codes: `200`, `400` (bad combination, empty symbols, undecodable image), `403`, `404` (DELETE on an unknown symbol), `409` (awaiting review, stale approve, symbol linked elsewhere), `413` (> 2 MB), `415` (not PNG / JPEG / WebP).
 
@@ -244,7 +246,7 @@ New dependency: `golang.org/x/image` (WebP decoding + resampling), the Go projec
 
 Today `ui2/overview/Ui2Holdings.tsx:107` and `ui2/transactions/Ui2TransactionsPage.tsx:227` both inline `sym.split('.')[0].slice(0, 4)` + `stockIconStyle(sym)`; glass shows no tile. Extract a shared `components/StockIcon.tsx` (moving `stockIconStyle` from `ui2/overview/holdingIcon.ts` to `lib/stockIcon.ts`):
 
-* map has a visible `mediaId` → `<img src="/api/media/{id}" alt="">` inside the 31×31 tile, `object-fit: contain`, neutral background and padding (uniform tile in every theme).
+* map has a visible `media_id` → `<img src="/api/media/{id}" alt="">` inside the 31×31 tile, `object-fit: contain`, neutral background and padding (uniform tile in every theme).
 * otherwise, or on `<img>` `error` → today's UI_2.0 letters and colours.
 * styling: the UI_2.0 class `u2-stock-icon` keeps applying under `data-ui="ui2"`; a `stock-icon` base class in `styles/` gives glass the same size, radius and font with glass tokens.
 
@@ -301,7 +303,7 @@ Behaviour only (project rules); `mtest` for stores/services, pure functions dire
 
 * `decideLogo`: table test over every (role, state, own/other, action) row of §2, including every super-admin-only action returning `403` for `user` and region `admin`.
 * `NormalizeLogo`: PNG / JPEG / WebP accepted and fitted to 128; SVG and text → unsupported; > 2 MB → too large; huge dimensions → rejected; output decodes as PNG; same input → same hash.
-* `LogoService.Map`: Pending visible to submitter only; Removed carries no `mediaId`; unknown symbols omitted.
+* `LogoService.Map`: Pending visible to submitter only; Removed carries no `media_id`; unknown symbols omitted.
 * `GET /media/{id}`: pending media → `404` for another user, `200` for submitter and super admin.
 * Orphan cleanup: replace deletes the old image only when no other company references it.
 * Frontend: `StockIcon` renders `<img>` for a map hit and letters otherwise / on error, in both a UI_2.0 and a glass table; `LogoField` renders each §6.3 state and hides in add mode and act-as; Logos page lists and actions per tab.
@@ -317,12 +319,12 @@ Feature branch `feat/PD-064-company-logos`; one PR per slice targeting it; backe
 | 2 | FE | shared `StockIcon` + `LogoMapProvider`; replaces the two UI_2.0 inline tiles and adds the tile to the two glass tables | **users of both UIs see logos** | `<img>` on a map hit, letters otherwise, in a UI_2.0 and a glass table |
 | 3 | BE | `PUT name/symbols`, stepped `DELETE`, `GET ?state=new\|decided\|removed`, `HeldSymbols` | company management via curl; remove locks | unique-symbol `409`; remove → Removed; delete → New |
 | 4 | FE | Logos page: New / Decided / Removed | management in the UI | tab lists + per-state actions |
-| 5 | BE | user `PUT image` → Pending, approve via `mediaId`, reject / withdraw, Pending visibility in map + media, `?state=pending` | suggestion flow via curl | first wins; second `409`; stale approve `409`; other user can't see Pending |
+| 5 | BE | user `PUT image` → Pending, approve via `media_id`, reject / withdraw, Pending visibility in map + media, `?state=pending` | suggestion flow via curl | first wins; second `409`; stale approve `409`; other user can't see Pending |
 | 6 | FE | `LogoField` in the Edit dialog + Pending tab | full feature | each dialog state; approve / reject from the tab |
 
 ## 10. Deferred
 
-* **Auto-fetch** (PRD-020 §Later): adds an `auto` state below `pending`/`decided`; same transition table with auto-fetch as a lowest-priority writer.
+* **Auto-fetch** (PRD-020 §8): adds an `auto` state below `pending`/`decided`; same transition table with auto-fetch as a lowest-priority writer.
 * **`/admin/*` vs role-in-service authz** as a project-wide convention.
 * GCS `MediaStore` (ADR-0005 §5).
 * Act-as logo map: a provider in `AdminUserView` that calls `GET /api/logos?symbols=…` with the target's symbols.

@@ -158,7 +158,7 @@ select.input { border: 1px solid var(--u2-border); border-radius: 8px; padding: 
     <div class="frame-head"><span class="frame-num">1</span><h2>Overview → Holdings</h2><span class="ref">PRD rule 2 · DD §6.1 · reused table, new <code>StockIcon</code></span></div>
     <div class="ui2-card scroll-x"><table class="ui2-table" id="holdings"></table></div>
     <div class="ann">
-      <div><span class="n">a</span><b>Logo or letters, nothing else.</b> A visible <code>mediaId</code> in the viewer's map gives the logo in a uniform white tile; everything else is today's letters on the ticker's colour.</div>
+      <div><span class="n">a</span><b>Logo or letters, nothing else.</b> A visible <code>media_id</code> in the viewer's map gives the logo in a uniform white tile; everything else is today's letters on the ticker's colour.</div>
       <div><span class="n">b</span><b>Pending is per viewer.</b> Switch "Viewing as": Asha sees her own TCS suggestion, Ravi still sees letters, and the super admin sees letters too (they review on the Logos page).</div>
       <div><span class="n">c</span><b>One company, two symbols.</b> <code>JPL.NS</code> and <code>JPL.BO</code> link to one company and render the same logo.</div>
       <div><span class="n">d</span>The Status column is for this spec only; the real table has no logo column and no logo actions.</div>
@@ -198,7 +198,7 @@ select.input { border: 1px solid var(--u2-border); border-radius: 8px; padding: 
     <div class="ann">
       <div><span class="n">a</span>Tabs match the display states: <b>New</b> (held, no logo), <b>Pending</b>, <b>Decided</b>, <b>Removed</b> (locked to letters).</div>
       <div><span class="n">b</span>Every button is labelled by its effect. All of them call <code>DELETE /api/logos/{symbol}</code>, which steps down one level: Reject (Pending → New), Remove logo (Decided → Removed), Delete company (Removed → New, unlinked).</div>
-      <div><span class="n">c</span><b>Approve</b> sends the reviewed <code>mediaId</code>. Use "Simulate: submitter replaces" to see a stale approve fail with <code>409</code>.</div>
+      <div><span class="n">c</span><b>Approve</b> sends the reviewed <code>media_id</code>. Use "Simulate: submitter replaces" to see a stale approve fail with <code>409</code>.</div>
       <div><span class="n">d</span>The page acts as the super admin whatever "Viewing as" says, since only the super admin reaches this route.</div>
     </div>
   </section>
@@ -282,10 +282,10 @@ function entry(userId, symbol) {
   const company = companyOf(symbol)
   const state = displayState(company)
   if (state === 'new') return null
-  if (state === 'decided') return { state, mediaId: company.mediaId }
+  if (state === 'decided') return { state, media_id: company.mediaId }
   if (state === 'removed') return { state }
   const mine = company.pending.by === userId
-  return mine ? { state, mine, mediaId: company.pending.mediaId } : { state, mine }
+  return mine ? { state, mine, media_id: company.pending.mediaId } : { state, mine }
 }
 
 function log(method, path, detail, status) {
@@ -341,7 +341,7 @@ function del(userId, symbol) {
 function tile(userId, symbol, big = false) {
   const visible = entry(userId, symbol)
   const cls = 'u2-stock-icon' + (big ? ' big' : '')
-  if (visible && visible.mediaId) return `<div class="${cls} logo" aria-hidden="true"><img alt="" src="${markSvg(visible.mediaId)}"></div>`
+  if (visible && visible.media_id) return `<div class="${cls} logo" aria-hidden="true"><img alt="" src="${markSvg(visible.media_id)}"></div>`
   const ticker = symbol.split('.')[0]
   let hash = 0
   for (const char of ticker.toUpperCase()) hash = (hash * 31 + char.charCodeAt(0)) % 360

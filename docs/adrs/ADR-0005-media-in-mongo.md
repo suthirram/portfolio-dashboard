@@ -4,7 +4,8 @@
 * **Date**: 2026-12-17
 * **Deciders**: project owner
 * **Related**: [PRD-020](../prds/PRD-020-company-logos.md),
-  [DD-020](../designs/DD-020-company-logos.md)
+  [DD-020](../designs/DD-020-company-logos.md),
+  [PD-064](../plans/PD-064-company-logos.md)
 
 ## 1. Context
 

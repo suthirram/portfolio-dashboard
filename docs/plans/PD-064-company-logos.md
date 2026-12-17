@@ -24,6 +24,7 @@
 * **Spec**: [PRD-020](../prds/PRD-020-company-logos.md) ·
   [DD-020](../designs/DD-020-company-logos.md) ·
   [ADR-0005](../adrs/ADR-0005-media-in-mongo.md) ·
+  [dependency manifest](../feature-deps/PD-064-company-logos.md) ·
   [visual spec](../visuals/PD-064-company-logos.html)
 
 ## Rules this plan follows
@@ -47,6 +48,7 @@
 
 | Action | File | Responsibility |
 |---|---|---|
+| Create | `docs/feature-deps/PD-064-company-logos.md` | dependency manifest (`golang.org/x/image`; AGENTS.md) |
 | Create | `backend/internal/domain/company.go`, `company_test.go` | `Company`, `PendingLogo`, `LogoState`, `LogoDisplay`, `Display()`, `NormalizeSymbol` |
 | Create | `backend/internal/domain/media.go` | `Media` |
 | Create | `backend/internal/persistence/companies.go` | `CompanyStore` |
@@ -91,7 +93,7 @@ Feature branch `feat/PD-064-company-logos` is cut from `main` in Task 0. Every s
 | 2 | `feat/pd-064-s2-stock-icon` | FE | shared `StockIcon` + map provider in both UIs | letters identical to today in UI_2.0; empty map → letters | **everyone sees logos** | `StockIcon.test.tsx` |
 | 3 | `feat/pd-064-s3-company-admin` | BE | edit name/symbols, stepped delete, `?state=` listings | user calls still `403` | company management via curl | `TestDecideLogo_Slice3`, `TestPutLogo_SymbolTaken409`, `TestListLogos_StateForbiddenForUser` |
 | 4 | `feat/pd-064-s4-logos-page` | FE | Logos page: New / Decided / Removed | new route only | management in the UI | `LogosManager.test.tsx` |
-| 5 | `feat/pd-064-s5-suggestions` | BE | user suggestions, approve, reject, withdraw, pending visibility | super-admin flows unchanged | suggestion flow via curl | `TestDecideLogo` (full table), `TestMediaVisible`, `TestPutLogo_SecondSuggestion409` |
+| 5 | `feat/pd-064-s5-suggestions` | BE | user suggestions, approve, reject, withdraw, pending visibility | super-admin flows unchanged | suggestion flow via curl | `TestDecideLogo` (full table), `TestMediaVisible`, `TestPutLogo_ApproveReviewedImage`, `TestPutLogo_SecondSuggestion409` |
 | 6 | `feat/pd-064-s6-suggest-ui` | FE | Edit dialog `LogoField` + Pending tab | field only in edit mode, own holding | full feature | `LogoField.test.tsx`, Pending cases in `LogosManager.test.tsx` |
 
 ## PR bodies
@@ -114,7 +116,7 @@ Each PR writes its body to `/tmp/pd-064-pr.md` first (the repo hook requires `gh
 
 ## Task 0: Docs PR and feature branch
 
-**Files:** `docs/prds/PRD-020-company-logos.md`, `docs/designs/DD-020-company-logos.md`, `docs/adrs/ADR-0005-media-in-mongo.md`, `docs/plans/PD-064-company-logos.md`, `docs/visuals/PD-064-company-logos.html`, `docs/visuals/README.md`
+**Files:** `docs/prds/PRD-020-company-logos.md`, `docs/designs/DD-020-company-logos.md`, `docs/adrs/ADR-0005-media-in-mongo.md`, `docs/plans/PD-064-company-logos.md`, `docs/visuals/PD-064-company-logos.html`, `docs/visuals/README.md`, `docs/feature-deps/PD-064-company-logos.md`
 
 * [ ] **Step 1: Branch from `main` and commit the docs**
 
@@ -125,7 +127,7 @@ git switch main && git pull --ff-only
 git switch -c docs/pd-064-company-logos
 git add docs/prds/PRD-020-company-logos.md docs/designs/DD-020-company-logos.md \
   docs/adrs/ADR-0005-media-in-mongo.md docs/plans/PD-064-company-logos.md \
-  docs/visuals/PD-064-company-logos.html docs/visuals/README.md
+  docs/visuals/PD-064-company-logos.html docs/visuals/README.md docs/feature-deps/PD-064-company-logos.md
 git commit -m "📝 PD-064: Company logos PRD, DD, ADR, plan"
 git push -u origin docs/pd-064-company-logos
 gh pr create --base main --title "📝 PD-064: Add the company logos PRD, design, ADR and plan" --body-file /tmp/pd-064-pr.md
@@ -3983,7 +3985,27 @@ Replacement:
    }
 ```
 
-In `PutLogo`, current:
+WHY: Task 12's up-front check rejects a request with neither an image nor an edit as `400`, and the Pending tab's Approve sends only `media_id`. The check must count an approval as a valid request, or no suggestion can ever be approved.
+
+In `PutLogo`, current (validation):
+
+```go
+ editing := upload.name != nil || upload.symbols != nil
+ if err == nil && !upload.hasImage && !editing {
+  err = services.ErrLogoInvalid
+ }
+```
+
+Replacement:
+
+```go
+ editing := upload.name != nil || upload.symbols != nil
+ if err == nil && !upload.hasImage && !editing && upload.approve == nil {
+  err = services.ErrLogoInvalid
+ }
+```
+
+In `PutLogo`, current (dispatch):
 
 ```go
  symbol := request.Symbol
@@ -4054,7 +4076,36 @@ Replacement:
 
 * [ ] **Step 3: Handler test** (append)
 
-WHY: the gate at the HTTP boundary: a second user's suggestion on a pending company is `409`.
+WHY: the gates at the HTTP boundary: an approval-only request (just `media_id`) reaches `Approve` and succeeds, and a second user's suggestion on a pending company is `409`.
+
+```go
+func TestPutLogo_ApproveReviewedImage(t *testing.T) {
+ mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+ mt.Run("approve-only request", func(mt *mtest.T) {
+  reviewed := primitive.NewObjectID()
+  company := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "name", Value: "TCS.NS"},
+   {Key: "symbols", Value: bson.A{"TCS.NS"}}, {Key: "state", Value: "pending"},
+   {Key: "pending", Value: bson.D{{Key: "media_id", Value: reviewed}, {Key: "submitted_by", Value: primitive.NewObjectID()}}}}
+  mt.AddMockResponses(
+   mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company), // companyFor
+   mtest.CreateSuccessResponse(bson.E{Key: "value", Value: company}),          // Approve findAndModify (before)
+  )
+  var body bytes.Buffer
+  writer := multipart.NewWriter(&body)
+  writer.WriteField("media_id", reviewed.Hex())
+  writer.Close()
+  h := newIntegrationHandler(mt, &mockPriceFetcher{})
+  resp, err := h.PutLogo(userCtx(superAdminUser()), api.PutLogoRequestObject{Symbol: "TCS.NS", Body: multipart.NewReader(&body, writer.Boundary())})
+  if err != nil {
+   t.Fatalf("PutLogo: %v", err)
+  }
+  ok200, ok := resp.(api.PutLogo200JSONResponse)
+  if !ok || ok200.State != "decided" || ok200.MediaId == nil || *ok200.MediaId != reviewed.Hex() {
+   t.Errorf("response = %#v, want 200 decided with the reviewed image", resp)
+  }
+ })
+}
+```
 
 ```go
 func TestPutLogo_SecondSuggestion409(t *testing.T) {
@@ -4469,4 +4520,4 @@ Run against the dev stack (`make dev-db`, `make backend`, `make frontend`) with 
 * [ ] Task 22 scenarios pass in both UIs; feature branch merged to `main`
 * [ ] Prod deploy: indexes are created by `serve` on boot (`EnsureIndexes`); no migration needed
 
-**Next:** auto-fetch (PRD-020 §Later; adds the `auto` state below `pending`), the act-as logo map (DD-020 §10), and the `/admin/*` vs role-in-service authz discussion.
+**Next:** auto-fetch (PRD-020 §8; adds the `auto` state below `pending`), the act-as logo map (DD-020 §10), and the `/admin/*` vs role-in-service authz discussion.
