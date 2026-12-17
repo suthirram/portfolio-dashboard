@@ -1,6 +1,7 @@
 # PD-064: Rollout plan — company logos
 
-* **Status**: Draft v1
+* **Status**: In progress: docs #470 merged; slice 1 #471 and slice 2 #472
+  (stacked on #471) open; slices 3–6 not started
 * **Owner**: project owner
 * **Goal**: Holdings show their company's logo instead of the letter tile, in
   UI_2.0 and glass alike, with no prompt to any user. Logos live in one central
@@ -26,6 +27,21 @@
   [ADR-0005](../adrs/ADR-0005-media-in-mongo.md) ·
   [dependency manifest](../feature-deps/PD-064-company-logos.md) ·
   [visual spec](../visuals/PD-064-company-logos.html)
+
+## Revisions during implementation
+
+Where the shipped code differs from the tasks below, the code (and this list)
+wins. Later tasks build on the shipped version.
+
+| Date | Task | Change | Why | Where |
+|---|---|---|---|---|
+| 2026-12-17 | 2 | `golang.org/x/image` pinned to **v0.46.0**, not `@latest` | later releases also upgrade `x/text` and `x/tools` | #471 |
+| 2026-12-17 | 3 | `EnsureIndexes` test expects the `companies` and `media` collections and asserts `companies.symbols` is unique | the index test counts one response per collection | #471 |
+| 2026-12-17 | 3 | `MediaStore.Put` is one upsert on `hash` that always stamps `last_used_at` (`domain.Media.LastUsedAt`); `byHash` is gone; `persistence/media_test.go` asserts reuse is a write | a read-only reuse races `dropUnreferenced` (write skew); see DD-020 §5 | #471 (Codex review) |
+| 2026-12-17 | 5 → 7 | `frontend/src/lib/api/schema.gen.ts` is regenerated in slice 2, not staged in Task 5 | the repo hook rejects backend PRs that touch `frontend/` | #471 / #472 |
+| 2026-12-17 | 6 | `TestGetMedia_UnreferencedNotFound` added; `TestPutLogo_UserForbidden` also covers a region admin | authz coverage | #471 |
+| 2026-12-17 | 7, 8 | `getLogos(symbols)` added; `LogoMapProvider` takes `register(symbol)` from `useLogo` and fetches symbols the held map doesn't cover in one batch; `revalidateHeld` (navigation, focus) is separate from `refresh` (after writes); `LogoMapContext.test.tsx` added; test providers pass `register` | admin act-as views showed letters for symbols the admin doesn't hold (Codex review) | #472 |
+| 2026-12-17 | 9 | `SectorTables.test.tsx` / `SectorNavigation.test.tsx` text queries ignore `[aria-hidden="true"]` | a test ticker's tile letters equal its script name | #472 |
 
 ## Rules this plan follows
 

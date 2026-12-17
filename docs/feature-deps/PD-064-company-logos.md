@@ -11,7 +11,7 @@
 
 | Kind | Dependency | Why |
 |---|---|---|
-| Go module | `golang.org/x/image` (latest at slice 1) | WebP decoding (`x/image/webp`; the standard library has none) and quality resampling (`x/image/draw.CatmullRom`) for the upload pipeline (DD-020 §4). Maintained by the Go project. Imported only by `internal/services/logo_image.go`. |
+| Go module | `golang.org/x/image` v0.46.0 (pinned: later releases also upgrade `x/text` and `x/tools`) | WebP decoding (`x/image/webp`; the standard library has none) and quality resampling (`x/image/draw.CatmullRom`) for the upload pipeline (DD-020 §4). Maintained by the Go project. Imported only by `internal/services/logo_image.go`. |
 
 Nothing else is added. PNG and JPEG decoding, PNG encoding, SHA-256 and multipart
 parsing come from the Go standard library; the multipart request and binary

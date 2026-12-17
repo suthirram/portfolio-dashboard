@@ -24,9 +24,13 @@ and Postgres is optional at boot (gold is disabled without it).
 
 Store media bytes in a generic Mongo **`media`** collection, one document per
 image (`_id` ObjectId, unique `hash` = sha256 of the bytes, `contentType`,
-`bytes`, dimensions, `uploadedBy`, `createdAt`). Documents are immutable:
-a change creates a new document and moves the reference. Features reference
-media by id and never embed bytes.
+`bytes`, dimensions, `uploadedBy`, `createdAt`, `lastUsedAt`). The bytes
+are immutable: a change creates a new document and moves the reference.
+Features reference media by id and never embed bytes. Storing an image is
+one upsert on `hash` that always stamps `lastUsedAt`, even when the bytes
+already exist, so a transaction reusing an image and one deleting it as
+unreferenced write the same document and conflict (one retries) instead of
+both committing and leaving a reference to deleted bytes.
 
 Serve images through the backend at `GET /api/media/{id}` with
 `Cache-Control: private, max-age=31536000, immutable`. The endpoint enforces
