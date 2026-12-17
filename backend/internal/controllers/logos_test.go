@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"bytes"
+	"errors"
 	"mime/multipart"
 	"testing"
 
@@ -72,6 +73,21 @@ func TestPutLogo_SVGUnsupported(t *testing.T) {
 			t.Errorf("response = %T, want 415", resp)
 		}
 	})
+}
+
+func TestReadLogoUpload_OversizedTextRejected(t *testing.T) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if err := writer.WriteField("name", string(bytes.Repeat([]byte("x"), logoTextPartLimit+1))); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := readLogoUpload(multipart.NewReader(&body, writer.Boundary())); !errors.Is(err, services.ErrLogoInvalid) {
+		t.Fatalf("readLogoUpload error = %v, want ErrLogoInvalid", err)
+	}
 }
 
 // One company with two symbols serves the same logo for both, and a

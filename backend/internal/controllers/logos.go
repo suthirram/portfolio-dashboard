@@ -57,8 +57,11 @@ func readLogoUpload(reader *multipart.Reader) (logoUpload, error) {
 			}
 			upload.image, upload.hasImage = data, true
 		case "name", "symbols":
-			value, err := io.ReadAll(io.LimitReader(part, logoTextPartLimit))
+			value, err := io.ReadAll(io.LimitReader(part, logoTextPartLimit+1))
 			if err != nil {
+				return upload, services.ErrLogoInvalid
+			}
+			if len(value) > logoTextPartLimit {
 				return upload, services.ErrLogoInvalid
 			}
 			text := string(value)

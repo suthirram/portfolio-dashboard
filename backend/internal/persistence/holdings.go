@@ -282,7 +282,8 @@ func (s *HoldingStore) HeldSymbols(ctx context.Context) ([]SymbolCount, error) {
 	defer cancel()
 	pipeline := mongo.Pipeline{
 		{{Key: "$match", Value: bson.M{"symbol": bson.M{"$nin": bson.A{"", nil}}}}},
-		{{Key: "$group", Value: bson.M{"_id": bson.M{"$toUpper": "$symbol"}, "users": bson.M{"$addToSet": "$user_id"}}}},
+		{{Key: "$group", Value: bson.M{"_id": bson.M{"$toUpper": bson.M{"$trim": bson.M{"input": "$symbol"}}}, "users": bson.M{"$addToSet": "$user_id"}}}},
+		{{Key: "$match", Value: bson.M{"_id": bson.M{"$ne": ""}}}},
 		{{Key: "$project", Value: bson.M{"holders": bson.M{"$size": "$users"}}}},
 		{{Key: "$sort", Value: bson.M{"_id": 1}}},
 	}
