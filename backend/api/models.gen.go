@@ -1395,6 +1395,18 @@ type LoginRequest struct {
 	Username string `json:"username"`
 }
 
+// LogoCompany defines model for LogoCompany.
+type LogoCompany struct {
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+	Id        string     `json:"id"`
+	MediaId   *string    `json:"media_id,omitempty"`
+	Name      string     `json:"name"`
+
+	// State Display state of a symbol's logo (DD-020 §1.1)
+	State   LogoState `json:"state"`
+	Symbols []string  `json:"symbols"`
+}
+
 // LogoEntry defines model for LogoEntry.
 type LogoEntry struct {
 	// MediaId Image id the viewer may load; decided, or pending when mine
@@ -1409,8 +1421,20 @@ type LogoEntry struct {
 
 // LogoListResponse defines model for LogoListResponse.
 type LogoListResponse struct {
+	// Companies ?state=pending|decided|removed (super admin)
+	Companies *[]LogoCompany `json:"companies,omitempty"`
+
 	// Logos Entries keyed by upper-case symbol; New symbols are omitted
 	Logos *map[string]LogoEntry `json:"logos,omitempty"`
+
+	// NewSymbols ?state=new (super admin)
+	NewSymbols *[]LogoNewSymbol `json:"new_symbols,omitempty"`
+}
+
+// LogoNewSymbol defines model for LogoNewSymbol.
+type LogoNewSymbol struct {
+	Holders int    `json:"holders"`
+	Symbol  string `json:"symbol"`
 }
 
 // LogoState Display state of a symbol's logo (DD-020 §1.1)
@@ -1420,6 +1444,12 @@ type LogoState string
 type LogoUpdate struct {
 	// Image PNG, JPEG or WebP, at most 2 MB
 	Image *openapi_types.File `json:"image,omitempty"`
+
+	// Name Super admin; rename the company
+	Name *string `json:"name,omitempty"`
+
+	// Symbols Super admin; the company's full symbol list
+	Symbols *[]string `json:"symbols,omitempty"`
 }
 
 // OnboardingRequest defines model for OnboardingRequest.

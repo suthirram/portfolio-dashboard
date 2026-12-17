@@ -13,6 +13,12 @@ logos:
         description: Comma-separated symbols; default is every symbol the caller holds
         schema:
           type: string
+      - name: state
+        in: query
+        required: false
+        description: Super admin; one Logos-page tab instead of the map
+        schema:
+          $ref: "../portfolio-api.yaml#/components/schemas/LogoState"
       - name: If-None-Match
         in: header
         required: false
@@ -31,6 +37,8 @@ logos:
               $ref: "../portfolio-api.yaml#/components/schemas/LogoListResponse"
       "304":
         description: Unchanged since If-None-Match
+      "403":
+        $ref: "../portfolio-api.yaml#/components/responses/Forbidden"
 
 logo_by_symbol:
   parameters:
@@ -74,6 +82,24 @@ logo_by_symbol:
           application/json:
             schema:
               $ref: "../portfolio-api.yaml#/components/schemas/Error"
+  delete:
+    tags: [Logos]
+    summary: Step the symbol's logo down one level (role and state decide)
+    description: |
+      Super admin: Decided → Removed (letters, locked); Removed or New →
+      the company is deleted and its symbols become unknown.
+    operationId: deleteLogo
+    responses:
+      "200":
+        description: The symbol's entry after the change
+        content:
+          application/json:
+            schema:
+              $ref: "../portfolio-api.yaml#/components/schemas/LogoEntry"
+      "403":
+        $ref: "../portfolio-api.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../portfolio-api.yaml#/components/responses/NotFound"
 
 media_by_id:
   get:

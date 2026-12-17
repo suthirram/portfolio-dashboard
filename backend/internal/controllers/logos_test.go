@@ -112,6 +112,80 @@ func TestListLogos_ETag304(t *testing.T) {
 	})
 }
 
+// A symbol belongs to at most one company: linking one already linked
+// elsewhere is a 409, not a silent move.
+func TestPutLogo_SymbolTaken409(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("link a taken symbol", func(mt *mtest.T) {
+		company := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "name", Value: "Jio"},
+			{Key: "symbols", Value: bson.A{"JPL.NS"}}, {Key: "state", Value: "none"}}
+		mt.AddMockResponses(
+			mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company),
+			mtest.CreateCommandErrorResponse(mtest.CommandError{Code: 11000, Message: "E11000 duplicate key error"}),
+		)
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		for _, symbol := range []string{"JPL.NS", "TCS.NS"} {
+			if err := writer.WriteField("symbols", symbol); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		resp, err := h.PutLogo(userCtx(superAdminUser()), api.PutLogoRequestObject{Symbol: "JPL.NS", Body: multipart.NewReader(&body, writer.Boundary())})
+		if err != nil {
+			t.Fatalf("PutLogo: %v", err)
+		}
+		if _, ok := resp.(api.PutLogo409JSONResponse); !ok {
+			t.Errorf("response = %T, want 409", resp)
+		}
+	})
+}
+
+// The Logos-page tabs are super admin only, including the unscoped New
+// listing of every held symbol.
+func TestListLogos_StateForbiddenForUser(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("user asks for a tab", func(mt *mtest.T) {
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		regionAdmin := &domain.User{ID: primitive.NewObjectID(), Role: domain.RoleAdmin, Region: "india"}
+		for _, state := range []api.LogoState{"new", "decided"} {
+			for _, caller := range []*domain.User{scopedUser(), regionAdmin} {
+				resp, err := h.ListLogos(userCtx(caller), api.ListLogosRequestObject{Params: api.ListLogosParams{State: &state}})
+				if err != nil {
+					t.Fatalf("ListLogos: %v", err)
+				}
+				if _, ok := resp.(api.ListLogos403JSONResponse); !ok {
+					t.Errorf("%s %s: response = %T, want 403", caller.Role, state, resp)
+				}
+			}
+		}
+	})
+}
+
+// Users and region admins can't remove a logo or delete a company.
+func TestDeleteLogo_UserForbidden(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("user delete", func(mt *mtest.T) {
+		decided := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "symbols", Value: bson.A{"TCS.NS"}},
+			{Key: "state", Value: "decided"}, {Key: "media_id", Value: primitive.NewObjectID()}}
+		regionAdmin := &domain.User{ID: primitive.NewObjectID(), Role: domain.RoleAdmin, Region: "india"}
+		for _, caller := range []*domain.User{scopedUser(), regionAdmin} {
+			mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, decided))
+			h := newIntegrationHandler(mt, &mockPriceFetcher{})
+			resp, err := h.DeleteLogo(userCtx(caller), api.DeleteLogoRequestObject{Symbol: "TCS.NS"})
+			if err != nil {
+				t.Fatalf("DeleteLogo: %v", err)
+			}
+			if _, ok := resp.(api.DeleteLogo403JSONResponse); !ok {
+				t.Errorf("%s: response = %T, want 403", caller.Role, resp)
+			}
+		}
+	})
+}
+
 // An image no company references is not served, even to the super admin.
 func TestGetMedia_UnreferencedNotFound(t *testing.T) {
 	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
