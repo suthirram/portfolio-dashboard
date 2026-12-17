@@ -90,19 +90,15 @@ export class ApiError extends Error {
   }
 }
 
+// request sends JSON, or a FormData body as multipart (logo uploads): the
+// browser then sets the multipart Content-Type with its boundary.
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const multipart = body instanceof FormData
+  const headers: Record<string, string> = multipart ? {} : { 'Content-Type': 'application/json' }
   if (method !== 'GET' && method !== 'HEAD') headers[CSRF_HEADER] = CSRF_VALUE
   const opts: RequestInit = { method, headers, credentials: 'include' }
-  if (body !== undefined) opts.body = JSON.stringify(body)
+  if (body !== undefined) opts.body = multipart ? body : JSON.stringify(body)
   return parseResponse<T>(await fetch(`${BASE}${path}`, opts))
-}
-
-// requestForm sends multipart form data (logo uploads); the browser sets the
-// multipart Content-Type with its boundary.
-async function requestForm<T>(method: string, path: string, form: FormData): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { method, body: form, credentials: 'include', headers: { [CSRF_HEADER]: CSRF_VALUE } })
-  return parseResponse<T>(res)
 }
 
 // parseResponse decodes a JSON body and turns a non-2xx status into an
@@ -245,8 +241,11 @@ export const api = {
 
   // Company logos (DD-020). One resource; the backend decides by role and state.
   listLogoTab:          (state: LogoState) => request<LogoListResponse>('GET', `/logos?state=${state}`),
-  putLogo:              (symbol: string, form: FormData) => requestForm<LogoEntry>('PUT', `/logos/${encodeURIComponent(symbol)}`, form),
-  deleteLogo:           (symbol: string) => request<LogoEntry>('DELETE', `/logos/${encodeURIComponent(symbol)}`),
+  putLogo:              (symbol: string, form: FormData) => request<LogoEntry>('PUT', `/logos/${encodeURIComponent(symbol)}`, form),
+  // expect is the state the admin saw; the server refuses (409) when the
+  // company has moved on, so a stale view can't step it down twice.
+  deleteLogo:           (symbol: string, expect?: LogoState) =>
+    request<LogoEntry>('DELETE', `/logos/${encodeURIComponent(symbol)}${expect ? `?expect=${expect}` : ''}`),
 
   listGoldTransactions:  () => request<GoldTransaction[]>('GET', '/gold/transactions'),
   createGoldTransaction: (body: GoldTransactionInput) => request<GoldTransaction>('POST', '/gold/transactions', body),

@@ -68,6 +68,7 @@
   gap: 6px;
 }
 
+.logos-form select,
 .logos-form input {
   min-width: 0;
   padding: 6px 8px;
@@ -91,6 +92,7 @@
 
 :root[data-ui="ui2"] .logos-tabs,
 :root[data-ui="ui2"] .logos-table td,
+:root[data-ui="ui2"] .logos-form select,
 :root[data-ui="ui2"] .logos-form input { border-color: var(--u2-border); }
 :root[data-ui="ui2"] .logos-tab,
 :root[data-ui="ui2"] .logos-table th,
