@@ -100,39 +100,73 @@ func (s *LogoService) companyFor(ctx context.Context, symbol string) (*domain.Co
 	return &company, nil
 }
 
-// Upload stores raw as symbol's logo for caller, per decideLogo. It decides
-// before decoding, so a forbidden caller never costs an image decode; the
-// media and company writes share one transaction.
-func (s *LogoService) Upload(ctx context.Context, caller *domain.User, symbol string, raw []byte) (_ LogoEntry, retErr error) {
-	ctx, span := tracer.Start(ctx, "LogoService.Upload")
+// LogoPut is one PUT /logos/{symbol}: an image and/or, for the super admin,
+// a rename or a new symbol list.
+type LogoPut struct {
+	Image    []byte
+	HasImage bool
+	Name     *string
+	Symbols  []string // nil = unchanged; otherwise the full new list
+}
+
+func (put LogoPut) editing() bool { return put.Name != nil || put.Symbols != nil }
+
+// Put applies one PUT for caller. Everything that can be refused (the role
+// and state decisions, the edit's fields, the image) is checked before any
+// write, and every write runs in one transaction, so a failed request
+// changes nothing: never a rename applied beside a rejected image.
+func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol string, put LogoPut) (_ LogoEntry, retErr error) {
+	ctx, span := tracer.Start(ctx, "LogoService.Put")
 	defer endSpan(span, &retErr)
 	logger := s.log(ctx)
 	key := domain.NormalizeSymbol(symbol)
-	if key == "" {
+	if key == "" || (!put.HasImage && !put.editing()) {
 		return LogoEntry{}, ErrLogoInvalid
+	}
+	if err := normalizeEdit(&put); err != nil {
+		return LogoEntry{}, err
 	}
 	company, err := s.companyFor(ctx, key)
 	if err != nil {
 		return LogoEntry{}, err
 	}
-	op, err := decideLogo(caller, company, LogoRequest{Action: ActionUpload})
-	if err != nil {
-		return LogoEntry{}, err
+	if put.editing() {
+		if _, err := decideLogo(caller, company, LogoRequest{Action: ActionEditCompany}); err != nil {
+			return LogoEntry{}, err
+		}
 	}
-	normalized, err := NormalizeLogo(raw)
-	if err != nil {
-		return LogoEntry{}, err
+	var op LogoOp
+	var normalized NormalizedLogo
+	if put.HasImage {
+		if op, err = decideLogo(caller, company, LogoRequest{Action: ActionUpload}); err != nil {
+			return LogoEntry{}, err
+		}
+		if normalized, err = NormalizeLogo(put.Image); err != nil {
+			return LogoEntry{}, err
+		}
 	}
 	var entry LogoEntry
 	err = s.runner.InTransaction(ctx, func(ctx context.Context) error {
 		now := s.now()
+		current := company
+		if put.editing() {
+			edited, err := s.applyEdit(ctx, key, company, put, now)
+			if err != nil {
+				return err
+			}
+			current = &edited
+		}
+		if !put.HasImage {
+			entry = entryFor(current, caller.ID)
+			return nil
+		}
 		mediaId, err := s.media.Put(ctx, domain.Media{Hash: normalized.Hash, ContentType: "image/png", Bytes: normalized.PNG,
 			Width: normalized.Width, Height: normalized.Height, Size: len(normalized.PNG), UploadedBy: caller.ID, CreatedAt: now})
 		if err != nil {
 			return err
 		}
 		if op == OpSetDecided {
-			entry, err = s.setDecided(ctx, key, company, &mediaId, caller.ID, now)
+			entry, err = s.setDecided(ctx, key, current, &mediaId, caller.ID, now)
 			return err
 		}
 		return ErrLogoForbidden
@@ -140,7 +174,8 @@ func (s *LogoService) Upload(ctx context.Context, caller *domain.User, symbol st
 	if err != nil {
 		return LogoEntry{}, err
 	}
-	logger.Info("logo uploaded", zap.String("symbol", key), zap.String("by", caller.ID.Hex()))
+	logger.Info("logo put", zap.String("symbol", key), zap.Bool("image", put.HasImage), zap.Bool("edit", put.editing()),
+		zap.String("by", caller.ID.Hex()))
 	return entry, nil
 }
 
@@ -197,64 +232,43 @@ func (s *LogoService) dropUnreferenced(ctx context.Context, mediaIds []primitive
 	return nil
 }
 
-// CompanyEdit is a super-admin change to a company's name and/or symbols.
-type CompanyEdit struct {
-	Name    *string
-	Symbols []string // nil = unchanged; otherwise the full new list
+// normalizeEdit cleans a rename and a symbol list in place: symbols are
+// normalized and must leave at least one; a name must not be blank.
+func normalizeEdit(put *LogoPut) error {
+	if put.Symbols != nil {
+		put.Symbols = normalizeSymbols(put.Symbols)
+		if len(put.Symbols) == 0 {
+			return ErrLogoInvalid
+		}
+	}
+	if put.Name != nil {
+		trimmed := strings.TrimSpace(*put.Name)
+		if trimmed == "" {
+			return ErrLogoInvalid
+		}
+		put.Name = &trimmed
+	}
+	return nil
 }
 
-// EditCompany renames symbol's company or replaces its symbols, creating
-// the company (state none) when the symbol is unknown, which is how a New
-// symbol gets linked.
-func (s *LogoService) EditCompany(ctx context.Context, caller *domain.User, symbol string, edit CompanyEdit) (_ domain.Company, retErr error) {
-	ctx, span := tracer.Start(ctx, "LogoService.EditCompany")
-	defer endSpan(span, &retErr)
-	logger := s.log(ctx)
-	key := domain.NormalizeSymbol(symbol)
-	if key == "" {
-		return domain.Company{}, ErrLogoInvalid
+// applyEdit renames key's company or replaces its symbols, creating the
+// company (state none) when the symbol is unknown, which is how a New
+// symbol gets linked. A symbol linked elsewhere returns ErrDuplicate.
+func (s *LogoService) applyEdit(ctx context.Context, key string, company *domain.Company, put LogoPut, now time.Time) (domain.Company, error) {
+	if company != nil {
+		return s.companies.UpdateDetails(ctx, company.Id, put.Name, put.Symbols, now)
 	}
-	if edit.Symbols != nil {
-		edit.Symbols = normalizeSymbols(edit.Symbols)
-		if len(edit.Symbols) == 0 {
-			return domain.Company{}, ErrLogoInvalid
-		}
+	created := domain.Company{Name: key, Symbols: []string{key}, State: domain.LogoNone, CreatedAt: now, UpdatedAt: now}
+	if put.Name != nil {
+		created.Name = *put.Name
 	}
-	if edit.Name != nil {
-		trimmed := strings.TrimSpace(*edit.Name)
-		if trimmed == "" {
-			return domain.Company{}, ErrLogoInvalid
-		}
-		edit.Name = &trimmed
+	if put.Symbols != nil {
+		created.Symbols = put.Symbols
 	}
-	company, err := s.companyFor(ctx, key)
-	if err != nil {
+	if err := s.companies.Insert(ctx, &created); err != nil {
 		return domain.Company{}, err
 	}
-	if _, err := decideLogo(caller, company, LogoRequest{Action: ActionEditCompany}); err != nil {
-		return domain.Company{}, err
-	}
-	now := s.now()
-	if company == nil {
-		created := domain.Company{Name: key, Symbols: []string{key}, State: domain.LogoNone, CreatedAt: now, UpdatedAt: now}
-		if edit.Name != nil {
-			created.Name = *edit.Name
-		}
-		if edit.Symbols != nil {
-			created.Symbols = edit.Symbols
-		}
-		if err := s.companies.Insert(ctx, &created); err != nil {
-			return domain.Company{}, err
-		}
-		logger.Info("company created", zap.String("symbol", key), zap.String("by", caller.ID.Hex()))
-		return created, nil
-	}
-	updated, err := s.companies.UpdateDetails(ctx, company.Id, edit.Name, edit.Symbols, now)
-	if err != nil {
-		return domain.Company{}, err
-	}
-	logger.Info("company edited", zap.String("company", company.Id.Hex()), zap.String("by", caller.ID.Hex()))
-	return updated, nil
+	return created, nil
 }
 
 // Delete steps symbol's company down one level for caller (DD-020 §2):

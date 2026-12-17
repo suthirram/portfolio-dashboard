@@ -11,6 +11,7 @@ import (
 
 	"portfolio-dashboard/api"
 	"portfolio-dashboard/internal/domain"
+	"portfolio-dashboard/internal/services"
 )
 
 func companiesNS(mt *mtest.T) string { return mt.DB.Name() + ".companies" }
@@ -142,6 +143,67 @@ func TestPutLogo_SymbolTaken409(t *testing.T) {
 			t.Errorf("response = %T, want 409", resp)
 		}
 	})
+}
+
+// A rename or relink sent with a bad image is refused as a whole: the image
+// is validated before any write, so the company is never left renamed
+// beside a 413/415.
+func TestPutLogo_BadImageWritesNothing(t *testing.T) {
+	cases := map[string]struct {
+		image []byte
+		want  func(api.PutLogoResponseObject) bool
+	}{
+		"svg (415)": {[]byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), func(resp api.PutLogoResponseObject) bool {
+			_, ok := resp.(api.PutLogo415JSONResponse)
+			return ok
+		}},
+		"over 2 MB (413)": {make([]byte, services.LogoMaxUploadBytes+1), func(resp api.PutLogoResponseObject) bool {
+			_, ok := resp.(api.PutLogo413JSONResponse)
+			return ok
+		}},
+	}
+	for name, tc := range cases {
+		mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+		mt.Run(name, func(mt *mtest.T) {
+			company := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "name", Value: "Jio"},
+				{Key: "symbols", Value: bson.A{"JPL.NS"}}, {Key: "state", Value: "none"}}
+			mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company))
+			var body bytes.Buffer
+			writer := multipart.NewWriter(&body)
+			if err := writer.WriteField("name", "Jio Platforms"); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.WriteField("symbols", "JPL.NS"); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.WriteField("symbols", "JPL.BO"); err != nil {
+				t.Fatal(err)
+			}
+			part, err := writer.CreateFormFile("image", "logo")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := part.Write(tc.image); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			h := newIntegrationHandler(mt, &mockPriceFetcher{})
+			resp, err := h.PutLogo(userCtx(superAdminUser()), api.PutLogoRequestObject{Symbol: "JPL.NS", Body: multipart.NewReader(&body, writer.Boundary())})
+			if err != nil {
+				t.Fatalf("PutLogo: %v", err)
+			}
+			if !tc.want(resp) {
+				t.Errorf("response = %T", resp)
+			}
+			for _, event := range mt.GetAllStartedEvents() {
+				if event.CommandName != "find" {
+					t.Errorf("issued %q; a refused request must not write", event.CommandName)
+				}
+			}
+		})
+	}
 }
 
 // The Logos-page tabs are super admin only, including the unscoped New

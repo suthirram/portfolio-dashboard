@@ -132,43 +132,18 @@ func (h *Controller) PutLogo(ctx context.Context, request api.PutLogoRequestObje
 		return nil, errNotLoggedIn
 	}
 	upload, err := readLogoUpload(request.Body)
-	editing := upload.name != nil || upload.symbols != nil
-	if err == nil && !upload.hasImage && !editing {
-		err = services.ErrLogoInvalid
-	}
 	if err != nil {
 		return h.putLogoError(ctx, err)
 	}
-	// Name and symbols apply first, then an image, so one request can
-	// create, link and set a logo.
-	symbol := request.Symbol
-	if editing {
-		company, err := h.logos.EditCompany(ctx, caller, symbol, services.CompanyEdit{Name: upload.name, Symbols: upload.symbols})
-		if err != nil {
-			return h.putLogoError(ctx, err)
-		}
-		symbol = company.Symbols[0]
-	}
-	if !upload.hasImage {
-		entries, err := h.logos.Map(ctx, caller, []string{symbol})
-		if err != nil {
-			return h.putLogoError(ctx, err)
-		}
-		return api.PutLogo200JSONResponse(logoEntryToAPI(entryOrNew(entries, symbol))), nil
-	}
-	entry, err := h.logos.Upload(ctx, caller, symbol, upload.image)
+	// One call: the service validates everything, then applies the rename,
+	// symbol links and image in a single transaction (all or nothing).
+	entry, err := h.logos.Put(ctx, caller, request.Symbol, services.LogoPut{
+		Image: upload.image, HasImage: upload.hasImage, Name: upload.name, Symbols: upload.symbols,
+	})
 	if err != nil {
 		return h.putLogoError(ctx, err)
 	}
 	return api.PutLogo200JSONResponse(logoEntryToAPI(entry)), nil
-}
-
-// entryOrNew is symbol's entry, or New when the map omits it.
-func entryOrNew(entries map[string]services.LogoEntry, symbol string) services.LogoEntry {
-	if entry, ok := entries[domain.NormalizeSymbol(symbol)]; ok {
-		return entry
-	}
-	return services.LogoEntry{Display: domain.DisplayNew}
 }
 
 func logoCompanyToAPI(company domain.Company) api.LogoCompany {
