@@ -93,7 +93,10 @@ logo_by_symbol:
       - name: expect
         in: query
         required: false
-        description: Display state shown by the caller; a mismatch returns 409
+        description: |
+          The state the caller saw. When the company is no longer in it (a
+          stale view, a second tab, a double click), the server answers 409
+          instead of stepping the company down again.
         schema:
           $ref: "../portfolio-api.yaml#/components/schemas/LogoState"
     responses:
