@@ -66,6 +66,8 @@ export type OverallHistory = Schemas['OverallHistory']
 export type FxDates = Schemas['FxDates']
 export type RecapResponse = Schemas['RecapResponse']
 export type CurrencyRecap = Schemas['CurrencyRecap']
+export type LogoEntry = Schemas['LogoEntry']
+export type LogoListResponse = Schemas['LogoListResponse']
 
 const BASE = import.meta.env.VITE_API_URL
   ? `${import.meta.env.VITE_API_URL}/api`
@@ -247,6 +249,28 @@ export const api = {
   getRecap: (year: number, userId?: string) =>
     request<RecapResponse>('GET', `/recap/${year}${userId ? `?userId=${userId}` : ''}`),
 }
+
+// getLogoMap revalidates the viewer's logo map (DD-020 §3.1). Resolves to
+// null on 304 so the caller keeps its cached map.
+export async function getLogoMap(etag: string | null): Promise<{ logos: Record<string, LogoEntry>; etag: string | null } | null> {
+  const headers: Record<string, string> = {}
+  if (etag) headers['If-None-Match'] = etag
+  const res = await fetch(`${BASE}/logos`, { headers, credentials: 'include' })
+  if (res.status === 304) return null
+  if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`)
+  const body = await res.json() as LogoListResponse
+  return { logos: body.logos ?? {}, etag: res.headers.get('ETag') }
+}
+
+// getLogos reads the viewer's entries for symbols they may not hold (an
+// admin's act-as views). The server applies the viewer's own visibility.
+export async function getLogos(symbols: string[]): Promise<Record<string, LogoEntry>> {
+  const body = await request<LogoListResponse>('GET', `/logos?symbols=${encodeURIComponent(symbols.join(','))}`)
+  return body.logos ?? {}
+}
+
+// mediaUrl is where an image id is served (cached forever; ADR-0005).
+export const mediaUrl = (mediaId: string) => `${BASE}/media/${encodeURIComponent(mediaId)}`
 
 // ---- History types ----
 // Shape mirrors backend/internal/services/history.go. When the strict-server migration in PD-042 §3.6 happens, replace these with
