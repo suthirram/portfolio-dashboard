@@ -1,0 +1,129 @@
+package controllers
+
+import (
+	"bytes"
+	"mime/multipart"
+	"testing"
+
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo/integration/mtest"
+
+	"portfolio-dashboard/api"
+	"portfolio-dashboard/internal/domain"
+)
+
+func companiesNS(mt *mtest.T) string { return mt.DB.Name() + ".companies" }
+
+func superAdminUser() *domain.User {
+	return &domain.User{ID: primitive.NewObjectID(), Username: "root", Role: domain.RoleSuperAdmin}
+}
+
+// multipartImage builds a PUT /logos body with one image part.
+func multipartImage(t *testing.T, content []byte) *multipart.Reader {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("image", "logo.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(content); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return multipart.NewReader(&body, writer.Boundary())
+}
+
+// Users and region admins can't set logos in slice 1; the decision comes
+// before any image work.
+func TestPutLogo_UserForbidden(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("user upload", func(mt *mtest.T) {
+		regionAdmin := &domain.User{ID: primitive.NewObjectID(), Role: domain.RoleAdmin, Region: "india"}
+		for _, caller := range []*domain.User{scopedUser(), regionAdmin} {
+			mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch))
+			h := newIntegrationHandler(mt, &mockPriceFetcher{})
+			resp, err := h.PutLogo(userCtx(caller), api.PutLogoRequestObject{Symbol: "TCS.NS", Body: multipartImage(t, []byte("x"))})
+			if err != nil {
+				t.Fatalf("PutLogo: %v", err)
+			}
+			if _, ok := resp.(api.PutLogo403JSONResponse); !ok {
+				t.Errorf("%s: response = %T, want 403", caller.Role, resp)
+			}
+		}
+	})
+}
+
+func TestPutLogo_SVGUnsupported(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("svg", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch))
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)
+		resp, err := h.PutLogo(userCtx(superAdminUser()), api.PutLogoRequestObject{Symbol: "TCS.NS", Body: multipartImage(t, svg)})
+		if err != nil {
+			t.Fatalf("PutLogo: %v", err)
+		}
+		if _, ok := resp.(api.PutLogo415JSONResponse); !ok {
+			t.Errorf("response = %T, want 415", resp)
+		}
+	})
+}
+
+// One company with two symbols serves the same logo for both, and a
+// matching If-None-Match revalidates to 304.
+func TestListLogos_ETag304(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("revalidate", func(mt *mtest.T) {
+		logo := primitive.NewObjectID()
+		company := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "name", Value: "Jio Platforms"},
+			{Key: "symbols", Value: bson.A{"JPL.NS", "JPL.BO"}}, {Key: "state", Value: "decided"}, {Key: "media_id", Value: logo}}
+		request := api.ListLogosRequestObject{Params: api.ListLogosParams{Symbols: new("jpl.ns,JPL.BO")}}
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company))
+		first, err := h.ListLogos(userCtx(scopedUser()), request)
+		if err != nil {
+			t.Fatalf("ListLogos: %v", err)
+		}
+		fresh, ok := first.(api.ListLogos200JSONResponse)
+		if !ok || fresh.Headers.ETag == nil {
+			t.Fatalf("first = %#v, want 200 with an ETag", first)
+		}
+		for _, symbol := range []string{"JPL.NS", "JPL.BO"} {
+			entry := (*fresh.Body.Logos)[symbol]
+			if entry.MediaId == nil || *entry.MediaId != logo.Hex() {
+				t.Errorf("%s entry = %+v, want the company's logo", symbol, entry)
+			}
+		}
+
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company))
+		request.Params.IfNoneMatch = fresh.Headers.ETag
+		second, err := h.ListLogos(userCtx(scopedUser()), request)
+		if err != nil {
+			t.Fatalf("ListLogos: %v", err)
+		}
+		if _, notModified := second.(api.ListLogos304Response); !notModified {
+			t.Errorf("second = %T, want 304", second)
+		}
+	})
+}
+
+// An image no company references is not served, even to the super admin.
+func TestGetMedia_UnreferencedNotFound(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("orphan", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch))
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		resp, err := h.GetMedia(userCtx(superAdminUser()), api.GetMediaRequestObject{Id: primitive.NewObjectID().Hex()})
+		if err != nil {
+			t.Fatalf("GetMedia: %v", err)
+		}
+		if _, ok := resp.(api.GetMedia404JSONResponse); !ok {
+			t.Errorf("response = %T, want 404", resp)
+		}
+	})
+}

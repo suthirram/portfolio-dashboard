@@ -23,8 +23,9 @@ func TestEnsureIndexesCreatesAllCollectionIndexes(t *testing.T) {
 
 	mt.Run("indexes created", func(mt *mtest.T) {
 		// One createIndexes command per collection: holdings, transactions,
-		// users, sessions, portfolio_snapshots, portfolio_overall.
-		for range 6 {
+		// users, sessions, portfolio_snapshots, portfolio_overall, companies,
+		// media.
+		for range 8 {
 			mt.AddMockResponses(mtest.CreateSuccessResponse(
 				bson.E{Key: "createdCollectionAutomatically", Value: false},
 				bson.E{Key: "numIndexesBefore", Value: 1},
@@ -38,10 +39,29 @@ func TestEnsureIndexesCreatesAllCollectionIndexes(t *testing.T) {
 		if err := EnsureIndexes(context.Background(), mt.DB, logger); err != nil {
 			t.Fatalf("EnsureIndexes: %v", err)
 		}
-		for _, col := range []string{"holdings", "transactions", "users", "sessions", "portfolio_snapshots", "portfolio_overall"} {
+		for _, col := range []string{"holdings", "transactions", "users", "sessions", "portfolio_snapshots", "portfolio_overall", "companies", "media"} {
 			if !strings.Contains(buf.String(), `"collection":"`+col+`"`) {
 				t.Errorf("log output missing collection %q: %s", col, buf.String())
 			}
+		}
+		// companies: a symbol links to at most one company (DD-020 §1.1), which
+		// only a unique index on symbols guarantees across documents.
+		uniqueSymbols := false
+		for _, event := range mt.GetAllStartedEvents() {
+			if event.CommandName != "createIndexes" || event.Command.Lookup("createIndexes").StringValue() != "companies" {
+				continue
+			}
+			indexes, _ := event.Command.Lookup("indexes").Array().Values()
+			for _, index := range indexes {
+				document := index.Document()
+				if _, onSymbols := document.Lookup("key").Document().Lookup("symbols").Int32OK(); onSymbols {
+					unique, _ := document.Lookup("unique").BooleanOK()
+					uniqueSymbols = unique
+				}
+			}
+		}
+		if !uniqueSymbols {
+			t.Error("companies.symbols index missing or not unique")
 		}
 		// transactions: replay, cascade, user listing, dividend tab (DD-005 §2.2).
 		for _, event := range mt.GetAllStartedEvents() {

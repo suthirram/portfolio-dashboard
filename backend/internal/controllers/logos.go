@@ -1,0 +1,173 @@
+package controllers
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"mime/multipart"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.uber.org/zap"
+
+	"portfolio-dashboard/api"
+	"portfolio-dashboard/internal/auth"
+	"portfolio-dashboard/internal/persistence"
+	"portfolio-dashboard/internal/services"
+)
+
+// mediaCacheControl caches images forever: media ids are immutable
+// (ADR-0005), and private because pending images are per-viewer.
+const mediaCacheControl = "private, max-age=31536000, immutable"
+
+// logoUpload is the multipart body of PUT /logos/{symbol}.
+type logoUpload struct {
+	image    []byte
+	hasImage bool
+}
+
+// readLogoUpload reads the parts PUT /logos/{symbol} accepts. The image is
+// read through a limit one byte past the cap, so an oversized upload is
+// detected without buffering it whole.
+func readLogoUpload(reader *multipart.Reader) (logoUpload, error) {
+	var upload logoUpload
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			return upload, nil
+		}
+		if err != nil {
+			return upload, services.ErrLogoInvalid
+		}
+		if part.FormName() == "image" {
+			data, err := io.ReadAll(io.LimitReader(part, services.LogoMaxUploadBytes+1))
+			if err != nil {
+				return upload, services.ErrLogoInvalid
+			}
+			upload.image, upload.hasImage = data, true
+		}
+		part.Close()
+	}
+}
+
+func logoEntryToAPI(entry services.LogoEntry) api.LogoEntry {
+	out := api.LogoEntry{State: api.LogoState(entry.Display)}
+	if entry.MediaId != nil {
+		out.MediaId = new(entry.MediaId.Hex())
+	}
+	if entry.Mine {
+		out.Mine = new(true)
+	}
+	return out
+}
+
+// logoETag hashes the map body. encoding/json sorts map keys, so equal maps
+// always give equal tags.
+func logoETag(body api.LogoListResponse) (string, error) {
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(encoded)
+	return `W/"` + hex.EncodeToString(sum[:8]) + `"`, nil
+}
+
+func (h *Controller) ListLogos(ctx context.Context, request api.ListLogosRequestObject) (api.ListLogosResponseObject, error) {
+	caller, ok := auth.UserFromContext(ctx)
+	if !ok {
+		return nil, errNotLoggedIn
+	}
+	var symbols []string
+	if request.Params.Symbols != nil {
+		symbols = strings.Split(*request.Params.Symbols, ",")
+	}
+	entries, err := h.logos.Map(ctx, caller, symbols)
+	if err != nil {
+		h.reqLog(ctx).Error("logo map failed", zap.Error(err))
+		return nil, err
+	}
+	logos := make(map[string]api.LogoEntry, len(entries))
+	for symbol, entry := range entries {
+		logos[symbol] = logoEntryToAPI(entry)
+	}
+	body := api.LogoListResponse{Logos: &logos}
+	etag, err := logoETag(body)
+	if err != nil {
+		return nil, err
+	}
+	if request.Params.IfNoneMatch != nil && *request.Params.IfNoneMatch == etag {
+		return api.ListLogos304Response{}, nil
+	}
+	return api.ListLogos200JSONResponse{Body: body, Headers: api.ListLogos200ResponseHeaders{ETag: &etag}}, nil
+}
+
+func (h *Controller) PutLogo(ctx context.Context, request api.PutLogoRequestObject) (api.PutLogoResponseObject, error) {
+	caller, ok := auth.UserFromContext(ctx)
+	if !ok {
+		return nil, errNotLoggedIn
+	}
+	upload, err := readLogoUpload(request.Body)
+	if err == nil && !upload.hasImage {
+		err = services.ErrLogoInvalid
+	}
+	if err != nil {
+		return h.putLogoError(ctx, err)
+	}
+	entry, err := h.logos.Upload(ctx, caller, request.Symbol, upload.image)
+	if err != nil {
+		return h.putLogoError(ctx, err)
+	}
+	return api.PutLogo200JSONResponse(logoEntryToAPI(entry)), nil
+}
+
+// putLogoError maps LogoService errors to PUT /logos/{symbol} responses.
+func (h *Controller) putLogoError(ctx context.Context, err error) (api.PutLogoResponseObject, error) {
+	message := new(err.Error())
+	switch {
+	case errors.Is(err, services.ErrLogoInvalid):
+		return api.PutLogo400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse{Error: message}}, nil
+	case errors.Is(err, services.ErrLogoForbidden):
+		return api.PutLogo403JSONResponse{ForbiddenJSONResponse: forbiddenMsg(err.Error())}, nil
+	case errors.Is(err, services.ErrLogoAwaitingReview), errors.Is(err, services.ErrLogoStale),
+		errors.Is(err, services.ErrLogoNotPending), errors.Is(err, persistence.ErrDuplicate):
+		return api.PutLogo409JSONResponse{ConflictJSONResponse: api.ConflictJSONResponse{Error: message}}, nil
+	case errors.Is(err, services.ErrLogoTooLarge):
+		return api.PutLogo413JSONResponse{Error: message}, nil
+	case errors.Is(err, services.ErrLogoUnsupported):
+		return api.PutLogo415JSONResponse{Error: message}, nil
+	}
+	h.reqLog(ctx).Error("logo upload failed", zap.Error(err))
+	return nil, err
+}
+
+func (h *Controller) GetMedia(ctx context.Context, request api.GetMediaRequestObject) (api.GetMediaResponseObject, error) {
+	caller, ok := auth.UserFromContext(ctx)
+	if !ok {
+		return nil, errNotLoggedIn
+	}
+	notFound := api.GetMedia404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse{Error: new("media not found")}}
+	mediaId, err := primitive.ObjectIDFromHex(request.Id)
+	if err != nil {
+		return notFound, nil
+	}
+	media, err := h.logos.Media(ctx, caller, mediaId)
+	if errors.Is(err, services.ErrLogoNotFound) {
+		return notFound, nil
+	}
+	if err != nil {
+		h.reqLog(ctx).Error("media read failed", zap.Error(err))
+		return nil, err
+	}
+	return api.GetMedia200ImagepngResponse{
+		Body:          bytes.NewReader(media.Bytes),
+		ContentLength: int64(len(media.Bytes)),
+		Headers: api.GetMedia200ResponseHeaders{
+			CacheControl: new(mediaCacheControl),
+			ETag:         new(`"` + media.Hash + `"`),
+		},
+	}, nil
+}

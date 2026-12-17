@@ -45,6 +45,8 @@ type Store struct {
 	Overall    *OverallStore
 	Branding   *BrandingStore
 	Migrations *MigrationStore
+	Companies  *CompanyStore // company logos (DD-020)
+	Media      *MediaStore   // image bytes (ADR-0005)
 
 	client *mongo.Client // for InTransaction
 
@@ -82,6 +84,8 @@ func New(db *mongo.Database) *Store {
 		Snapshots:    &SnapshotStore{col: db.Collection("portfolio_snapshots")},
 		Branding:     &BrandingStore{col: db.Collection("app_branding")},
 		Migrations:   &MigrationStore{col: db.Collection("migrations")},
+		Companies:    &CompanyStore{col: db.Collection("companies")},
+		Media:        &MediaStore{col: db.Collection("media")},
 		client:       db.Client(),
 	}
 }
