@@ -178,7 +178,9 @@ type ListLogosParams struct {
 
 // DeleteLogoParams defines parameters for DeleteLogo.
 type DeleteLogoParams struct {
-	// Expect Display state shown by the caller; a mismatch returns 409
+	// Expect The state the caller saw. When the company is no longer in it (a
+	// stale view, a second tab, a double click), the server answers 409
+	// instead of stepping the company down again.
 	Expect *LogoState `form:"expect,omitempty" json:"expect,omitempty"`
 }
 

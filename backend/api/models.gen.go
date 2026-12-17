@@ -1402,6 +1402,9 @@ type LogoCompany struct {
 	MediaId   *string    `json:"media_id,omitempty"`
 	Name      string     `json:"name"`
 
+	// Pending A user's suggestion awaiting super-admin review
+	Pending *LogoPending `json:"pending,omitempty"`
+
 	// State Display state of a symbol's logo (DD-020 §1.1)
 	State   LogoState `json:"state"`
 	Symbols []string  `json:"symbols"`
@@ -1437,6 +1440,13 @@ type LogoNewSymbol struct {
 	Symbol  string `json:"symbol"`
 }
 
+// LogoPending A user's suggestion awaiting super-admin review
+type LogoPending struct {
+	MediaId     string    `json:"media_id"`
+	SubmittedAt time.Time `json:"submitted_at"`
+	SubmittedBy string    `json:"submitted_by"`
+}
+
 // LogoState Display state of a symbol's logo (DD-020 §1.1)
 type LogoState string
 
@@ -1444,6 +1454,9 @@ type LogoState string
 type LogoUpdate struct {
 	// Image PNG, JPEG or WebP, at most 2 MB
 	Image *openapi_types.File `json:"image,omitempty"`
+
+	// MediaId Super admin; approve this pending image (the one reviewed). Not with image.
+	MediaId *string `json:"media_id,omitempty"`
 
 	// Name Super admin; rename the company
 	Name *string `json:"name,omitempty"`
