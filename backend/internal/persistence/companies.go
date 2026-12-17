@@ -84,6 +84,43 @@ func (s *CompanyStore) SetDecided(ctx context.Context, id primitive.ObjectID, me
 	return s.findAndUpdate(ctx, bson.M{"_id": id}, bson.M{"$set": set, "$unset": unset})
 }
 
+// SetPending makes pending company id's suggestion when the company is open
+// (state none) or already holds this submitter's suggestion. Returns the
+// company as it was; ErrNotFound when the guard fails, i.e. someone else's
+// suggestion or a decision got there first.
+func (s *CompanyStore) SetPending(ctx context.Context, id primitive.ObjectID, pending domain.PendingLogo) (domain.Company, error) {
+	filter := bson.M{"_id": id, "$or": bson.A{
+		bson.M{"state": domain.LogoNone},
+		bson.M{"state": domain.LogoPending, "pending.submitted_by": pending.SubmittedBy},
+	}}
+	update := bson.M{"$set": bson.M{"state": domain.LogoPending, "pending": pending, "updated_at": pending.SubmittedAt}}
+	return s.findAndUpdate(ctx, filter, update)
+}
+
+// Approve makes the reviewed pending image (mediaId) company id's live
+// logo. ErrNotFound when the company is no longer pending with that image,
+// e.g. the submitter replaced it during review.
+func (s *CompanyStore) Approve(ctx context.Context, id, mediaId, decidedBy primitive.ObjectID, at time.Time) (domain.Company, error) {
+	filter := bson.M{"_id": id, "state": domain.LogoPending, "pending.media_id": mediaId}
+	update := bson.M{
+		"$set":   bson.M{"state": domain.LogoDecided, "media_id": mediaId, "decided_by": decidedBy, "decided_at": at, "updated_at": at},
+		"$unset": bson.M{"pending": ""},
+	}
+	return s.findAndUpdate(ctx, filter, update)
+}
+
+// ClearPending reopens company id (state none): a reject, or a withdraw
+// when submittedBy is set. ErrNotFound when it is not pending (for that
+// submitter).
+func (s *CompanyStore) ClearPending(ctx context.Context, id primitive.ObjectID, submittedBy *primitive.ObjectID, at time.Time) (domain.Company, error) {
+	filter := bson.M{"_id": id, "state": domain.LogoPending}
+	if submittedBy != nil {
+		filter["pending.submitted_by"] = *submittedBy
+	}
+	update := bson.M{"$set": bson.M{"state": domain.LogoNone, "updated_at": at}, "$unset": bson.M{"pending": ""}}
+	return s.findAndUpdate(ctx, filter, update)
+}
+
 // findAndUpdate applies update to the one company matching filter and
 // returns it as it was before. ErrNotFound when the filter matches nothing,
 // which guarded transitions read as "state changed underneath you".
