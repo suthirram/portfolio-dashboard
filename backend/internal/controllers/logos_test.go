@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"bytes"
+	"errors"
 	"mime/multipart"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 
 	"portfolio-dashboard/api"
 	"portfolio-dashboard/internal/domain"
+	"portfolio-dashboard/internal/services"
 )
 
 func companiesNS(mt *mtest.T) string { return mt.DB.Name() + ".companies" }
@@ -73,6 +75,21 @@ func TestPutLogo_SVGUnsupported(t *testing.T) {
 	})
 }
 
+func TestReadLogoUpload_OversizedTextRejected(t *testing.T) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if err := writer.WriteField("name", string(bytes.Repeat([]byte("x"), logoTextPartLimit+1))); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := readLogoUpload(multipart.NewReader(&body, writer.Boundary())); !errors.Is(err, services.ErrLogoInvalid) {
+		t.Fatalf("readLogoUpload error = %v, want ErrLogoInvalid", err)
+	}
+}
+
 // One company with two symbols serves the same logo for both, and a
 // matching If-None-Match revalidates to 304.
 func TestListLogos_ETag304(t *testing.T) {
@@ -108,6 +125,181 @@ func TestListLogos_ETag304(t *testing.T) {
 		}
 		if _, notModified := second.(api.ListLogos304Response); !notModified {
 			t.Errorf("second = %T, want 304", second)
+		}
+	})
+}
+
+// A symbol belongs to at most one company: linking one already linked
+// elsewhere is a 409, not a silent move.
+func TestPutLogo_SymbolTaken409(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("link a taken symbol", func(mt *mtest.T) {
+		company := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "name", Value: "Jio"},
+			{Key: "symbols", Value: bson.A{"JPL.NS"}}, {Key: "state", Value: "none"}}
+		mt.AddMockResponses(
+			mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company),
+			mtest.CreateCommandErrorResponse(mtest.CommandError{Code: 11000, Message: "E11000 duplicate key error"}),
+		)
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		for _, symbol := range []string{"JPL.NS", "TCS.NS"} {
+			if err := writer.WriteField("symbols", symbol); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		resp, err := h.PutLogo(userCtx(superAdminUser()), api.PutLogoRequestObject{Symbol: "JPL.NS", Body: multipart.NewReader(&body, writer.Boundary())})
+		if err != nil {
+			t.Fatalf("PutLogo: %v", err)
+		}
+		if _, ok := resp.(api.PutLogo409JSONResponse); !ok {
+			t.Errorf("response = %T, want 409", resp)
+		}
+	})
+}
+
+// writeCommands are the wire commands that change data; an aborted
+// transaction (abortTransaction) changes nothing.
+var writeCommands = map[string]bool{"insert": true, "update": true, "delete": true, "findAndModify": true}
+
+// The company is read inside the write transaction, so a concurrent change
+// conflicts and the transaction re-runs with fresh state instead of acting
+// on a stale decision (e.g. deleting a company that just got a logo).
+func TestLogoWrites_ReadCompanyInsideTransaction(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("read in transaction", func(mt *mtest.T) {
+		decided := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "symbols", Value: bson.A{"TCS.NS"}},
+			{Key: "state", Value: "decided"}, {Key: "media_id", Value: primitive.NewObjectID()}}
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		writes := map[string]func(){
+			"DELETE": func() {
+				if _, err := h.DeleteLogo(userCtx(scopedUser()), api.DeleteLogoRequestObject{Symbol: "TCS.NS"}); err != nil {
+					t.Fatalf("DeleteLogo: %v", err)
+				}
+			},
+			"PUT": func() {
+				if _, err := h.PutLogo(userCtx(scopedUser()), api.PutLogoRequestObject{Symbol: "TCS.NS", Body: multipartImage(t, []byte("x"))}); err != nil {
+					t.Fatalf("PutLogo: %v", err)
+				}
+			},
+		}
+		for name, write := range writes {
+			mt.ClearEvents()
+			mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, decided))
+			write()
+			started := mt.GetStartedEvent()
+			if started == nil || started.CommandName != "find" {
+				t.Fatalf("%s: first command = %v, want the company find", name, started)
+			}
+			if inTransaction, _ := started.Command.Lookup("startTransaction").BooleanOK(); !inTransaction {
+				t.Errorf("%s: the company was read outside the write transaction", name)
+			}
+		}
+	})
+}
+
+// A rename or relink sent with a bad image is refused as a whole: the image
+// is validated before any write, so the company is never left renamed
+// beside a 413/415.
+func TestPutLogo_BadImageWritesNothing(t *testing.T) {
+	cases := map[string]struct {
+		image []byte
+		want  func(api.PutLogoResponseObject) bool
+	}{
+		"svg (415)": {[]byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), func(resp api.PutLogoResponseObject) bool {
+			_, ok := resp.(api.PutLogo415JSONResponse)
+			return ok
+		}},
+		"over 2 MB (413)": {make([]byte, services.LogoMaxUploadBytes+1), func(resp api.PutLogoResponseObject) bool {
+			_, ok := resp.(api.PutLogo413JSONResponse)
+			return ok
+		}},
+	}
+	for name, tc := range cases {
+		mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+		mt.Run(name, func(mt *mtest.T) {
+			company := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "name", Value: "Jio"},
+				{Key: "symbols", Value: bson.A{"JPL.NS"}}, {Key: "state", Value: "none"}}
+			mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company))
+			var body bytes.Buffer
+			writer := multipart.NewWriter(&body)
+			if err := writer.WriteField("name", "Jio Platforms"); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.WriteField("symbols", "JPL.NS"); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.WriteField("symbols", "JPL.BO"); err != nil {
+				t.Fatal(err)
+			}
+			part, err := writer.CreateFormFile("image", "logo")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := part.Write(tc.image); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			h := newIntegrationHandler(mt, &mockPriceFetcher{})
+			resp, err := h.PutLogo(userCtx(superAdminUser()), api.PutLogoRequestObject{Symbol: "JPL.NS", Body: multipart.NewReader(&body, writer.Boundary())})
+			if err != nil {
+				t.Fatalf("PutLogo: %v", err)
+			}
+			if !tc.want(resp) {
+				t.Errorf("response = %T", resp)
+			}
+			for _, event := range mt.GetAllStartedEvents() {
+				if writeCommands[event.CommandName] {
+					t.Errorf("issued %q; a refused request must not write", event.CommandName)
+				}
+			}
+		})
+	}
+}
+
+// The Logos-page tabs are super admin only, including the unscoped New
+// listing of every held symbol.
+func TestListLogos_StateForbiddenForUser(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("user asks for a tab", func(mt *mtest.T) {
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		regionAdmin := &domain.User{ID: primitive.NewObjectID(), Role: domain.RoleAdmin, Region: "india"}
+		for _, state := range []api.LogoState{"new", "decided"} {
+			for _, caller := range []*domain.User{scopedUser(), regionAdmin} {
+				resp, err := h.ListLogos(userCtx(caller), api.ListLogosRequestObject{Params: api.ListLogosParams{State: &state}})
+				if err != nil {
+					t.Fatalf("ListLogos: %v", err)
+				}
+				if _, ok := resp.(api.ListLogos403JSONResponse); !ok {
+					t.Errorf("%s %s: response = %T, want 403", caller.Role, state, resp)
+				}
+			}
+		}
+	})
+}
+
+// Users and region admins can't remove a logo or delete a company.
+func TestDeleteLogo_UserForbidden(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("user delete", func(mt *mtest.T) {
+		decided := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "symbols", Value: bson.A{"TCS.NS"}},
+			{Key: "state", Value: "decided"}, {Key: "media_id", Value: primitive.NewObjectID()}}
+		regionAdmin := &domain.User{ID: primitive.NewObjectID(), Role: domain.RoleAdmin, Region: "india"}
+		for _, caller := range []*domain.User{scopedUser(), regionAdmin} {
+			mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, decided))
+			h := newIntegrationHandler(mt, &mockPriceFetcher{})
+			resp, err := h.DeleteLogo(userCtx(caller), api.DeleteLogoRequestObject{Symbol: "TCS.NS"})
+			if err != nil {
+				t.Fatalf("DeleteLogo: %v", err)
+			}
+			if _, ok := resp.(api.DeleteLogo403JSONResponse); !ok {
+				t.Errorf("%s: response = %T, want 403", caller.Role, resp)
+			}
 		}
 	})
 }

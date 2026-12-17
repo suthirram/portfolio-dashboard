@@ -267,3 +267,33 @@ func (s *HoldingStore) MoveAliases(ctx context.Context, userId, holdingId primit
 		bson.M{"$addToSet": bson.M{"aliases": bson.M{"$each": keys}}})
 	return err
 }
+
+// SymbolCount is a held symbol and how many users hold it.
+type SymbolCount struct {
+	Symbol  string `bson:"_id"`
+	Holders int    `bson:"holders"`
+}
+
+// HeldSymbols lists every symbol any user holds, upper-cased, with its
+// holder count. Unscoped on purpose: only the super admin's Logos page
+// (DD-020 §1.3) calls it, after its role check.
+func (s *HoldingStore) HeldSymbols(ctx context.Context) ([]SymbolCount, error) {
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"symbol": bson.M{"$nin": bson.A{"", nil}}}}},
+		{{Key: "$group", Value: bson.M{"_id": bson.M{"$toUpper": bson.M{"$trim": bson.M{"input": "$symbol"}}}, "users": bson.M{"$addToSet": "$user_id"}}}},
+		{{Key: "$match", Value: bson.M{"_id": bson.M{"$ne": ""}}}},
+		{{Key: "$project", Value: bson.M{"holders": bson.M{"$size": "$users"}}}},
+		{{Key: "$sort", Value: bson.M{"_id": 1}}},
+	}
+	cursor, err := s.col.Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, err
+	}
+	var out []SymbolCount
+	if err := cursor.All(ctx, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

@@ -16,6 +16,7 @@ import (
 
 	"portfolio-dashboard/api"
 	"portfolio-dashboard/internal/auth"
+	"portfolio-dashboard/internal/domain"
 	"portfolio-dashboard/internal/persistence"
 	"portfolio-dashboard/internal/services"
 )
@@ -28,7 +29,12 @@ const mediaCacheControl = "private, max-age=31536000, immutable"
 type logoUpload struct {
 	image    []byte
 	hasImage bool
+	name     *string
+	symbols  []string
 }
+
+// logoTextPartLimit caps a text part (name, one symbol).
+const logoTextPartLimit = 256
 
 // readLogoUpload reads the parts PUT /logos/{symbol} accepts. The image is
 // read through a limit one byte past the cap, so an oversized upload is
@@ -43,12 +49,27 @@ func readLogoUpload(reader *multipart.Reader) (logoUpload, error) {
 		if err != nil {
 			return upload, services.ErrLogoInvalid
 		}
-		if part.FormName() == "image" {
+		switch part.FormName() {
+		case "image":
 			data, err := io.ReadAll(io.LimitReader(part, services.LogoMaxUploadBytes+1))
 			if err != nil {
 				return upload, services.ErrLogoInvalid
 			}
 			upload.image, upload.hasImage = data, true
+		case "name", "symbols":
+			value, err := io.ReadAll(io.LimitReader(part, logoTextPartLimit+1))
+			if err != nil {
+				return upload, services.ErrLogoInvalid
+			}
+			if len(value) > logoTextPartLimit {
+				return upload, services.ErrLogoInvalid
+			}
+			text := string(value)
+			if part.FormName() == "name" {
+				upload.name = &text
+			} else {
+				upload.symbols = append(upload.symbols, text)
+			}
 		}
 		part.Close()
 	}
@@ -81,6 +102,9 @@ func (h *Controller) ListLogos(ctx context.Context, request api.ListLogosRequest
 	if !ok {
 		return nil, errNotLoggedIn
 	}
+	if request.Params.State != nil {
+		return h.listLogoTab(ctx, caller, domain.LogoDisplay(*request.Params.State))
+	}
 	var symbols []string
 	if request.Params.Symbols != nil {
 		symbols = strings.Split(*request.Params.Symbols, ",")
@@ -111,22 +135,74 @@ func (h *Controller) PutLogo(ctx context.Context, request api.PutLogoRequestObje
 		return nil, errNotLoggedIn
 	}
 	upload, err := readLogoUpload(request.Body)
-	if err == nil && !upload.hasImage {
-		err = services.ErrLogoInvalid
-	}
 	if err != nil {
 		return h.putLogoError(ctx, err)
 	}
-	entry, err := h.logos.Upload(ctx, caller, request.Symbol, upload.image)
+	// One call: the service validates everything, then applies the rename,
+	// symbol links and image in a single transaction (all or nothing).
+	entry, err := h.logos.Put(ctx, caller, request.Symbol, services.LogoPut{
+		Image: upload.image, HasImage: upload.hasImage, Name: upload.name, Symbols: upload.symbols,
+	})
 	if err != nil {
 		return h.putLogoError(ctx, err)
 	}
 	return api.PutLogo200JSONResponse(logoEntryToAPI(entry)), nil
 }
 
+func logoCompanyToAPI(company domain.Company) api.LogoCompany {
+	out := api.LogoCompany{Id: company.Id.Hex(), Name: company.Name, Symbols: company.Symbols,
+		State: api.LogoState(company.Display()), DecidedAt: company.DecidedAt}
+	if company.MediaId != nil {
+		out.MediaId = new(company.MediaId.Hex())
+	}
+	return out
+}
+
+// listLogoTab answers GET /logos?state= with one Logos-page tab.
+func (h *Controller) listLogoTab(ctx context.Context, caller *domain.User, display domain.LogoDisplay) (api.ListLogosResponseObject, error) {
+	listing, err := h.logos.List(ctx, caller, display)
+	if errors.Is(err, services.ErrLogoForbidden) {
+		return api.ListLogos403JSONResponse{ForbiddenJSONResponse: forbiddenMsg(err.Error())}, nil
+	}
+	if err != nil {
+		h.reqLog(ctx).Error("logo listing failed", zap.Error(err))
+		return nil, err
+	}
+	companies := make([]api.LogoCompany, 0, len(listing.Companies))
+	for _, company := range listing.Companies {
+		companies = append(companies, logoCompanyToAPI(company))
+	}
+	newSymbols := make([]api.LogoNewSymbol, 0, len(listing.NewSymbols))
+	for _, count := range listing.NewSymbols {
+		newSymbols = append(newSymbols, api.LogoNewSymbol{Symbol: count.Symbol, Holders: count.Holders})
+	}
+	return api.ListLogos200JSONResponse{Body: api.LogoListResponse{Companies: &companies, NewSymbols: &newSymbols}}, nil
+}
+
+func (h *Controller) DeleteLogo(ctx context.Context, request api.DeleteLogoRequestObject) (api.DeleteLogoResponseObject, error) {
+	caller, ok := auth.UserFromContext(ctx)
+	if !ok {
+		return nil, errNotLoggedIn
+	}
+	entry, err := h.logos.Delete(ctx, caller, request.Symbol)
+	switch {
+	case errors.Is(err, services.ErrLogoForbidden):
+		return api.DeleteLogo403JSONResponse{ForbiddenJSONResponse: forbiddenMsg(err.Error())}, nil
+	case errors.Is(err, services.ErrLogoNotFound):
+		return api.DeleteLogo404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse{Error: new(err.Error())}}, nil
+	case err != nil:
+		h.reqLog(ctx).Error("logo delete failed", zap.Error(err))
+		return nil, err
+	}
+	return api.DeleteLogo200JSONResponse(logoEntryToAPI(entry)), nil
+}
+
 // putLogoError maps LogoService errors to PUT /logos/{symbol} responses.
 func (h *Controller) putLogoError(ctx context.Context, err error) (api.PutLogoResponseObject, error) {
 	message := new(err.Error())
+	if errors.Is(err, persistence.ErrDuplicate) {
+		message = new("a symbol is already linked to another company")
+	}
 	switch {
 	case errors.Is(err, services.ErrLogoInvalid):
 		return api.PutLogo400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse{Error: message}}, nil
