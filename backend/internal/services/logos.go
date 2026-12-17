@@ -100,13 +100,15 @@ func (s *LogoService) companyFor(ctx context.Context, symbol string) (*domain.Co
 	return &company, nil
 }
 
-// LogoPut is one PUT /logos/{symbol}: an image and/or, for the super admin,
-// a rename or a new symbol list.
+// LogoPut is one PUT /logos/{symbol}: an image (a super-admin decision or a
+// user's suggestion) and/or, for the super admin, a rename, a new symbol
+// list, or approval of the pending image they reviewed.
 type LogoPut struct {
-	Image    []byte
-	HasImage bool
-	Name     *string
-	Symbols  []string // nil = unchanged; otherwise the full new list
+	Image     []byte
+	HasImage  bool
+	Name      *string
+	Symbols   []string            // nil = unchanged; otherwise the full new list
+	ApproveId *primitive.ObjectID // approve this pending image; excludes Image
 }
 
 func (put LogoPut) editing() bool { return put.Name != nil || put.Symbols != nil }
@@ -120,7 +122,8 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 	defer endSpan(span, &retErr)
 	logger := s.log(ctx)
 	key := domain.NormalizeSymbol(symbol)
-	if key == "" || (!put.HasImage && !put.editing()) {
+	approving := put.ApproveId != nil
+	if key == "" || (!put.HasImage && !put.editing() && !approving) || (approving && put.HasImage) {
 		return LogoEntry{}, ErrLogoInvalid
 	}
 	if err := normalizeEdit(&put); err != nil {
@@ -135,11 +138,21 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 			return LogoEntry{}, err
 		}
 	}
+	if approving {
+		if _, err := decideLogo(caller, company, LogoRequest{Action: ActionApprove, ApproveId: *put.ApproveId}); err != nil {
+			return LogoEntry{}, err
+		}
+	}
 	var op LogoOp
 	var normalized NormalizedLogo
 	if put.HasImage {
 		if op, err = decideLogo(caller, company, LogoRequest{Action: ActionUpload}); err != nil {
 			return LogoEntry{}, err
+		}
+		if op == OpSuggest {
+			if err := s.requireHeld(ctx, caller.ID, key); err != nil {
+				return LogoEntry{}, err
+			}
 		}
 		if normalized, err = NormalizeLogo(put.Image); err != nil {
 			return LogoEntry{}, err
@@ -156,6 +169,11 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 			}
 			current = &edited
 		}
+		if approving {
+			var err error
+			entry, err = s.approve(ctx, *current, *put.ApproveId, caller.ID, now)
+			return err
+		}
 		if !put.HasImage {
 			entry = entryFor(current, caller.ID)
 			return nil
@@ -165,8 +183,12 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 		if err != nil {
 			return err
 		}
-		if op == OpSetDecided {
+		switch op {
+		case OpSetDecided:
 			entry, err = s.setDecided(ctx, key, current, &mediaId, caller.ID, now)
+			return err
+		case OpSuggest:
+			entry, err = s.suggest(ctx, key, current, domain.PendingLogo{MediaId: mediaId, SubmittedBy: caller.ID, SubmittedAt: now})
 			return err
 		}
 		return ErrLogoForbidden
@@ -200,6 +222,68 @@ func (s *LogoService) setDecided(ctx context.Context, key string, company *domai
 	}
 	after := before
 	after.State, after.MediaId, after.Pending = domain.LogoDecided, mediaId, nil
+	return entryFor(&after, decidedBy), nil
+}
+
+// requireHeld refuses a suggestion for a symbol userId doesn't hold, so a
+// user can only suggest logos for their own holdings.
+func (s *LogoService) requireHeld(ctx context.Context, userId primitive.ObjectID, symbol string) error {
+	held, err := s.holdings.ListByUser(ctx, userId)
+	if err != nil {
+		return err
+	}
+	for _, holding := range held {
+		if domain.NormalizeSymbol(holding.Symbol) == symbol {
+			return nil
+		}
+	}
+	return ErrLogoForbidden
+}
+
+// suggest records pending as key's suggestion, creating the company when
+// the symbol is unknown; a replaced own suggestion drops its old image. A
+// lost race (someone else's suggestion or a decision landed first) is
+// ErrLogoAwaitingReview.
+func (s *LogoService) suggest(ctx context.Context, key string, company *domain.Company, pending domain.PendingLogo) (LogoEntry, error) {
+	if company == nil {
+		created := domain.Company{Name: key, Symbols: []string{key}, State: domain.LogoPending, Pending: &pending,
+			CreatedAt: pending.SubmittedAt, UpdatedAt: pending.SubmittedAt}
+		if err := s.companies.Insert(ctx, &created); err != nil {
+			if errors.Is(err, persistence.ErrDuplicate) {
+				return LogoEntry{}, ErrLogoAwaitingReview
+			}
+			return LogoEntry{}, err
+		}
+		return entryFor(&created, pending.SubmittedBy), nil
+	}
+	before, err := s.companies.SetPending(ctx, company.Id, pending)
+	if errors.Is(err, persistence.ErrNotFound) {
+		return LogoEntry{}, ErrLogoAwaitingReview
+	}
+	if err != nil {
+		return LogoEntry{}, err
+	}
+	if err := s.dropUnreferenced(ctx, droppedMedia(before, &pending.MediaId)); err != nil {
+		return LogoEntry{}, err
+	}
+	after := before
+	after.State, after.Pending = domain.LogoPending, &pending
+	return entryFor(&after, pending.SubmittedBy), nil
+}
+
+// approve makes the reviewed pending image company's live logo. If the
+// submitter replaced it after review, the guarded update matches nothing
+// and the result is ErrLogoStale.
+func (s *LogoService) approve(ctx context.Context, company domain.Company, reviewedId, decidedBy primitive.ObjectID, now time.Time) (LogoEntry, error) {
+	before, err := s.companies.Approve(ctx, company.Id, reviewedId, decidedBy, now)
+	if errors.Is(err, persistence.ErrNotFound) {
+		return LogoEntry{}, ErrLogoStale
+	}
+	if err != nil {
+		return LogoEntry{}, err
+	}
+	after := before
+	after.State, after.MediaId, after.Pending = domain.LogoDecided, &reviewedId, nil
 	return entryFor(&after, decidedBy), nil
 }
 
@@ -293,6 +377,22 @@ func (s *LogoService) Delete(ctx context.Context, caller *domain.User, symbol st
 			var err error
 			entry, err = s.setDecided(ctx, key, company, nil, caller.ID, s.now())
 			return err
+		case OpReject, OpWithdraw:
+			// Reject (super admin) or withdraw (submitter): back to None,
+			// open for one new suggestion; the image goes if unreferenced.
+			var submittedBy *primitive.ObjectID
+			if op == OpWithdraw {
+				submittedBy = &caller.ID
+			}
+			before, err := s.companies.ClearPending(ctx, company.Id, submittedBy, s.now())
+			if errors.Is(err, persistence.ErrNotFound) {
+				return ErrLogoNotPending
+			}
+			if err != nil {
+				return err
+			}
+			entry = LogoEntry{Display: domain.DisplayNew}
+			return s.dropUnreferenced(ctx, droppedMedia(before, nil))
 		case OpDeleteCompany:
 			if err := s.companies.Delete(ctx, company.Id); err != nil {
 				return err

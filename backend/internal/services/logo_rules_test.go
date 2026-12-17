@@ -14,44 +14,74 @@ func logoUser(role string) *domain.User {
 	return &domain.User{ID: primitive.NewObjectID(), Role: role, Region: "india"}
 }
 
-func TestDecideLogo_SuperAdminManagesCompanies(t *testing.T) {
-	superAdmin := logoUser(domain.RoleSuperAdmin)
-	logo := primitive.NewObjectID()
+// Every row of DD-020 §2 for all three roles; any rule drift fails here.
+func TestDecideLogo(t *testing.T) {
+	superAdmin, submitter, other := logoUser(domain.RoleSuperAdmin), logoUser(domain.RoleUser), logoUser(domain.RoleAdmin)
+	logo, reviewed := primitive.NewObjectID(), primitive.NewObjectID()
+	none := &domain.Company{State: domain.LogoNone}
+	pending := &domain.Company{State: domain.LogoPending, Pending: &domain.PendingLogo{MediaId: reviewed, SubmittedBy: submitter.ID}}
 	decided := &domain.Company{State: domain.LogoDecided, MediaId: &logo}
 	removed := &domain.Company{State: domain.LogoDecided}
-	none := &domain.Company{State: domain.LogoNone}
 	cases := []struct {
 		name    string
+		caller  *domain.User
 		company *domain.Company
-		action  LogoAction
+		request LogoRequest
 		want    LogoOp
 		wantErr error
 	}{
-		{"upload on unknown", nil, ActionUpload, OpSetDecided, nil},
-		{"upload on decided", decided, ActionUpload, OpSetDecided, nil},
-		{"edit", decided, ActionEditCompany, OpEditCompany, nil},
-		{"delete decided removes the logo", decided, ActionDelete, OpRemove, nil},
-		{"delete removed deletes the company", removed, ActionDelete, OpDeleteCompany, nil},
-		{"delete none deletes the company", none, ActionDelete, OpDeleteCompany, nil},
-		{"delete unknown", nil, ActionDelete, 0, ErrLogoNotFound},
+		{"user suggests on unknown", submitter, nil, LogoRequest{Action: ActionUpload}, OpSuggest, nil},
+		{"user suggests on none", submitter, none, LogoRequest{Action: ActionUpload}, OpSuggest, nil},
+		{"submitter replaces own", submitter, pending, LogoRequest{Action: ActionUpload}, OpSuggest, nil},
+		{"other hits pending", other, pending, LogoRequest{Action: ActionUpload}, 0, ErrLogoAwaitingReview},
+		{"user on decided", submitter, decided, LogoRequest{Action: ActionUpload}, 0, ErrLogoForbidden},
+		{"user on removed", submitter, removed, LogoRequest{Action: ActionUpload}, 0, ErrLogoForbidden},
+		{"submitter withdraws", submitter, pending, LogoRequest{Action: ActionDelete}, OpWithdraw, nil},
+		{"other cannot withdraw", other, pending, LogoRequest{Action: ActionDelete}, 0, ErrLogoForbidden},
+		{"user cannot remove", submitter, decided, LogoRequest{Action: ActionDelete}, 0, ErrLogoForbidden},
+		{"user delete unknown", submitter, nil, LogoRequest{Action: ActionDelete}, 0, ErrLogoNotFound},
+		{"user cannot approve", submitter, pending, LogoRequest{Action: ActionApprove, ApproveId: reviewed}, 0, ErrLogoForbidden},
+		{"user cannot edit", other, decided, LogoRequest{Action: ActionEditCompany}, 0, ErrLogoForbidden},
+		{"super admin sets", superAdmin, decided, LogoRequest{Action: ActionUpload}, OpSetDecided, nil},
+		{"super admin sets on unknown", superAdmin, nil, LogoRequest{Action: ActionUpload}, OpSetDecided, nil},
+		{"super admin edits", superAdmin, decided, LogoRequest{Action: ActionEditCompany}, OpEditCompany, nil},
+		{"super admin approves reviewed", superAdmin, pending, LogoRequest{Action: ActionApprove, ApproveId: reviewed}, OpApprove, nil},
+		{"super admin approves stale", superAdmin, pending, LogoRequest{Action: ActionApprove, ApproveId: logo}, 0, ErrLogoStale},
+		{"super admin approves non-pending", superAdmin, decided, LogoRequest{Action: ActionApprove, ApproveId: logo}, 0, ErrLogoNotPending},
+		{"super admin rejects", superAdmin, pending, LogoRequest{Action: ActionDelete}, OpReject, nil},
+		{"super admin removes", superAdmin, decided, LogoRequest{Action: ActionDelete}, OpRemove, nil},
+		{"super admin deletes removed", superAdmin, removed, LogoRequest{Action: ActionDelete}, OpDeleteCompany, nil},
+		{"super admin deletes none", superAdmin, none, LogoRequest{Action: ActionDelete}, OpDeleteCompany, nil},
+		{"super admin delete unknown", superAdmin, nil, LogoRequest{Action: ActionDelete}, 0, ErrLogoNotFound},
 	}
 	for _, tc := range cases {
-		op, err := decideLogo(superAdmin, tc.company, LogoRequest{Action: tc.action})
+		op, err := decideLogo(tc.caller, tc.company, tc.request)
 		if op != tc.want || !errors.Is(err, tc.wantErr) {
 			t.Errorf("%s: got %v, %v; want %v, %v", tc.name, op, err, tc.want, tc.wantErr)
 		}
 	}
 }
 
-func TestDecideLogo_UsersAndRegionAdminsForbidden(t *testing.T) {
-	logo := primitive.NewObjectID()
-	decided := &domain.Company{State: domain.LogoDecided, MediaId: &logo}
-	for _, role := range []string{domain.RoleUser, domain.RoleAdmin} {
-		for _, action := range []LogoAction{ActionUpload, ActionEditCompany, ActionDelete} {
-			if _, err := decideLogo(logoUser(role), decided, LogoRequest{Action: action}); !errors.Is(err, ErrLogoForbidden) {
-				t.Errorf("%s action %d: err = %v, want ErrLogoForbidden", role, action, err)
-			}
-		}
+// A live logo is everyone's; a pending one only its submitter's and the
+// super admin's; an unreferenced one nobody's.
+func TestMediaVisible(t *testing.T) {
+	submitter, other, superAdmin := logoUser(domain.RoleUser), logoUser(domain.RoleUser), logoUser(domain.RoleSuperAdmin)
+	logo, pendingId := primitive.NewObjectID(), primitive.NewObjectID()
+	companies := []domain.Company{
+		{State: domain.LogoDecided, MediaId: &logo},
+		{State: domain.LogoPending, Pending: &domain.PendingLogo{MediaId: pendingId, SubmittedBy: submitter.ID}},
+	}
+	if !mediaVisible(companies, logo, other) {
+		t.Error("a live logo must be visible to everyone")
+	}
+	if !mediaVisible(companies, pendingId, submitter) || !mediaVisible(companies, pendingId, superAdmin) {
+		t.Error("a pending image must be visible to its submitter and the super admin")
+	}
+	if mediaVisible(companies, pendingId, other) {
+		t.Error("a pending image must be hidden from other users")
+	}
+	if mediaVisible(nil, logo, superAdmin) {
+		t.Error("an unreferenced image must be hidden")
 	}
 }
 
@@ -65,6 +95,14 @@ func TestEntryFor(t *testing.T) {
 	removed := entryFor(&domain.Company{State: domain.LogoDecided}, viewer)
 	if removed.Display != domain.DisplayRemoved || removed.MediaId != nil {
 		t.Errorf("removed entry = %+v, want removed without media", removed)
+	}
+	suggestion := primitive.NewObjectID()
+	pending := &domain.Company{State: domain.LogoPending, Pending: &domain.PendingLogo{MediaId: suggestion, SubmittedBy: viewer}}
+	if mine := entryFor(pending, viewer); !mine.Mine || mine.MediaId == nil || *mine.MediaId != suggestion {
+		t.Errorf("submitter's entry = %+v, want mine with the suggestion", mine)
+	}
+	if others := entryFor(pending, primitive.NewObjectID()); others.Mine || others.MediaId != nil {
+		t.Errorf("another viewer's entry = %+v, want pending without media", others)
 	}
 }
 
