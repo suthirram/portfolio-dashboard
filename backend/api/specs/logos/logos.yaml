@@ -1,0 +1,105 @@
+logos:
+  get:
+    tags: [Logos]
+    summary: The viewer's symbol → logo map
+    description: |
+      Entries for the given symbols, or for every symbol the caller holds.
+      Revalidate with If-None-Match; an unchanged map answers 304.
+    operationId: listLogos
+    parameters:
+      - name: symbols
+        in: query
+        required: false
+        description: Comma-separated symbols; default is every symbol the caller holds
+        schema:
+          type: string
+      - name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+    responses:
+      "200":
+        description: Logo entries
+        headers:
+          ETag:
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../portfolio-api.yaml#/components/schemas/LogoListResponse"
+      "304":
+        description: Unchanged since If-None-Match
+
+logo_by_symbol:
+  parameters:
+    - name: symbol
+      in: path
+      required: true
+      schema:
+        type: string
+  put:
+    tags: [Logos]
+    summary: Upload a logo for a symbol (role and state decide the effect)
+    operationId: putLogo
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            $ref: "../portfolio-api.yaml#/components/schemas/LogoUpdate"
+    responses:
+      "200":
+        description: The symbol's entry after the change
+        content:
+          application/json:
+            schema:
+              $ref: "../portfolio-api.yaml#/components/schemas/LogoEntry"
+      "400":
+        $ref: "../portfolio-api.yaml#/components/responses/BadRequest"
+      "403":
+        $ref: "../portfolio-api.yaml#/components/responses/Forbidden"
+      "409":
+        $ref: "../portfolio-api.yaml#/components/responses/Conflict"
+      "413":
+        description: Image larger than 2 MB
+        content:
+          application/json:
+            schema:
+              $ref: "../portfolio-api.yaml#/components/schemas/Error"
+      "415":
+        description: Not a PNG, JPEG or WebP image
+        content:
+          application/json:
+            schema:
+              $ref: "../portfolio-api.yaml#/components/schemas/Error"
+
+media_by_id:
+  get:
+    tags: [Logos]
+    summary: Image bytes (immutable, cached forever)
+    operationId: getMedia
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    responses:
+      "200":
+        description: PNG image
+        headers:
+          Cache-Control:
+            schema:
+              type: string
+          ETag:
+            schema:
+              type: string
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+      "404":
+        $ref: "../portfolio-api.yaml#/components/responses/NotFound"

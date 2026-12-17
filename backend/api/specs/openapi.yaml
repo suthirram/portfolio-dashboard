@@ -41,6 +41,8 @@ tags:
     description: Dividend history per currency tab — table, running totals, analytics
   - name: Recap
     description: Year-in-review investment recap — portfolio growth, capital deployed, performers, XIRR
+  - name: Logos
+    description: Company logos shared by all users (PRD-020)
 
 paths:
   /branding:
@@ -190,6 +192,13 @@ paths:
 
   /recap/{year}:
     $ref: "./recap/recap.yaml#/recap_year"
+
+  /logos:
+    $ref: "./logos/logos.yaml#/logos"
+  /logos/{symbol}:
+    $ref: "./logos/logos.yaml#/logo_by_symbol"
+  /media/{id}:
+    $ref: "./logos/logos.yaml#/media_by_id"
 
   /admin/users/{id}/dividends:
     $ref: "./admin/admin.yaml#/users_id_dividends"

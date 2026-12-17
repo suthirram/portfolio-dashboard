@@ -72,7 +72,7 @@ func New(cfg config.Config, logger *zap.Logger, db *mongo.Database, h *controlle
 		"holdings/holdings.yaml", "market/market.yaml",
 		"auth/auth.yaml", "admin/admin.yaml",
 		"history/history.yaml", "gold/gold.yaml",
-		"recap/recap.yaml",
+		"recap/recap.yaml", "logos/logos.yaml",
 	} {
 		e.File("/api/specs/"+rel, "api/specs/"+rel)
 	}

@@ -8,6 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -164,6 +166,13 @@ type GetOverallHistoryParams struct {
 	To   openapi_types.Date `form:"to" json:"to"`
 }
 
+// ListLogosParams defines parameters for ListLogos.
+type ListLogosParams struct {
+	// Symbols Comma-separated symbols; default is every symbol the caller holds
+	Symbols     *string `form:"symbols,omitempty" json:"symbols,omitempty"`
+	IfNoneMatch *string `json:"If-None-Match,omitempty"`
+}
+
 // GetForexRateParams defines parameters for GetForexRate.
 type GetForexRateParams struct {
 	From *string `form:"from,omitempty" json:"from,omitempty"`
@@ -303,6 +312,9 @@ type ConfirmHoldingClassificationJSONRequestBody = HoldingClassificationInput
 
 // CreateTransactionJSONRequestBody defines body for CreateTransaction for application/json ContentType.
 type CreateTransactionJSONRequestBody = TransactionInput
+
+// PutLogoMultipartRequestBody defines body for PutLogo for multipart/form-data ContentType.
+type PutLogoMultipartRequestBody = LogoUpdate
 
 // ImportTradesJSONRequestBody defines body for ImportTrades for application/json ContentType.
 type ImportTradesJSONRequestBody = TradeImportInput
@@ -540,6 +552,12 @@ type ServerInterface interface {
 	// Add a transaction to a holding
 	// (POST /holdings/{id}/transactions)
 	CreateTransaction(ctx echo.Context, id string) error
+	// The viewer's symbol → logo map
+	// (GET /logos)
+	ListLogos(ctx echo.Context, params ListLogosParams) error
+	// Upload a logo for a symbol (role and state decide the effect)
+	// (PUT /logos/{symbol})
+	PutLogo(ctx echo.Context, symbol string) error
 	// Get forex exchange rate
 	// (GET /market/forex)
 	GetForexRate(ctx echo.Context, params GetForexRateParams) error
@@ -549,6 +567,9 @@ type ServerInterface interface {
 	// Look up a symbol's company sector and suggested holding type
 	// (GET /market/profile)
 	GetMarketProfile(ctx echo.Context, params GetMarketProfileParams) error
+	// Image bytes (immutable, cached forever)
+	// (GET /media/{id})
+	GetMedia(ctx echo.Context, id string) error
 	// Get all holdings enriched with live market prices
 	// (GET /prices)
 	GetPrices(ctx echo.Context) error
@@ -1852,6 +1873,61 @@ func (w *ServerInterfaceWrapper) CreateTransaction(ctx echo.Context) error {
 	return err
 }
 
+// ListLogos converts echo context to params.
+func (w *ServerInterfaceWrapper) ListLogos(ctx echo.Context) error {
+	var err error
+
+	ctx.Set(string(CookieAuthScopes), []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListLogosParams
+	// ------------- Optional query parameter "symbols" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "symbols", ctx.QueryParams(), &params.Symbols, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter symbols: %s", err))
+	}
+
+	headers := ctx.Request().Header
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch string
+		n := len(valueList)
+		if n != 1 {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Expected one value for If-None-Match, got %d", n))
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter If-None-Match: %s", err))
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ListLogos(ctx, params)
+	return err
+}
+
+// PutLogo converts echo context to params.
+func (w *ServerInterfaceWrapper) PutLogo(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "symbol" -------------
+	var symbol string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "symbol", ctx.Param("symbol"), &symbol, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter symbol: %s", err))
+	}
+
+	ctx.Set(string(CookieAuthScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.PutLogo(ctx, symbol)
+	return err
+}
+
 // GetForexRate converts echo context to params.
 func (w *ServerInterfaceWrapper) GetForexRate(ctx echo.Context) error {
 	var err error
@@ -1916,6 +1992,24 @@ func (w *ServerInterfaceWrapper) GetMarketProfile(ctx echo.Context) error {
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.GetMarketProfile(ctx, params)
+	return err
+}
+
+// GetMedia converts echo context to params.
+func (w *ServerInterfaceWrapper) GetMedia(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", ctx.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter id: %s", err))
+	}
+
+	ctx.Set(string(CookieAuthScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetMedia(ctx, id)
 	return err
 }
 
@@ -2199,9 +2293,12 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.PUT(options.BaseURL+"/holdings/:id/classification", wrapper.ConfirmHoldingClassification, options.OperationMiddlewares["confirmHoldingClassification"]...)
 	router.GET(options.BaseURL+"/holdings/:id/transactions", wrapper.ListTransactions, options.OperationMiddlewares["listTransactions"]...)
 	router.POST(options.BaseURL+"/holdings/:id/transactions", wrapper.CreateTransaction, options.OperationMiddlewares["createTransaction"]...)
+	router.GET(options.BaseURL+"/logos", wrapper.ListLogos, options.OperationMiddlewares["listLogos"]...)
+	router.PUT(options.BaseURL+"/logos/:symbol", wrapper.PutLogo, options.OperationMiddlewares["putLogo"]...)
 	router.GET(options.BaseURL+"/market/forex", wrapper.GetForexRate, options.OperationMiddlewares["getForexRate"]...)
 	router.GET(options.BaseURL+"/market/price", wrapper.GetMarketPrice, options.OperationMiddlewares["getMarketPrice"]...)
 	router.GET(options.BaseURL+"/market/profile", wrapper.GetMarketProfile, options.OperationMiddlewares["getMarketProfile"]...)
+	router.GET(options.BaseURL+"/media/:id", wrapper.GetMedia, options.OperationMiddlewares["getMedia"]...)
 	router.GET(options.BaseURL+"/prices", wrapper.GetPrices, options.OperationMiddlewares["getPrices"]...)
 	router.GET(options.BaseURL+"/recap/:year", wrapper.GetRecap, options.OperationMiddlewares["getRecap"]...)
 	router.GET(options.BaseURL+"/regions", wrapper.GetRegions, options.OperationMiddlewares["getRegions"]...)
@@ -5675,6 +5772,139 @@ func (response CreateTransaction404JSONResponse) VisitCreateTransactionResponse(
 	return err
 }
 
+type ListLogosRequestObject struct {
+	Params ListLogosParams
+}
+
+type ListLogosResponseObject interface {
+	VisitListLogosResponse(w http.ResponseWriter) error
+}
+
+type ListLogos200ResponseHeaders struct {
+	ETag *string
+}
+
+type ListLogos200JSONResponse struct {
+	Body    LogoListResponse
+	Headers ListLogos200ResponseHeaders
+}
+
+func (response ListLogos200JSONResponse) VisitListLogosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLogos304Response struct {
+}
+
+func (response ListLogos304Response) VisitListLogosResponse(w http.ResponseWriter) error {
+	w.WriteHeader(304)
+	return nil
+}
+
+type PutLogoRequestObject struct {
+	Symbol string `json:"symbol"`
+	Body   *multipart.Reader
+}
+
+type PutLogoResponseObject interface {
+	VisitPutLogoResponse(w http.ResponseWriter) error
+}
+
+type PutLogo200JSONResponse LogoEntry
+
+func (response PutLogo200JSONResponse) VisitPutLogoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutLogo400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PutLogo400JSONResponse) VisitPutLogoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutLogo403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutLogo403JSONResponse) VisitPutLogoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutLogo409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PutLogo409JSONResponse) VisitPutLogoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutLogo413JSONResponse Error
+
+func (response PutLogo413JSONResponse) VisitPutLogoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutLogo415JSONResponse Error
+
+func (response PutLogo415JSONResponse) VisitPutLogoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetForexRateRequestObject struct {
 	Params GetForexRateParams
 }
@@ -5809,6 +6039,60 @@ func (response GetMarketProfile401JSONResponse) VisitGetMarketProfileResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMediaRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetMediaResponseObject interface {
+	VisitGetMediaResponse(w http.ResponseWriter) error
+}
+
+type GetMedia200ResponseHeaders struct {
+	CacheControl *string
+	ETag         *string
+}
+
+type GetMedia200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetMedia200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetMedia200ImagepngResponse) VisitGetMediaResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetMedia404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMedia404JSONResponse) VisitGetMediaResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6435,6 +6719,12 @@ type StrictServerInterface interface {
 	// Add a transaction to a holding
 	// (POST /holdings/{id}/transactions)
 	CreateTransaction(ctx context.Context, request CreateTransactionRequestObject) (CreateTransactionResponseObject, error)
+	// The viewer's symbol → logo map
+	// (GET /logos)
+	ListLogos(ctx context.Context, request ListLogosRequestObject) (ListLogosResponseObject, error)
+	// Upload a logo for a symbol (role and state decide the effect)
+	// (PUT /logos/{symbol})
+	PutLogo(ctx context.Context, request PutLogoRequestObject) (PutLogoResponseObject, error)
 	// Get forex exchange rate
 	// (GET /market/forex)
 	GetForexRate(ctx context.Context, request GetForexRateRequestObject) (GetForexRateResponseObject, error)
@@ -6444,6 +6734,9 @@ type StrictServerInterface interface {
 	// Look up a symbol's company sector and suggested holding type
 	// (GET /market/profile)
 	GetMarketProfile(ctx context.Context, request GetMarketProfileRequestObject) (GetMarketProfileResponseObject, error)
+	// Image bytes (immutable, cached forever)
+	// (GET /media/{id})
+	GetMedia(ctx context.Context, request GetMediaRequestObject) (GetMediaResponseObject, error)
 	// Get all holdings enriched with live market prices
 	// (GET /prices)
 	GetPrices(ctx context.Context, request GetPricesRequestObject) (GetPricesResponseObject, error)
@@ -8543,6 +8836,62 @@ func (sh *strictHandler) CreateTransaction(ctx echo.Context, id string) error {
 	return nil
 }
 
+// ListLogos operation middleware
+func (sh *strictHandler) ListLogos(ctx echo.Context, params ListLogosParams) error {
+	var request ListLogosRequestObject
+
+	request.Params = params
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListLogos(ctx.Request().Context(), request.(ListLogosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListLogos")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ListLogosResponseObject); ok {
+		return validResponse.VisitListLogosResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// PutLogo operation middleware
+func (sh *strictHandler) PutLogo(ctx echo.Context, symbol string) error {
+	var request PutLogoRequestObject
+
+	request.Symbol = symbol
+
+	if reader, err := ctx.Request().MultipartReader(); err != nil {
+		return err
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.PutLogo(ctx.Request().Context(), request.(PutLogoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutLogo")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(PutLogoResponseObject); ok {
+		return validResponse.VisitPutLogoResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
 // GetForexRate operation middleware
 func (sh *strictHandler) GetForexRate(ctx echo.Context, params GetForexRateParams) error {
 	var request GetForexRateRequestObject
@@ -8612,6 +8961,31 @@ func (sh *strictHandler) GetMarketProfile(ctx echo.Context, params GetMarketProf
 		return err
 	} else if validResponse, ok := response.(GetMarketProfileResponseObject); ok {
 		return validResponse.VisitGetMarketProfileResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetMedia operation middleware
+func (sh *strictHandler) GetMedia(ctx echo.Context, id string) error {
+	var request GetMediaRequestObject
+
+	request.Id = id
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMedia(ctx.Request().Context(), request.(GetMediaRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMedia")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetMediaResponseObject); ok {
+		return validResponse.VisitGetMediaResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}
