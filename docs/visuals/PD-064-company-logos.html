@@ -1,0 +1,477 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Company Logos</title>
+<style>
+/* Palettes copied 1:1 from frontend/src/ui2/ui2.css (--u2-*). Component
+ * styles mirror ui2/primitives.css, ui2/overview/overview.css and
+ * ui2/admin/admin.css. Illustration only — not production markup. */
+:root {
+  --u2-bg: #f4f6fa; --u2-panel: rgba(255,255,255,.88); --u2-side: rgba(255,255,255,.78);
+  --u2-text: #172238; --u2-muted: #637188; --u2-border: #e3e8f0; --u2-accent: #5265d8;
+  --u2-accentsoft: #edf0ff; --u2-green: #087d61; --u2-greensoft: #e7f6ef; --u2-red: #c34153;
+  --u2-redsoft: #fff0f1; --u2-shadow: 0 8px 30px #20366605; --u2-line: #dce3ed; --u2-wash: #eef2fc;
+  --u2-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --btn-primary: #5265d8; --btn-primary-text: #fff;
+  --tile-bg: #ffffff; --amber: #a86a00; --ambersoft: #fff5e0;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="cyberpunk"]) {
+    --u2-bg: #10151f; --u2-panel: rgba(27,35,49,.92); --u2-side: rgba(22,29,41,.94);
+    --u2-text: #eef2fa; --u2-muted: #a1aec2; --u2-border: #303c50; --u2-accent: #a1adff;
+    --u2-accentsoft: #2c3654; --u2-green: #65d6b1; --u2-greensoft: #183d36; --u2-red: #ff94a2;
+    --u2-redsoft: #442a36; --u2-line: #354156; --u2-wash: #172034; --tile-bg: #f4f6fa;
+    --amber: #f3c26b; --ambersoft: #3d3220; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --u2-bg: #10151f; --u2-panel: rgba(27,35,49,.92); --u2-side: rgba(22,29,41,.94);
+  --u2-text: #eef2fa; --u2-muted: #a1aec2; --u2-border: #303c50; --u2-accent: #a1adff;
+  --u2-accentsoft: #2c3654; --u2-green: #65d6b1; --u2-greensoft: #183d36; --u2-red: #ff94a2;
+  --u2-redsoft: #442a36; --u2-line: #354156; --u2-wash: #172034; --tile-bg: #f4f6fa;
+  --amber: #f3c26b; --ambersoft: #3d3220; color-scheme: dark;
+}
+:root[data-theme="cyberpunk"] {
+  --u2-bg: #100f20; --u2-panel: rgba(29,25,50,.92); --u2-side: rgba(21,18,39,.96);
+  --u2-text: #f5efff; --u2-muted: #b5a9cc; --u2-border: #42345d; --u2-accent: #6ee7ef;
+  --u2-accentsoft: #243648; --u2-green: #74edc3; --u2-greensoft: #183b39; --u2-red: #ff95bb;
+  --u2-redsoft: #49243e; --u2-line: #43375c; --u2-wash: #2c1944;
+  --btn-primary: #6ee7ef; --btn-primary-text: #172238; --tile-bg: #f5efff;
+  --amber: #ffd27a; --ambersoft: #3e2f3a; color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--u2-bg); color: var(--u2-text); font: 14px var(--u2-font); padding: 24px 16px 60px; transition: background .2s, color .2s; }
+.wrap { max-width: 1120px; margin: 0 auto; }
+header.spec { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; margin-bottom: 26px; }
+header.spec h1 { font: 800 26px var(--u2-font); letter-spacing: -.6px; }
+header.spec p { color: var(--u2-muted); font-size: 12px; margin-top: 6px; line-height: 1.6; max-width: 640px; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 12px; color: var(--u2-muted); }
+.seg { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+
+.ui2-btn { border: 1px solid var(--u2-border); background: var(--u2-panel); color: var(--u2-text); border-radius: 8px; padding: 10px 13px; font: 600 12px var(--u2-font); display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; }
+.ui2-btn:hover:not(:disabled) { border-color: var(--u2-accent); }
+.ui2-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ui2-btn-primary { background: var(--btn-primary); color: var(--btn-primary-text); border-color: var(--btn-primary); box-shadow: 0 4px 10px #5265d81a; }
+.ui2-btn-danger { color: var(--u2-red); }
+.ui2-btn-sm { padding: 6px 10px; font-size: 11px; }
+
+.frame { margin-top: 34px; }
+.frame-head { display: flex; gap: 12px; align-items: baseline; margin-bottom: 12px; flex-wrap: wrap; }
+.frame-num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--u2-accent); color: var(--u2-bg); font: 800 12px var(--u2-font); flex-shrink: 0; }
+.frame-head h2 { font: 700 17px var(--u2-font); }
+.frame-head span.ref { font-size: 11px; color: var(--u2-muted); }
+.ui2-card { background: var(--u2-panel); border: 1px solid var(--u2-border); border-radius: 17px; box-shadow: var(--u2-shadow); padding: 20px; overflow: hidden; }
+.ann { margin-top: 10px; display: grid; gap: 6px; font-size: 12px; color: var(--u2-muted); line-height: 1.55; }
+.ann b { color: var(--u2-text); }
+.ann .n { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--u2-accentsoft); color: var(--u2-accent); font: 700 10px var(--u2-font); margin-right: 6px; }
+
+.scroll-x { overflow-x: auto; }
+.ui2-table { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+.ui2-table th { text-align: right; font-size: 9px; letter-spacing: .4px; color: var(--u2-muted); font-weight: 500; padding: 10px 12px; background: var(--u2-bg); white-space: nowrap; text-transform: uppercase; }
+.ui2-table td { text-align: right; padding: 15px 12px; border-bottom: 1px solid var(--u2-border); white-space: nowrap; }
+.ui2-table tr:last-child td { border-bottom: 0; }
+.ui2-table :is(th, td).u2-left { text-align: left; }
+.u2-positive { color: var(--u2-green); } .u2-negative { color: var(--u2-red); } .u2-muted { color: var(--u2-muted); }
+
+.u2-holding { display: flex; align-items: center; gap: 9px; }
+.u2-holding-name { font-weight: 700; font-size: 12px; }
+.u2-holding-sub { font-size: 10px; color: var(--u2-muted); margin-top: 2px; }
+.u2-stock-icon { width: 31px; height: 31px; flex-shrink: 0; display: grid; place-items: center; border-radius: 8px; font: 700 9px var(--u2-font); letter-spacing: .3px; }
+.u2-stock-icon.logo { background: var(--tile-bg); border: 1px solid var(--u2-border); padding: 3px; }
+.u2-stock-icon.logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.u2-stock-icon.big { width: 56px; height: 56px; border-radius: 12px; font-size: 13px; }
+
+.pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 3px 9px; font: 600 10px var(--u2-font); }
+.pill.pending { background: var(--ambersoft); color: var(--amber); }
+.pill.decided { background: var(--u2-greensoft); color: var(--u2-green); }
+.pill.removed { background: var(--u2-redsoft); color: var(--u2-red); }
+.pill.new { background: var(--u2-accentsoft); color: var(--u2-accent); }
+
+.dialog-stage { background: #101a3155; border-radius: 17px; padding: 28px 16px; display: grid; place-items: center; }
+.ui2-dialog { background: var(--u2-panel); color: var(--u2-text); border: 1px solid var(--u2-border); border-radius: 17px; width: min(600px, 100%); padding: 26px; box-shadow: 0 25px 100px #0005; }
+.ui2-dialog h3 { font: 800 19px var(--u2-font); }
+.field { margin-top: 14px; display: grid; gap: 6px; font-size: 11px; color: var(--u2-muted); }
+.field .input { border: 1px solid var(--u2-border); border-radius: 8px; padding: 10px 12px; font-size: 13px; color: var(--u2-text); background: var(--u2-bg); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.logo-section { margin-top: 20px; border-top: 1px solid var(--u2-border); padding-top: 16px; }
+.logo-section h4 { font: 700 12px var(--u2-font); margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
+.logo-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.logo-row p { font-size: 11px; color: var(--u2-muted); line-height: 1.6; flex: 1; min-width: 180px; }
+.ui2-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; flex-wrap: wrap; }
+
+.u2-admin-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--u2-border); margin: 18px 0 4px; flex-wrap: wrap; }
+.subtab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 9px 12px; font: 600 12px var(--u2-font); color: var(--u2-muted); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.subtab[aria-selected="true"] { color: var(--u2-text); border-bottom-color: var(--u2-accent); }
+.count { background: var(--u2-wash); color: var(--u2-muted); border-radius: 999px; padding: 1px 7px; font-size: 10px; }
+.subtab[aria-selected="true"] .count { background: var(--u2-accentsoft); color: var(--u2-accent); }
+.actions { display: inline-flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.empty { padding: 30px; text-align: center; color: var(--u2-muted); font-size: 12px; }
+.compare { display: inline-flex; gap: 6px; align-items: center; color: var(--u2-muted); }
+
+.log { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--u2-bg); border: 1px solid var(--u2-border); border-radius: 10px; padding: 10px 12px; max-height: 190px; overflow: auto; line-height: 1.7; }
+.log .ok { color: var(--u2-green); } .log .err { color: var(--u2-red); }
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 900px) { .split.cols { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); } }
+table.map { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.map th, table.map td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--u2-border); vertical-align: top; }
+table.map th { font-size: 10px; text-transform: uppercase; letter-spacing: .4px; color: var(--u2-muted); font-weight: 600; }
+code { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--u2-wash); padding: 1px 5px; border-radius: 4px; }
+select.input { border: 1px solid var(--u2-border); border-radius: 8px; padding: 8px 10px; background: var(--u2-panel); color: var(--u2-text); font: 12px var(--u2-font); }
+@media (max-width: 640px) { .two { grid-template-columns: 1fr; } .ui2-dialog { padding: 18px; } }
+
+/* Glass frame: palettes copied from frontend/src/styles/tokens.css. */
+.glass { --bg-primary: #0a0c16; --bg-card: #171b2e; --bg-card-hover: #1d2238; --border: #232842; --text-primary: #eef1f8; --text-secondary: #939dbb; --text-muted: #545d85; --green: #00d69f; --red: #ff5c7a; --tile-bg: #f4f6fa;
+  background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+:root[data-theme="light"] .glass { --bg-primary: #f5f7fb; --bg-card: #ffffff; --bg-card-hover: #f0f3fa; --border: #dfe4ef; --text-primary: #0f1526; --text-secondary: #4b5670; --text-muted: #7a849e; --green: #0b9e6c; --red: #dc2649; --tile-bg: #ffffff; }
+:root[data-theme="cyberpunk"] .glass { --bg-primary: #06010f; --bg-card: #120826; --bg-card-hover: #1a0c33; --border: #2e1354; --text-primary: #f2e9ff; --text-secondary: #a78fd6; --text-muted: #64509a; --green: #00ffa3; --red: #ff2e6c; --tile-bg: #f5efff; }
+.glass table { width: 100%; border-collapse: separate; border-spacing: 0 6px; font-size: 13px; }
+.glass th { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-muted); font-weight: 600; text-align: right; padding: 4px 12px; }
+.glass td { background: var(--bg-card); padding: 12px; text-align: right; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.glass td:first-child { border-left: 1px solid var(--border); border-radius: 10px 0 0 10px; text-align: left; }
+.glass td:last-child { border-right: 1px solid var(--border); border-radius: 0 10px 10px 0; }
+.glass th:first-child { text-align: left; }
+.glass .g-name { font-weight: 600; } .glass .g-sub { font-size: 10px; color: var(--text-muted); margin-top: 1px; }
+.glass .u2-stock-icon.logo { background: var(--tile-bg); border-color: var(--border); }
+.glass .pos { color: var(--green); } .glass .neg { color: var(--red); }
+.new-tag { font: 700 9px var(--u2-font); color: var(--u2-accent); background: var(--u2-accentsoft); border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: middle; }
+</style>
+
+<div class="wrap">
+  <header class="spec">
+    <div>
+      <h1>PD-064 · Company logos</h1>
+      <p>Visual spec for <a href="../prds/PRD-020-company-logos.md" style="color:var(--u2-accent)">PRD-020</a> / <a href="../designs/DD-020-company-logos.md" style="color:var(--u2-accent)">DD-020</a> in UI_2.0. Every frame shares one simulated store, so an action in one frame (suggest, approve, remove) shows up in all the others and in the API log. Placeholder marks stand in for logos. Illustration only, not production markup.</p>
+    </div>
+    <div class="controls">
+      <span>Theme</span>
+      <div class="seg" id="themes"></div>
+      <span>Viewing as</span>
+      <div class="seg" id="viewers"></div>
+      <button class="ui2-btn ui2-btn-sm" id="reset">Reset data</button>
+    </div>
+  </header>
+
+  <section class="frame">
+    <div class="frame-head"><span class="frame-num">1</span><h2>Overview → Holdings</h2><span class="ref">PRD rule 2 · DD §6.1 · reused table, new <code>StockIcon</code></span></div>
+    <div class="ui2-card scroll-x"><table class="ui2-table" id="holdings"></table></div>
+    <div class="ann">
+      <div><span class="n">a</span><b>Logo or letters, nothing else.</b> A visible <code>media_id</code> in the viewer's map gives the logo in a uniform white tile; everything else is today's letters on the ticker's colour.</div>
+      <div><span class="n">b</span><b>Pending is per viewer.</b> Switch "Viewing as": Asha sees her own TCS suggestion, Ravi still sees letters, and the super admin sees letters too (they review on the Logos page).</div>
+      <div><span class="n">c</span><b>One company, two symbols.</b> <code>JPL.NS</code> and <code>JPL.BO</code> link to one company and render the same logo.</div>
+      <div><span class="n">d</span>The Status column is for this spec only; the real table has no logo column and no logo actions.</div>
+    </div>
+  </section>
+
+  <section class="frame">
+    <div class="frame-head"><span class="frame-num">1b</span><h2>Glass → Holdings <span class="new-tag">NEW TILE</span></h2><span class="ref">PRD rule 2 · DD D11, §6.1 · same <code>StockIcon</code> in <code>HoldingsTable</code></span></div>
+    <div class="glass scroll-x"><table id="glassHoldings"></table></div>
+    <div class="ann">
+      <div><span class="n">a</span><b>Same behaviour as UI_2.0.</b> One shared <code>StockIcon</code> and one map: the same logo or the same letters, per viewer, in both UIs.</div>
+      <div><span class="n">b</span><b>Visible change for glass:</b> the tile is new, left of the script name. Glass shows letters from day one, before any logo exists. The glass Transactions table gets the same tile.</div>
+      <div><span class="n">c</span>Sector badge, symbol line and price warnings stay where they are; only the tile is added.</div>
+    </div>
+  </section>
+
+  <section class="frame">
+    <div class="frame-head"><span class="frame-num">2</span><h2>Edit holding → Logo section</h2><span class="ref">PRD rule 7 · DD §6.3 · reused <code>AddEditModal</code>, new <code>LogoField</code></span></div>
+    <div class="controls" style="margin-bottom:12px"><span>Holding</span><select class="input" id="editPick"></select></div>
+    <div class="dialog-stage"><div class="ui2-dialog" id="editDialog"></div></div>
+    <div class="ann">
+      <div><span class="n">a</span><b>Optional, never prompts.</b> The section sits below the existing fields, uploads on its own button and never blocks <b>Save</b>.</div>
+      <div><span class="n">b</span>It shows only when <b>editing your own holding</b>: not when adding one, not in admin act-as.</div>
+      <div><span class="n">c</span>Try it: as Asha, suggest a logo for <code>GOLDBEES.NS</code>, then switch to Ravi, who holds it too; he gets "awaiting review" and no upload.</div>
+    </div>
+  </section>
+
+  <section class="frame">
+    <div class="frame-head"><span class="frame-num">3</span><h2>Administration → Logos</h2><span class="ref">super admin only · DD §6.4 · new page, reused <code>Ui2AdminTabs</code></span></div>
+    <div class="ui2-card">
+      <div class="u2-admin-tabs">
+        <button class="ui2-btn">Users</button><button class="ui2-btn">Administrators</button><button class="ui2-btn">Branding</button><button class="ui2-btn ui2-btn-primary">Logos</button>
+      </div>
+      <div class="subtabs" role="tablist" id="logoTabs"></div>
+      <div class="scroll-x"><table class="ui2-table" id="logoTable"></table></div>
+    </div>
+    <div class="ann">
+      <div><span class="n">a</span>Tabs match the display states: <b>New</b> (held, no logo), <b>Pending</b>, <b>Decided</b>, <b>Removed</b> (locked to letters).</div>
+      <div><span class="n">b</span>Every button is labelled by its effect. All of them call <code>DELETE /api/logos/{symbol}</code>, which steps down one level: Reject (Pending → New), Remove logo (Decided → Removed), Delete company (Removed → New, unlinked).</div>
+      <div><span class="n">c</span><b>Approve</b> sends the reviewed <code>media_id</code>. Use "Simulate: submitter replaces" to see a stale approve fail with <code>409</code>.</div>
+      <div><span class="n">d</span>The page acts as the super admin whatever "Viewing as" says, since only the super admin reaches this route.</div>
+    </div>
+  </section>
+
+  <section class="frame">
+    <div class="frame-head"><span class="frame-num">4</span><h2>API log + the viewer's map</h2><span class="ref">DD §2 · §3.1</span></div>
+    <div class="split cols">
+      <div><div class="log" id="log" aria-live="polite"></div></div>
+      <div class="ui2-card" style="padding:14px"><div style="font-size:11px;color:var(--u2-muted);margin-bottom:8px"><code>GET /api/logos</code> as <b id="mapWho"></b></div><pre class="log" id="mapJson" style="max-height:none"></pre></div>
+    </div>
+    <div class="ann"><div><span class="n">a</span>Every action above is a real-shaped call with the status DD §2 gives it. Refusals (<code>403</code> / <code>409</code>) are logged too.</div></div>
+  </section>
+
+  <section class="frame">
+    <div class="frame-head"><span class="frame-num">5</span><h2>Frames → slices</h2><span class="ref">DD §9</span></div>
+    <div class="ui2-card scroll-x"><table class="map">
+      <tr><th>Frame</th><th>Slice</th><th>Notes</th></tr>
+      <tr><td>1, 1b</td><td>1 (BE) → 2 (FE)</td><td>Map + media endpoints, then the shared <code>StockIcon</code> + <code>LogoMapProvider</code>: replace both UI_2.0 inline tiles, add the tile to glass holdings + Transactions</td></tr>
+      <tr><td>3: New / Decided / Removed</td><td>3 (BE) → 4 (FE)</td><td>Company edit, stepped DELETE, <code>?state=</code> listings</td></tr>
+      <tr><td>2, 3: Pending</td><td>5 (BE) → 6 (FE)</td><td>User suggestions, approve/reject/withdraw, Pending visibility</td></tr>
+      <tr><td>4</td><td>1, 3, 5</td><td>Status codes per DD §2; ETag/304 not shown</td></tr>
+    </table></div>
+  </section>
+</div>
+
+<script>
+// Placeholder marks only: abstract shapes, not any company's real logo.
+const MARKS = {
+  m1: ['#2a5bd7', '#7aa2ff', 'circle'], m2: ['#0f766e', '#5eead4', 'diamond'],
+  m3: ['#b45309', '#fcd34d', 'bars'], m4: ['#7c3aed', '#c4b5fd', 'ring'],
+  m5: ['#be123c', '#fda4af', 'diamond'], m6: ['#15803d', '#86efac', 'bars'], m7: ['#0369a1', '#7dd3fc', 'ring'],
+}
+function markSvg(id) {
+  const [dark, light, shape] = MARKS[id] || ['#475569', '#cbd5e1', 'circle']
+  const inner = {
+    circle: `<circle cx="32" cy="32" r="18" fill="${light}"/><circle cx="32" cy="32" r="8" fill="#fff"/>`,
+    diamond: `<path d="M32 12 52 32 32 52 12 32z" fill="${light}"/><path d="M32 24 40 32 32 40 24 32z" fill="#fff"/>`,
+    bars: `<rect x="16" y="30" width="8" height="18" rx="2" fill="${light}"/><rect x="28" y="22" width="8" height="26" rx="2" fill="#fff"/><rect x="40" y="14" width="8" height="34" rx="2" fill="${light}"/>`,
+    ring: `<circle cx="32" cy="32" r="17" fill="none" stroke="${light}" stroke-width="7"/><circle cx="32" cy="32" r="5" fill="#fff"/>`,
+  }[shape]
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${dark}"/>${inner}</svg>`)
+}
+
+const USERS = {
+  asha: { id: 'asha', name: 'Asha', role: 'user', holds: ['JPL.NS', 'JPL.BO', 'TCS.NS', 'INFY.NS', 'HDFCBANK.NS', 'GOLDBEES.NS', 'AAPL'] },
+  ravi: { id: 'ravi', name: 'Ravi', role: 'admin', holds: ['TCS.NS', 'INFY.NS', 'GOLDBEES.NS', 'NIFTYBEES.NS', 'MSFT'] },
+  su: { id: 'su', name: 'Super admin', role: 'superadmin', holds: ['JPL.NS', 'AAPL'] },
+}
+const HOLDING_INFO = {
+  'JPL.NS': ['Jio Platforms', 'NSE', 120, 412.5, 3.4], 'JPL.BO': ['Jio Platforms', 'BSE', 40, 411.9, 3.2],
+  'TCS.NS': ['Tata Consultancy', 'NSE', 15, 3980, -0.8], 'INFY.NS': ['Infosys', 'NSE', 32, 1852.4, 1.1],
+  'HDFCBANK.NS': ['HDFC Bank', 'NSE', 25, 1712, 0.4], 'GOLDBEES.NS': ['Nippon Gold ETF', 'NSE', 300, 64.2, -0.3],
+  'NIFTYBEES.NS': ['Nippon Nifty ETF', 'NSE', 150, 271.8, 0.6], 'AAPL': ['Apple', 'US', 6, 241.3, 1.9], 'MSFT': ['Microsoft', 'US', 4, 452.1, -0.4],
+}
+function seed() {
+  return {
+    companies: [
+      { id: 'c1', name: 'Jio Platforms', symbols: ['JPL.NS', 'JPL.BO'], state: 'decided', mediaId: 'm1', pending: null },
+      { id: 'c2', name: 'TCS.NS', symbols: ['TCS.NS'], state: 'pending', mediaId: null, pending: { mediaId: 'm2', by: 'asha', at: '2026-12-15' } },
+      { id: 'c3', name: 'INFY.NS', symbols: ['INFY.NS'], state: 'pending', mediaId: null, pending: { mediaId: 'm3', by: 'ravi', at: '2026-12-16' } },
+      { id: 'c4', name: 'HDFC Bank', symbols: ['HDFCBANK.NS'], state: 'decided', mediaId: null, pending: null },
+      { id: 'c5', name: 'Apple', symbols: ['AAPL'], state: 'decided', mediaId: 'm4', pending: null },
+    ],
+    nextMedia: 5, nextCompany: 6,
+  }
+}
+let store = seed()
+let viewer = 'asha'
+let logoTab = 'pending'
+let theme = null
+const logLines = []
+
+const companyOf = symbol => store.companies.find(company => company.symbols.includes(symbol.toUpperCase()))
+const displayState = company => !company || company.state === 'none' ? 'new' : company.state === 'pending' ? 'pending' : company.mediaId ? 'decided' : 'removed'
+const isSuper = userId => USERS[userId].role === 'superadmin'
+// Each upload is a new immutable media id; the spec cycles three placeholder marks.
+function newMedia() { const id = 'm' + store.nextMedia; store.nextMedia = store.nextMedia === 7 ? 5 : store.nextMedia + 1; return id }
+
+// Port of DD §1/§3.1: the viewer's map entry for one symbol.
+function entry(userId, symbol) {
+  const company = companyOf(symbol)
+  const state = displayState(company)
+  if (state === 'new') return null
+  if (state === 'decided') return { state, media_id: company.mediaId }
+  if (state === 'removed') return { state }
+  const mine = company.pending.by === userId
+  return mine ? { state, mine, media_id: company.pending.mediaId } : { state, mine }
+}
+
+function log(method, path, detail, status) {
+  const ok = status < 400
+  logLines.unshift(`<span class="${ok ? 'ok' : 'err'}">${status}</span> ${method} /api/logos/${path} <span style="color:var(--u2-muted)">${detail} · as ${USERS[actingAs].name}</span>`)
+  if (logLines.length > 40) logLines.pop()
+}
+let actingAs = 'asha'
+
+// Port of DD §2 (decideLogo + the store write). Returns the HTTP status.
+function put(userId, symbol, { image = false, approveId = null, replaceStale = false } = {}) {
+  actingAs = userId
+  const company = companyOf(symbol)
+  const state = displayState(company)
+  if (isSuper(userId)) {
+    if (approveId) {
+      if (state !== 'pending') { log('PUT', symbol, 'approve: not pending', 409); return 409 }
+      if (company.pending.mediaId !== approveId) { log('PUT', symbol, 'approve: changed, re-review', 409); return 409 }
+      Object.assign(company, { state: 'decided', mediaId: approveId, pending: null })
+      log('PUT', symbol, 'approve → Decided', 200); return 200
+    }
+    const mediaId = newMedia()
+    if (company) Object.assign(company, { state: 'decided', mediaId, pending: null })
+    else store.companies.push({ id: 'c' + store.nextCompany++, name: symbol, symbols: [symbol], state: 'decided', mediaId, pending: null })
+    log('PUT', symbol, 'image → Decided', 200); return 200
+  }
+  if (approveId) { log('PUT', symbol, 'approve', 403); return 403 }
+  if (!USERS[userId].holds.includes(symbol)) { log('PUT', symbol, 'image: not held', 403); return 403 }
+  if (state === 'decided' || state === 'removed') { log('PUT', symbol, 'image: super admin decided', 403); return 403 }
+  if (state === 'pending' && company.pending.by !== userId) { log('PUT', symbol, 'image: awaiting review', 409); return 409 }
+  const mediaId = newMedia()
+  const pending = { mediaId, by: userId, at: '2026-12-17' }
+  if (state === 'pending') { company.pending = pending; log('PUT', symbol, replaceStale ? 'image: submitter replaces mid-review' : 'image: replace own → Pending', 200); return 200 }
+  if (company) Object.assign(company, { state: 'pending', pending })
+  else store.companies.push({ id: 'c' + store.nextCompany++, name: symbol, symbols: [symbol], state: 'pending', mediaId: null, pending })
+  log('PUT', symbol, 'image → Pending', 200); return 200
+}
+function del(userId, symbol) {
+  actingAs = userId
+  const company = companyOf(symbol)
+  const state = displayState(company)
+  if (!company) { log('DELETE', symbol, 'unknown symbol', 404); return 404 }
+  if (!isSuper(userId)) {
+    if (state === 'pending' && company.pending.by === userId) { Object.assign(company, { state: 'none', pending: null }); log('DELETE', symbol, 'withdraw → New', 200); return 200 }
+    log('DELETE', symbol, 'not allowed', 403); return 403
+  }
+  if (state === 'pending') { Object.assign(company, { state: 'none', pending: null }); log('DELETE', symbol, 'reject → New', 200); return 200 }
+  if (state === 'decided') { company.mediaId = null; log('DELETE', symbol, 'remove logo → Removed', 200); return 200 }
+  store.companies = store.companies.filter(other => other !== company)
+  log('DELETE', symbol, 'delete company → New', 200); return 200
+}
+
+function tile(userId, symbol, big = false) {
+  const visible = entry(userId, symbol)
+  const cls = 'u2-stock-icon' + (big ? ' big' : '')
+  if (visible && visible.media_id) return `<div class="${cls} logo" aria-hidden="true"><img alt="" src="${markSvg(visible.media_id)}"></div>`
+  const ticker = symbol.split('.')[0]
+  let hash = 0
+  for (const char of ticker.toUpperCase()) hash = (hash * 31 + char.charCodeAt(0)) % 360
+  return `<div class="${cls}" style="background:hsl(${hash},55%,92%);color:hsl(${hash},60%,38%)" aria-hidden="true">${ticker.slice(0, 4)}</div>`
+}
+const pill = state => `<span class="pill ${state}">${{ new: 'New', pending: 'Pending', decided: 'Decided', removed: 'Removed' }[state]}</span>`
+const fmt = value => value.toLocaleString('en-IN', { maximumFractionDigits: 2 })
+
+function renderHoldings() {
+  const rows = USERS[viewer].holds.map(symbol => {
+    const [name, exchange, qty, price, day] = HOLDING_INFO[symbol]
+    const visible = entry(viewer, symbol)
+    const note = visible ? (visible.state === 'pending' ? (visible.mine ? 'Pending (yours, only you see it)' : 'Pending (someone else’s, letters)') : visible.state === 'removed' ? 'Removed (locked to letters)' : 'Decided') : 'New (letters)'
+    return `<tr><td class="u2-left"><div class="u2-holding">${tile(viewer, symbol)}<div><div class="u2-holding-name">${name}</div><div class="u2-holding-sub">${symbol} · ${exchange}</div></div></div></td>
+      <td>${fmt(qty)}</td><td>${fmt(price)}</td><td class="${day >= 0 ? 'u2-positive' : 'u2-negative'}">${day >= 0 ? '+' : ''}${day}%</td><td class="u2-left u2-muted">${note}</td></tr>`
+  }).join('')
+  document.getElementById('holdings').innerHTML = `<tr><th class="u2-left">Holding</th><th>Shares</th><th>Price</th><th>Day</th><th class="u2-left">Status (spec only)</th></tr>${rows}`
+  const glassRows = USERS[viewer].holds.map(symbol => {
+    const [name, exchange, qty, price, day] = HOLDING_INFO[symbol]
+    return `<tr><td><div class="u2-holding">${tile(viewer, symbol)}<div><div class="g-name">${name}</div><div class="g-sub">${symbol} · ${exchange} · STOCK</div></div></div></td>
+      <td>${fmt(qty)}</td><td>${fmt(price)}</td><td class="${day >= 0 ? 'pos' : 'neg'}">${day >= 0 ? '+' : ''}${day}%</td></tr>`
+  }).join('')
+  document.getElementById('glassHoldings').innerHTML = `<tr><th>Script</th><th>Qty</th><th>Price</th><th>Day</th></tr>${glassRows}`
+}
+
+function renderEdit() {
+  const pick = document.getElementById('editPick')
+  const holds = USERS[viewer].holds
+  const current = holds.includes(pick.value) ? pick.value : holds.find(symbol => symbol === 'GOLDBEES.NS') || holds[0]
+  pick.innerHTML = holds.map(symbol => `<option ${symbol === current ? 'selected' : ''}>${symbol}</option>`).join('')
+  const [name, exchange, qty] = HOLDING_INFO[current]
+  const visible = entry(viewer, current)
+  let section
+  if (isSuper(viewer)) {
+    section = `<div class="logo-row">${tile(viewer, current, true)}<p>The super admin's Edit dialog shows the logo read-only and links to <b>Administration → Logos</b>, where logos are managed.</p></div>`
+  } else if (!visible) {
+    section = `<div class="logo-row">${tile(viewer, current, true)}<p>Optional. Add this company's logo for everyone; the super admin reviews it first. Until then only you see it. PNG, JPEG or WebP up to 2 MB.</p><button class="ui2-btn" data-act="suggest">Choose image…</button></div>`
+  } else if (visible.state === 'pending' && visible.mine) {
+    section = `<div class="logo-row">${tile(viewer, current, true)}<p><span class="pill pending">Awaiting review</span><br>Only you see this logo until the super admin approves it.</p><span class="actions"><button class="ui2-btn" data-act="suggest">Replace…</button><button class="ui2-btn ui2-btn-danger" data-act="withdraw">Withdraw</button></span></div>`
+  } else if (visible.state === 'pending') {
+    section = `<div class="logo-row">${tile(viewer, current, true)}<p><span class="pill pending">Awaiting review</span><br>A logo for this company is awaiting review.</p></div>`
+  } else if (visible.state === 'decided') {
+    section = `<div class="logo-row">${tile(viewer, current, true)}<p>Set by the super admin.</p></div>`
+  } else section = null
+  document.getElementById('editDialog').innerHTML = `
+    <h3>Edit holding</h3>
+    <div class="two"><label class="field">Script<span class="input">${name}</span></label><label class="field">Symbol<span class="input">${current}</span></label></div>
+    <div class="two"><label class="field">Exchange<span class="input">${exchange}</span></label><label class="field">Shares (from ledger)<span class="input">${fmt(qty)}</span></label></div>
+    ${section ? `<div class="logo-section"><h4>Logo</h4>${section}</div>` : `<div class="logo-section"><p style="font-size:11px;color:var(--u2-muted)">(No logo section: the super admin removed this logo, so it stays letters.)</p></div>`}
+    <div class="ui2-dialog-actions"><button class="ui2-btn">Cancel</button><button class="ui2-btn ui2-btn-primary">Save</button></div>`
+  document.querySelectorAll('#editDialog [data-act]').forEach(button => button.addEventListener('click', () => {
+    if (button.dataset.act === 'suggest') put(viewer, current, { image: true })
+    else del(viewer, current)
+    renderAll()
+  }))
+}
+
+function heldBy(symbol) { return Object.values(USERS).filter(user => user.holds.includes(symbol)).length }
+function renderLogos() {
+  const allHeld = [...new Set(Object.values(USERS).flatMap(user => user.holds))]
+  const buckets = { new: [], pending: [], decided: [], removed: [] }
+  allHeld.filter(symbol => displayState(companyOf(symbol)) === 'new').forEach(symbol => buckets.new.push(symbol))
+  store.companies.forEach(company => { const state = displayState(company); if (state !== 'new') buckets[state].push(company) })
+  document.getElementById('logoTabs').innerHTML = ['new', 'pending', 'decided', 'removed'].map(tab =>
+    `<button class="subtab" role="tab" aria-selected="${tab === logoTab}" data-tab="${tab}">${tab[0].toUpperCase() + tab.slice(1)} <span class="count">${buckets[tab].length}</span></button>`).join('')
+  document.querySelectorAll('#logoTabs [data-tab]').forEach(button => button.addEventListener('click', () => { logoTab = button.dataset.tab; renderLogos() }))
+  const rows = buckets[logoTab]
+  const table = document.getElementById('logoTable')
+  if (!rows.length) { table.innerHTML = `<tr><td class="empty">Nothing here.</td></tr>`; return }
+  if (logoTab === 'new') {
+    table.innerHTML = `<tr><th class="u2-left">Symbol</th><th>Holders</th><th>Actions</th></tr>` + rows.map(symbol =>
+      `<tr><td class="u2-left"><div class="u2-holding">${tile('su', symbol)}<b>${symbol}</b></div></td><td>${heldBy(symbol)}</td>
+       <td><span class="actions"><button class="ui2-btn ui2-btn-sm ui2-btn-primary" data-do="upload" data-symbol="${symbol}">Upload logo</button><button class="ui2-btn ui2-btn-sm" disabled title="Opens a company picker">Link to company</button></span></td></tr>`).join('')
+  } else if (logoTab === 'pending') {
+    table.innerHTML = `<tr><th class="u2-left">Company</th><th class="u2-left">Suggestion</th><th class="u2-left">From</th><th>Actions</th></tr>` + rows.map(company => {
+      const symbol = company.symbols[0]
+      return `<tr><td class="u2-left"><b>${company.name}</b><div class="u2-holding-sub">${company.symbols.join(' · ')}</div></td>
+        <td class="u2-left"><span class="compare">${tile('nobody', symbol)} → <div class="u2-stock-icon logo"><img alt="" src="${markSvg(company.pending.mediaId)}"></div></span></td>
+        <td class="u2-left">${USERS[company.pending.by].name}<div class="u2-holding-sub">${company.pending.at}</div></td>
+        <td><span class="actions"><button class="ui2-btn ui2-btn-sm ui2-btn-primary" data-do="approve" data-symbol="${symbol}" data-media="${company.pending.mediaId}">Approve</button><button class="ui2-btn ui2-btn-sm" data-do="upload" data-symbol="${symbol}">Replace</button><button class="ui2-btn ui2-btn-sm ui2-btn-danger" data-do="delete" data-symbol="${symbol}">Reject</button>
+        <button class="ui2-btn ui2-btn-sm" data-do="stale" data-symbol="${symbol}" title="Spec only">Simulate: submitter replaces</button></span></td></tr>`
+    }).join('')
+  } else {
+    table.innerHTML = `<tr><th class="u2-left">Company</th><th class="u2-left">Symbols</th><th>Actions</th></tr>` + rows.map(company => {
+      const symbol = company.symbols[0]
+      const buttons = logoTab === 'decided'
+        ? `<button class="ui2-btn ui2-btn-sm" data-do="upload" data-symbol="${symbol}">Change logo</button><button class="ui2-btn ui2-btn-sm" disabled title="Name and symbols editor">Edit</button><button class="ui2-btn ui2-btn-sm ui2-btn-danger" data-do="delete" data-symbol="${symbol}">Remove logo</button>`
+        : `<button class="ui2-btn ui2-btn-sm ui2-btn-primary" data-do="upload" data-symbol="${symbol}">Add logo</button><button class="ui2-btn ui2-btn-sm ui2-btn-danger" data-do="delete" data-symbol="${symbol}">Delete company</button>`
+      return `<tr><td class="u2-left"><div class="u2-holding">${tile('su', symbol)}<b>${company.name}</b></div></td><td class="u2-left">${company.symbols.join(' · ')}</td><td><span class="actions">${buttons}</span></td></tr>`
+    }).join('')
+  }
+  table.querySelectorAll('[data-do]').forEach(button => button.addEventListener('click', () => {
+    const symbol = button.dataset.symbol
+    const action = button.dataset.do
+    if (action === 'upload') put('su', symbol, { image: true })
+    else if (action === 'approve') put('su', symbol, { approveId: button.dataset.media })
+    else if (action === 'delete') del('su', symbol)
+    else if (action === 'stale') {
+      const company = companyOf(symbol)
+      const seen = company.pending.mediaId
+      put(company.pending.by, symbol, { image: true, replaceStale: true })
+      put('su', symbol, { approveId: seen })
+    }
+    renderAll()
+  }))
+}
+
+function renderMap() {
+  document.getElementById('mapWho').textContent = USERS[viewer].name
+  const logos = {}
+  USERS[viewer].holds.forEach(symbol => { const visible = entry(viewer, symbol); if (visible) logos[symbol] = visible })
+  document.getElementById('mapJson').textContent = JSON.stringify({ logos }, null, 2)
+  document.getElementById('log').innerHTML = logLines.join('<br>') || '<span style="color:var(--u2-muted)">No calls yet. Try an action above.</span>'
+}
+
+function renderControls() {
+  document.getElementById('themes').innerHTML = [['light', '☀ Light'], ['dark', '☾ Dark'], ['cyberpunk', 'ϟ Cyber']].map(([value, label]) =>
+    `<button class="ui2-btn ui2-btn-sm ${theme === value ? 'ui2-btn-primary' : ''}" data-theme-pick="${value}">${label}</button>`).join('')
+  document.getElementById('viewers').innerHTML = Object.values(USERS).map(user =>
+    `<button class="ui2-btn ui2-btn-sm ${viewer === user.id ? 'ui2-btn-primary' : ''}" data-viewer="${user.id}">${user.name}${user.role === 'admin' ? ' (region admin)' : ''}</button>`).join('')
+  document.querySelectorAll('[data-theme-pick]').forEach(button => button.addEventListener('click', () => {
+    theme = button.dataset.themePick; document.documentElement.dataset.theme = theme; renderControls()
+  }))
+  document.querySelectorAll('[data-viewer]').forEach(button => button.addEventListener('click', () => { viewer = button.dataset.viewer; renderAll() }))
+}
+
+function renderAll() { renderControls(); renderHoldings(); renderEdit(); renderLogos(); renderMap() }
+document.getElementById('editPick').addEventListener('change', renderEdit)
+document.getElementById('reset').addEventListener('click', () => { store = seed(); logLines.length = 0; renderAll() })
+theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+document.documentElement.dataset.theme = theme
+renderAll()
+</script>
