@@ -68,6 +68,9 @@ export type RecapResponse = Schemas['RecapResponse']
 export type CurrencyRecap = Schemas['CurrencyRecap']
 export type LogoEntry = Schemas['LogoEntry']
 export type LogoListResponse = Schemas['LogoListResponse']
+export type LogoState = Schemas['LogoState']
+export type LogoCompany = Schemas['LogoCompany']
+export type LogoNewSymbol = Schemas['LogoNewSymbol']
 
 const BASE = import.meta.env.VITE_API_URL
   ? `${import.meta.env.VITE_API_URL}/api`
@@ -92,8 +95,19 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (method !== 'GET' && method !== 'HEAD') headers[CSRF_HEADER] = CSRF_VALUE
   const opts: RequestInit = { method, headers, credentials: 'include' }
   if (body !== undefined) opts.body = JSON.stringify(body)
+  return parseResponse<T>(await fetch(`${BASE}${path}`, opts))
+}
 
-  const res = await fetch(`${BASE}${path}`, opts)
+// requestForm sends multipart form data (logo uploads); the browser sets the
+// multipart Content-Type with its boundary.
+async function requestForm<T>(method: string, path: string, form: FormData): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, { method, body: form, credentials: 'include', headers: { [CSRF_HEADER]: CSRF_VALUE } })
+  return parseResponse<T>(res)
+}
+
+// parseResponse decodes a JSON body and turns a non-2xx status into an
+// ApiError carrying the server's {"error": "..."} message.
+async function parseResponse<T>(res: Response): Promise<T> {
   const text = await res.text()
   let data: unknown = null
   if (text) {
@@ -228,6 +242,11 @@ export const api = {
   adminSetUserUiMode:   (id: string, body: UiModeRequest) =>
     request<void>('PUT', `/admin/users/${id}/ui-mode`, body),
   adminUpdateBranding:  (body: BrandingUpdateRequest) => request<BrandingSettings>('PUT', '/admin/branding', body),
+
+  // Company logos (DD-020). One resource; the backend decides by role and state.
+  listLogoTab:          (state: LogoState) => request<LogoListResponse>('GET', `/logos?state=${state}`),
+  putLogo:              (symbol: string, form: FormData) => requestForm<LogoEntry>('PUT', `/logos/${encodeURIComponent(symbol)}`, form),
+  deleteLogo:           (symbol: string) => request<LogoEntry>('DELETE', `/logos/${encodeURIComponent(symbol)}`),
 
   listGoldTransactions:  () => request<GoldTransaction[]>('GET', '/gold/transactions'),
   createGoldTransaction: (body: GoldTransactionInput) => request<GoldTransaction>('POST', '/gold/transactions', body),

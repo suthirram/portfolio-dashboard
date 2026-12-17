@@ -1,0 +1,100 @@
+/* Logos page (DD-020 §6.4). App tokens for glass; --u2-* overrides under
+ * data-ui="ui2" so it reads in both UIs. */
+.logos-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin: 16px 0 8px;
+}
+
+.logos-tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.logos-tab[aria-selected="true"] {
+  color: var(--text-primary);
+  border-bottom-color: var(--blue);
+}
+
+.logos-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.logos-table th {
+  text-align: left;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  color: var(--text-muted);
+  font-weight: 600;
+  padding: 8px 10px;
+}
+
+.logos-table td {
+  padding: 10px;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.logos-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.logos-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+/* Scoped under .logos-actions so it beats the host UI's button colour. */
+.logos-actions .logos-danger { color: var(--red); }
+
+.logos-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.logos-form input {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.logos-error {
+  color: var(--red);
+  margin: 8px 0;
+}
+
+.logos-empty {
+  color: var(--text-muted);
+  padding: 24px 0;
+  text-align: center;
+}
+
+:root[data-ui="ui2"] .logos-tabs,
+:root[data-ui="ui2"] .logos-table td,
+:root[data-ui="ui2"] .logos-form input { border-color: var(--u2-border); }
+:root[data-ui="ui2"] .logos-tab,
+:root[data-ui="ui2"] .logos-table th,
+:root[data-ui="ui2"] .logos-empty { color: var(--u2-muted); }
+:root[data-ui="ui2"] .logos-tab[aria-selected="true"] { color: var(--u2-text); border-bottom-color: var(--u2-accent); }
+:root[data-ui="ui2"] .logos-actions .logos-danger,
+:root[data-ui="ui2"] .logos-error { color: var(--u2-red); }

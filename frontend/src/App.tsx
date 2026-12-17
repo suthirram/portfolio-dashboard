@@ -20,6 +20,7 @@ import AdminUserTransactions from './features/admin/AdminUserTransactions'
 import AdminUserDividends from './features/admin/AdminUserDividends'
 import AdminManageAdmins from './features/admin/AdminManageAdmins'
 import AdminBranding from './features/admin/AdminBranding'
+import AdminLogos from './features/admin/AdminLogos'
 import RecapPage from './features/recap/RecapPage'
 import { BrandingProvider } from './lib/useBranding'
 import { UiModeSync } from './lib/uiMode'
@@ -57,6 +58,7 @@ export default function App() {
               <Route path="/admin/users/:id/dividends" element={<RequireAdmin><AdminUserDividends /></RequireAdmin>} />
               <Route path="/admin/admins" element={<RequireSuperAdmin><AdminManageAdmins /></RequireSuperAdmin>} />
               <Route path="/admin/branding" element={<RequireSuperAdmin><AdminBranding /></RequireSuperAdmin>} />
+              <Route path="/admin/logos" element={<RequireSuperAdmin><AdminLogos /></RequireSuperAdmin>} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />
