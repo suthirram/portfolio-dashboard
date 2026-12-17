@@ -15,6 +15,7 @@ var (
 	ErrLogoAwaitingReview = errors.New("logo: a logo for this company is awaiting review")
 	ErrLogoStale          = errors.New("logo: the suggestion changed since you reviewed it")
 	ErrLogoNotPending     = errors.New("logo: nothing to review")
+	ErrLogoChanged        = errors.New("logo: the company changed since you loaded it; reload and try again")
 )
 
 // LogoAction is what a caller asks for on one symbol.
@@ -49,28 +50,61 @@ type LogoRequest struct {
 
 // decideLogo returns the transition for (caller, company, request), or a
 // typed error the controller maps to 400 / 403 / 404 / 409 (DD-020 §2).
-// company is nil when the symbol is unknown. Only the super admin acts so
-// far; DELETE steps down one level: Decided → Removed, Removed or None →
-// the company is deleted.
+// company is nil when the symbol is unknown.
+//
+// Super admin: uploads decide, edits apply, approve pins the reviewed image,
+// and DELETE steps down one level (Pending → reject, Decided → Removed,
+// Removed or None → company deleted). Users and region admins: one
+// suggestion while undecided (New), replaced or withdrawn only by its
+// submitter; someone else's suggestion is "awaiting review"; a super-admin
+// decision is final.
 func decideLogo(caller *domain.User, company *domain.Company, request LogoRequest) (LogoOp, error) {
-	if !caller.IsSuperAdmin() {
-		return 0, ErrLogoForbidden
+	display := company.Display()
+	if caller.IsSuperAdmin() {
+		switch request.Action {
+		case ActionUpload:
+			return OpSetDecided, nil
+		case ActionEditCompany:
+			return OpEditCompany, nil
+		case ActionApprove:
+			if display != domain.DisplayPending {
+				return 0, ErrLogoNotPending
+			}
+			if company.Pending.MediaId != request.ApproveId {
+				return 0, ErrLogoStale
+			}
+			return OpApprove, nil
+		case ActionDelete:
+			switch {
+			case company == nil:
+				return 0, ErrLogoNotFound
+			case display == domain.DisplayPending:
+				return OpReject, nil
+			case display == domain.DisplayDecided:
+				return OpRemove, nil
+			}
+			return OpDeleteCompany, nil
+		}
+		return 0, ErrLogoInvalid
 	}
+	ownPending := display == domain.DisplayPending && company.Pending.SubmittedBy == caller.ID
 	switch request.Action {
 	case ActionUpload:
-		return OpSetDecided, nil
-	case ActionEditCompany:
-		return OpEditCompany, nil
+		switch {
+		case display == domain.DisplayNew, ownPending:
+			return OpSuggest, nil
+		case display == domain.DisplayPending:
+			return 0, ErrLogoAwaitingReview
+		}
 	case ActionDelete:
+		if ownPending {
+			return OpWithdraw, nil
+		}
 		if company == nil {
 			return 0, ErrLogoNotFound
 		}
-		if company.Display() == domain.DisplayDecided {
-			return OpRemove, nil
-		}
-		return OpDeleteCompany, nil
 	}
-	return 0, ErrLogoInvalid
+	return 0, ErrLogoForbidden
 }
 
 // LogoEntry is one symbol's logo as a viewer may see it (DD-020 §3.1).

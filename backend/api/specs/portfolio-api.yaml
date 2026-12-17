@@ -1626,6 +1626,20 @@ components:
         decided_at:
           type: string
           format: date-time
+        pending:
+          $ref: "#/components/schemas/LogoPending"
+    LogoPending:
+      type: object
+      description: A user's suggestion awaiting super-admin review
+      required: [media_id, submitted_by, submitted_at]
+      properties:
+        media_id:
+          type: string
+        submitted_by:
+          type: string
+        submitted_at:
+          type: string
+          format: date-time
     LogoNewSymbol:
       type: object
       required: [symbol, holders]
@@ -1659,6 +1673,9 @@ components:
           type: string
           format: binary
           description: PNG, JPEG or WebP, at most 2 MB
+        media_id:
+          type: string
+          description: Super admin; approve this pending image (the one reviewed). Not with image.
         name:
           type: string
           description: Super admin; rename the company
