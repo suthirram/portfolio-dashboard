@@ -15,7 +15,7 @@ const symbolKey = (symbol: string) => symbol.trim().toUpperCase()
 // LogoMapProvider loads the viewer's symbol → logo map (DD-020 §6.2): the
 // symbols they hold, revalidated with its ETag on navigation and when the
 // tab is shown, plus any symbol a tile shows that the held map doesn't
-// cover (an admin's act-as views), fetched once in one batched request.
+// cover (an admin's act-as views), fetched in batches and revalidated too.
 export function LogoMapProvider({ children }: { children: ReactNode }) {
   const [held, setHeld] = useState<Record<string, LogoEntry>>({})
   const [extra, setExtra] = useState<Record<string, LogoEntry>>({})
@@ -82,19 +82,20 @@ export function LogoMapProvider({ children }: { children: ReactNode }) {
     }
   }, [flush])
 
-  // refresh re-reads everything after a logo write: the held map and every
-  // symbol fetched on demand.
+  // Re-read both maps on navigation, visibility, and after a logo write.
+  // Newly queued symbols are handled by flush during the held load.
   const refresh = useCallback(async () => {
+    const existing = [...asked.current].filter(key => !queued.current.has(key))
     await revalidateHeld()
-    await fetchExtra([...asked.current].filter(key => !heldKeys.current.has(key)))
+    await fetchExtra(existing.filter(key => !heldKeys.current.has(key)))
   }, [revalidateHeld, fetchExtra])
 
-  useEffect(() => { void revalidateHeld() }, [pathname, revalidateHeld])
+  useEffect(() => { void refresh() }, [pathname, refresh])
   useEffect(() => {
-    const onVisible = () => { if (document.visibilityState === 'visible') void revalidateHeld() }
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh() }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [revalidateHeld])
+  }, [refresh])
   useEffect(() => () => { if (flushTimer.current !== null) clearTimeout(flushTimer.current) }, [])
 
   const logos = useMemo(() => ({ ...extra, ...held }), [extra, held])

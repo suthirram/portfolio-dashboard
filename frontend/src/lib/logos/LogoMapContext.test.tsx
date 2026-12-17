@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, render, waitFor } from '@testing-library/react'
+import { Link, MemoryRouter } from 'react-router-dom'
 import { StockIcon } from '../../components/StockIcon'
 import { LogoMapProvider } from './LogoMapContext'
 
@@ -20,6 +20,7 @@ beforeEach(() => {
 const show = () => render(
   <MemoryRouter>
     <LogoMapProvider>
+      <Link to="/admin/users/another">Another portfolio</Link>
       <StockIcon symbol="TCS.NS" />
       <StockIcon symbol="infy.ns" />
     </LogoMapProvider>
@@ -27,6 +28,32 @@ const show = () => render(
 )
 
 describe('LogoMapProvider', () => {
+  for (const trigger of ['navigation', 'visibility'] as const) {
+    for (const change of ['added', 'replaced', 'removed'] as const) {
+      it(`refreshes an on-demand logo ${change} after ${trigger}, even with an unchanged held map`, async () => {
+        client.getLogos.mockResolvedValue(change === 'added' ? {} : { 'INFY.NS': { state: 'decided', media_id: 'old' } })
+        const { container, getByText } = show()
+        await waitFor(() => expect(client.getLogos).toHaveBeenCalledTimes(1))
+        if (change !== 'added') {
+          await waitFor(() => expect(container.querySelector('img[src="/api/media/old"]')).not.toBeNull())
+        }
+        client.getLogoMap.mockResolvedValue(null)
+        client.getLogos.mockResolvedValue(change === 'removed' ? {} : { 'INFY.NS': { state: 'decided', media_id: 'new' } })
+        if (trigger === 'navigation') fireEvent.click(getByText('Another portfolio'))
+        else fireEvent(document, new Event('visibilitychange'))
+
+        await waitFor(() => expect(client.getLogos).toHaveBeenCalledTimes(2))
+        expect(client.getLogos).toHaveBeenLastCalledWith(['INFY.NS'])
+        await waitFor(() => {
+          expect(container.querySelector('img[src="/api/media/old"]')).toBeNull()
+          if (change === 'removed') expect(getByText('infy')).toBeInTheDocument()
+          else expect(container.querySelector('img[src="/api/media/new"]')).not.toBeNull()
+        })
+        expect(container.querySelector('img[src="/api/media/held"]')).not.toBeNull()
+      })
+    }
+  }
+
   // An admin's act-as view shows another user's holdings: symbols the held
   // map doesn't cover are fetched in one batch, held ones are not refetched.
   it('fetches logos for shown symbols the viewer does not hold, in one batch', async () => {
