@@ -16,7 +16,7 @@ import { Ui2InvestmentDelta } from './Ui2InvestmentDelta'
 import { CurrencyPill, currencyFlag } from './TransactionCurrency'
 import { Ui2HoldingLedger } from './Ui2HoldingLedger'
 import TradeImportModal from '../../features/transactions/TradeImportModal'
-import { stockIconStyle } from '../overview/holdingIcon'
+import { StockIcon } from '../../components/StockIcon'
 import { money } from '../overview/Ui2SummaryCards'
 import { formatDate } from '../../lib/formDates'
 import { canonicalCurrency, formatQuantity } from '../../lib/currency'
@@ -224,7 +224,6 @@ export function Ui2TransactionsPage({ actAsUserId, actAsLabel }: Props) {
                   {pageRows.map((txn: TransactionWithHolding) => {
                     const holding = holdingMap.get(txn.holding_id ?? '')
                     const sym = holding?.symbol ?? txn.symbol ?? ''
-                    const icon = sym.split('.')[0].slice(0, 4)
                     const currency = canonicalCurrency(txn.currency ?? holding?.currency)
                     const implied = impliedCostPerShare(txn)
                     return (
@@ -232,7 +231,7 @@ export function Ui2TransactionsPage({ actAsUserId, actAsLabel }: Props) {
                         <td className="u2-left">{txn.date ? formatDate(txn.date) : '—'}</td>
                         <td className="u2-left">
                           <div className="u2-holding">
-                            <div className="u2-stock-icon" style={stockIconStyle(sym)} aria-hidden="true">{icon}</div>
+                            <StockIcon symbol={sym} />
                             <div>
                               <strong style={{ fontSize: 11, fontWeight: 700 }}>{txn.script ?? txn.symbol ?? '—'}</strong>
                               <small>{sym}{holding?.exchange ? ` · ${holding.exchange}` : ''}</small>

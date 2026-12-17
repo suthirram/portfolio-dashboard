@@ -1,0 +1,116 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
+import { getLogoMap, getLogos, type LogoEntry } from '../api/client'
+
+interface LogoMapValue {
+  logos: Record<string, LogoEntry>
+  refresh: () => Promise<void>
+  register: (symbol: string) => void
+}
+
+export const LogoMapContext = createContext<LogoMapValue>({ logos: {}, refresh: async () => {}, register: () => {} })
+
+const symbolKey = (symbol: string) => symbol.trim().toUpperCase()
+
+// LogoMapProvider loads the viewer's symbol → logo map (DD-020 §6.2): the
+// symbols they hold, revalidated with its ETag on navigation and when the
+// tab is shown, plus any symbol a tile shows that the held map doesn't
+// cover (an admin's act-as views), fetched once in one batched request.
+export function LogoMapProvider({ children }: { children: ReactNode }) {
+  const [held, setHeld] = useState<Record<string, LogoEntry>>({})
+  const [extra, setExtra] = useState<Record<string, LogoEntry>>({})
+  const etag = useRef<string | null>(null)
+  const heldKeys = useRef<Set<string>>(new Set())
+  const heldLoaded = useRef(false)
+  const asked = useRef<Set<string>>(new Set())
+  const queued = useRef<Set<string>>(new Set())
+  const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const { pathname } = useLocation()
+
+  const fetchExtra = useCallback(async (symbols: string[]) => {
+    if (symbols.length === 0) return
+    try {
+      const logos = await getLogos(symbols)
+      setExtra(previous => {
+        const next = { ...previous }
+        for (const symbol of symbols) {
+          if (logos[symbol]) next[symbol] = logos[symbol]
+          else delete next[symbol]
+        }
+        return next
+      })
+    } catch {
+      // Letters stay; a missing map never breaks a page.
+    }
+  }, [])
+
+  // flush asks for queued symbols the held map doesn't cover. It waits for
+  // the first held load so held symbols are never fetched twice.
+  const flush = useCallback(() => {
+    if (!heldLoaded.current) return
+    const batch = [...queued.current].filter(key => !heldKeys.current.has(key))
+    queued.current.clear()
+    void fetchExtra(batch)
+  }, [fetchExtra])
+
+  const revalidateHeld = useCallback(async () => {
+    try {
+      const result = await getLogoMap(etag.current)
+      if (result) {
+        etag.current = result.etag
+        heldKeys.current = new Set(Object.keys(result.logos))
+        setHeld(result.logos)
+      }
+    } catch {
+      // Letters stay; a missing map never breaks a page.
+    } finally {
+      heldLoaded.current = true
+      flush()
+    }
+  }, [flush])
+
+  const register = useCallback((symbol: string) => {
+    const key = symbolKey(symbol)
+    if (!key || asked.current.has(key)) return
+    asked.current.add(key)
+    queued.current.add(key)
+    if (flushTimer.current === null) {
+      flushTimer.current = setTimeout(() => {
+        flushTimer.current = null
+        flush()
+      }, 0)
+    }
+  }, [flush])
+
+  // refresh re-reads everything after a logo write: the held map and every
+  // symbol fetched on demand.
+  const refresh = useCallback(async () => {
+    await revalidateHeld()
+    await fetchExtra([...asked.current].filter(key => !heldKeys.current.has(key)))
+  }, [revalidateHeld, fetchExtra])
+
+  useEffect(() => { void revalidateHeld() }, [pathname, revalidateHeld])
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') void revalidateHeld() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [revalidateHeld])
+  useEffect(() => () => { if (flushTimer.current !== null) clearTimeout(flushTimer.current) }, [])
+
+  const logos = useMemo(() => ({ ...extra, ...held }), [extra, held])
+  const value = useMemo(() => ({ logos, refresh, register }), [logos, refresh, register])
+  return <LogoMapContext.Provider value={value}>{children}</LogoMapContext.Provider>
+}
+
+// useLogo is symbol's entry in the viewer's map; undefined means letters. It
+// registers the symbol so one the viewer doesn't hold is fetched too.
+export function useLogo(symbol: string | undefined): LogoEntry | undefined {
+  const { logos, register } = useContext(LogoMapContext)
+  useEffect(() => { if (symbol) register(symbol) }, [symbol, register])
+  return symbol ? logos[symbolKey(symbol)] : undefined
+}
+
+// useLogoRefresh re-reads the map after a logo write.
+export function useLogoRefresh(): () => Promise<void> {
+  return useContext(LogoMapContext).refresh
+}

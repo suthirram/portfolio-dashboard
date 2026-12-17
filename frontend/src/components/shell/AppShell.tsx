@@ -7,6 +7,7 @@ import { useTheme } from '../../lib/useTheme'
 import ThemePicker from '../ThemePicker'
 import { ChartLineIcon, LogOutIcon, MenuIcon, PlusIcon, SearchIcon, UserIcon } from '../Icon'
 import { Ui2Shell } from '../../ui2/shell/Ui2Shell'
+import { LogoMapProvider } from '../../lib/logos/LogoMapContext'
 import { CommandPalette, type Command } from './CommandPalette'
 import { navItems } from './navItems'
 import { Toaster } from './Toaster'
@@ -32,8 +33,8 @@ function readCollapsed(): boolean {
 // shell for everyone else (Classic is gone; R25 migrated all classic accounts).
 export function ShellLayout() {
   const mode = useUiMode()
-  if (mode === 'ui2') return <Ui2Shell><Outlet /></Ui2Shell>
-  return <AppShell><Outlet /></AppShell>
+  const shell = mode === 'ui2' ? <Ui2Shell><Outlet /></Ui2Shell> : <AppShell><Outlet /></AppShell>
+  return <LogoMapProvider>{shell}</LogoMapProvider>
 }
 
 export function AppShell({ children }: { children: ReactNode }) {

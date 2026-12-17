@@ -1,0 +1,29 @@
+/* The holding tile (DD-020 §6.1). UI_2.0's .u2-stock-icon rules still apply
+ * under data-ui="ui2"; these give glass the same 31px box. */
+.stock-icon {
+  width: 31px;
+  height: 31px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .3px;
+}
+
+/* Uniform logo tile: neutral background in every theme. */
+.stock-icon-logo {
+  background: #fff;
+  border: 1px solid var(--border);
+  padding: 3px;
+}
+
+:root[data-ui="ui2"] .stock-icon-logo { border-color: var(--u2-border); }
+
+.stock-icon-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
