@@ -365,7 +365,9 @@ func (s *LogoService) applyEdit(ctx context.Context, key string, company *domain
 
 // Delete steps symbol's company down one level for caller (DD-020 §2):
 // remove the logo (locked to letters), or delete the company.
-func (s *LogoService) Delete(ctx context.Context, caller *domain.User, symbol string) (_ LogoEntry, retErr error) {
+// expect, when set, is the state the caller saw; a company that has moved
+// on returns ErrLogoChanged instead of being stepped down again.
+func (s *LogoService) Delete(ctx context.Context, caller *domain.User, symbol string, expect *domain.LogoDisplay) (_ LogoEntry, retErr error) {
 	ctx, span := tracer.Start(ctx, "LogoService.Delete")
 	defer endSpan(span, &retErr)
 	logger := s.log(ctx)
@@ -378,6 +380,9 @@ func (s *LogoService) Delete(ctx context.Context, caller *domain.User, symbol st
 		company, err := s.companyFor(ctx, key)
 		if err != nil {
 			return err
+		}
+		if expect != nil && company.Display() != *expect {
+			return ErrLogoChanged
 		}
 		op, err := decideLogo(caller, company, LogoRequest{Action: ActionDelete})
 		if err != nil {

@@ -196,12 +196,19 @@ func (h *Controller) DeleteLogo(ctx context.Context, request api.DeleteLogoReque
 	if !ok {
 		return nil, errNotLoggedIn
 	}
-	entry, err := h.logos.Delete(ctx, caller, request.Symbol)
+	var expect *domain.LogoDisplay
+	if request.Params.Expect != nil {
+		expected := domain.LogoDisplay(*request.Params.Expect)
+		expect = &expected
+	}
+	entry, err := h.logos.Delete(ctx, caller, request.Symbol, expect)
 	switch {
 	case errors.Is(err, services.ErrLogoForbidden):
 		return api.DeleteLogo403JSONResponse{ForbiddenJSONResponse: forbiddenMsg(err.Error())}, nil
 	case errors.Is(err, services.ErrLogoNotFound), errors.Is(err, services.ErrLogoNotPending):
 		return api.DeleteLogo404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse{Error: new(err.Error())}}, nil
+	case errors.Is(err, services.ErrLogoChanged):
+		return api.DeleteLogo409JSONResponse{ConflictJSONResponse: api.ConflictJSONResponse{Error: new(err.Error())}}, nil
 	case err != nil:
 		h.reqLog(ctx).Error("logo delete failed", zap.Error(err))
 		return nil, err

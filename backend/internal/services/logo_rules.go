@@ -15,6 +15,7 @@ var (
 	ErrLogoAwaitingReview = errors.New("logo: a logo for this company is awaiting review")
 	ErrLogoStale          = errors.New("logo: the suggestion changed since you reviewed it")
 	ErrLogoNotPending     = errors.New("logo: nothing to review")
+	ErrLogoChanged        = errors.New("logo: the company changed since you loaded it; reload and try again")
 )
 
 // LogoAction is what a caller asks for on one symbol.

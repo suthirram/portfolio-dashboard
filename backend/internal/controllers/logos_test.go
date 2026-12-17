@@ -248,6 +248,31 @@ func TestPutLogo_SymbolTaken409(t *testing.T) {
 	})
 }
 
+// A DELETE that names the state the admin saw is refused (409) once the
+// company has moved on, so a double click or a stale tab can't step a
+// Removed company down to deleted without the confirm.
+func TestDeleteLogo_ExpectedStateMismatch409(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("already removed", func(mt *mtest.T) {
+		removed := bson.D{{Key: "_id", Value: primitive.NewObjectID()}, {Key: "symbols", Value: bson.A{"JPL.NS"}}, {Key: "state", Value: "decided"}}
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, removed))
+		h := newIntegrationHandler(mt, &mockPriceFetcher{})
+		expect := api.LogoState("decided")
+		resp, err := h.DeleteLogo(userCtx(superAdminUser()), api.DeleteLogoRequestObject{Symbol: "JPL.NS", Params: api.DeleteLogoParams{Expect: &expect}})
+		if err != nil {
+			t.Fatalf("DeleteLogo: %v", err)
+		}
+		if _, ok := resp.(api.DeleteLogo409JSONResponse); !ok {
+			t.Errorf("response = %T, want 409", resp)
+		}
+		for _, event := range mt.GetAllStartedEvents() {
+			if writeCommands[event.CommandName] {
+				t.Errorf("issued %q; a refused delete must not write", event.CommandName)
+			}
+		}
+	})
+}
+
 // writeCommands are the wire commands that change data; an aborted
 // transaction (abortTransaction) changes nothing.
 var writeCommands = map[string]bool{"insert": true, "update": true, "delete": true, "findAndModify": true}
