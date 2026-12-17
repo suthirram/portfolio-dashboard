@@ -85,10 +85,11 @@ type Media struct {
     Size        int                `bson:"size"`
     UploadedBy  primitive.ObjectID `bson:"uploaded_by"`
     CreatedAt   time.Time          `bson:"created_at"`
+    LastUsedAt  time.Time          `bson:"last_used_at"` // stamped on every store, incl. reuse (§5)
 }
 ```
 
-Index: `{hash: 1}` unique. Documents are never updated.
+Index: `{hash: 1}` unique. The bytes are never updated; only `last_used_at` changes (§5).
 
 ### 1.3 Holdings
 
@@ -238,7 +239,9 @@ New dependency: `golang.org/x/image` (WebP decoding + resampling), the Go projec
 | controllers | `internal/controllers/logos.go` | thin strict-server wrappers; ETag / `304`; body cap |
 | httpserver | route registration | `/api/logos*`, `/api/media/*` behind `AuthGate` (logged in), `CSRFCheck` on PUT/DELETE |
 
-**Orphan cleanup.** Every operation that moves a company off a media id (replace, reject, withdraw, remove, delete company) runs in `Store.InTransaction` and ends with `MediaStore.DeleteIfUnreferenced(oldId)`, which deletes only when no company has it as `media_id` or `pending.media_id`. No stored counters (they drift).
+**Orphan cleanup.** Every operation that moves a company off a media id (replace, reject, withdraw, remove, delete company) runs in `Store.InTransaction` and ends with `LogoService.dropUnreferenced`, which deletes an image (`MediaStore.Delete`) only when no company has it as `media_id` or `pending.media_id`. No stored counters (they drift).
+
+**Reuse vs cleanup race.** `MediaStore.Put` is one upsert on `hash` that always writes the document (`$set: {last_used_at}`; bytes only in `$setOnInsert`), even when the bytes already exist. A transaction reusing image X and one deleting X as unreferenced therefore write the same document; Mongo raises a write conflict and `WithTransaction` retries the loser, which then re-inserts the bytes or sees the new reference. A read-only reuse would let both commit and leave a reference to deleted bytes (Codex review on #471).
 
 ## 6. Frontend
 
@@ -261,7 +264,7 @@ Used in four places:
 
 ### 6.2 `LogoMapProvider` / `useLogo(symbol)`
 
-`lib/logos/LogoMapContext.tsx`, mounted in `ShellLayout` (`components/shell/AppShell.tsx`), above both shells. Fetches `GET /api/logos` once; revalidates with `If-None-Match` on route change and `visibilitychange` → visible. Admin act-as views use the admin's own map, so a target's symbol the admin doesn't hold shows letters; `GET /api/logos?symbols=…` exists for a later act-as provider (deferred, §10). Exposes `refresh()` for the dialog and Logos page after a write.
+`lib/logos/LogoMapContext.tsx`, mounted in `ShellLayout` (`components/shell/AppShell.tsx`), above both shells. Fetches `GET /api/logos` once; revalidates with `If-None-Match` on route change and `visibilitychange` → visible. `useLogo` registers each symbol a tile shows; symbols the held map doesn't cover (e.g. a target user's holdings in admin act-as views) are fetched once in one batched `GET /api/logos?symbols=…`, after the first held load so held symbols are never fetched twice. The server applies the logged-in viewer's visibility. Exposes `refresh()` for the dialog and Logos page after a write.
 
 ### 6.3 Edit dialog logo section
 
@@ -327,4 +330,3 @@ Feature branch `feat/PD-064-company-logos`; one PR per slice targeting it; backe
 * **Auto-fetch** (PRD-020 §8): adds an `auto` state below `pending`/`decided`; same transition table with auto-fetch as a lowest-priority writer.
 * **`/admin/*` vs role-in-service authz** as a project-wide convention.
 * GCS `MediaStore` (ADR-0005 §5).
-* Act-as logo map: a provider in `AdminUserView` that calls `GET /api/logos?symbols=…` with the target's symbols.
