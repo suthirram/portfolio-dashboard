@@ -1,7 +1,7 @@
 # Gold page shows no rates: every /gold endpoint returns 503
 
 * Status: Investigating
-* Last verified: 2026-12-16 (local only)
+* Last verified: 2026-12-17 (prod: Causes 5–6, migrate job); local Causes 1–3 not re-verified
 * Environment: local dev — Docker `postgres:17-alpine` (`portfolio_postgres_dev`), backend via `go run . serve`, GORM gold layer (#442). Production: Cloud Run `portfolio-dashboard-api` (europe-west1) + Neon; incident 2026-12-16 checked via Cloud Logging (Cause 5).
 * Related: [DD-003](../designs/DD-003-physical-gold-tracking.md), `backend/internal/db/postgres.go`, `backend/internal/persistence/gold.go`
 
@@ -85,6 +85,40 @@ cd backend && go test ./internal/persistence/ -run TestGoldFirstTransactionDate 
      --format='csv[no-heading](timestamp,labels.instanceId,jsonPayload.msg,jsonPayload.error,httpRequest.status,httpRequest.requestUrl)'
    ```
 
+6. **503s (prod, 2026-12-17 from ~08:02 UTC until 11:33 UTC), confirmed:**
+   during the PD-063 secret setup the *service's* secret `POSTGRES_URI` got
+   two new versions: v2 (direct URL, 2026-12-16 12:45Z) and v3 (the literal
+   text `POSTGRES_MIGRATE_URI:latest`, 12:46Z). Every instance started after
+   that resolved `POSTGRES_URI:latest` to v3 and logged
+   `postgres unavailable; gold features disabled  open postgres: cannot parse
+   'POSTGRES_MIGRATE_URI:latest': failed to parse as keyword/value`.
+   `NAME=SECRET:VERSION` is `--set-secrets`/`--update-secrets` syntax for a
+   *job or service*, never a secret value. Diagnose without printing the
+   value:
+
+   ```bash
+   V=$(gcloud secrets versions access latest --secret POSTGRES_URI)
+   case "$V" in postgres*) echo "URL, host: $(echo "$V" | sed -E 's#.*@([^/]+)/.*#\1#')";; *) echo "NOT a URL";; esac
+   gcloud secrets versions list POSTGRES_URI
+   ```
+
+   Fix applied 11:33Z: v4 = copy of v1 (pooled URL), v3 disabled, new
+   revision `00100-2f4` rolled (`gcloud run services update … --update-labels`)
+   so instances re-read the secret. Verified: both instances logged
+   `connected to postgres`; `/api/gold/prices` answers `401` unauthenticated
+   instead of `503`.
+
+   Migrate job: wiring `POSTGRES_URI=POSTGRES_MIGRATE_URI:latest` before
+   granting the compute SA `roles/secretmanager.secretAccessor` on
+   `POSTGRES_MIGRATE_URI` left the job `Ready=False`
+   (`SecretsAccessCheckFailed`). Granting the role later does not clear
+   it: `jobs execute` keeps failing with `FAILED_PRECONDITION … error
+   state`. Fix: a no-op `gcloud run jobs update … --update-labels
+   secret-recheck=<ts>` re-runs the check. Verified 2026-12-17 13:39Z:
+   execution `portfolio-dashboard-migrate-8cscv` succeeded and logged
+   `connected to postgres`, `postgres migrations up to date`,
+   `migrations finished`.
+
 ## Solution
 
 Local 503: restart the backend (`make backend`). No data impact.
@@ -94,7 +128,8 @@ redeploying or `gcloud run services update portfolio-dashboard-api --region
 europe-west1 --update-env-vars RESTART=<ts>` forces fresh instances. Durable
 fix chosen (owner, 2026-12-16): move the schema migration out of `serve`
 into the `migrate` job over a direct Neon URL —
-[PD-063](../plans/PD-063-pg-migrate-job.md). The prod `POSTGRES_URI` is
+[PD-063](../plans/PD-063-pg-migrate-job.md), shipped in #465; the prod job
+runs it (verified 2026-12-17, Cause 6). The prod `POSTGRES_URI` is
 confirmed to use Neon's `-pooler` host, which supports (does not prove) the
 hypothesis that the advisory lock outlived the winning instance's
 migration.
