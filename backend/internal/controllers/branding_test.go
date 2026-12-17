@@ -31,7 +31,7 @@ func TestGetBranding_DefaultsToRobotoWhenUnset(t *testing.T) {
 		}
 		wantIDs := []api.BrandingFont{
 			api.Roboto, api.JetbrainsMono, api.DmSans, api.Manrope, api.Inter, api.SourceSans3,
-			api.Lato, api.NunitoSans, api.IbmPlexSans, api.OpenSans, api.Poppins, api.WorkSans,
+			api.Lato, api.NunitoSans, api.IbmPlexSans, api.OpenSans, api.Poppins, api.WorkSans, api.CourierNew,
 		}
 		if len(got.AllowedFonts) != len(wantIDs) {
 			t.Fatalf("allowed fonts = %d, want %d", len(got.AllowedFonts), len(wantIDs))
@@ -45,8 +45,11 @@ func TestGetBranding_DefaultsToRobotoWhenUnset(t *testing.T) {
 }
 
 // Each stack falls back to its metric-adjusted face first, so the text
-// shown while the web font loads takes the web font's size.
+// shown while the web font loads takes the web font's size. System fonts
+// load nothing, so they have no fallback face.
 func TestGetBranding_StacksFallBackToMetricAdjustedFace(t *testing.T) {
+	systemFonts := map[api.BrandingFont]bool{api.CourierNew: true}
+
 	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
 
 	mt.Run("missing branding doc", func(mt *mtest.T) {
@@ -59,6 +62,9 @@ func TestGetBranding_StacksFallBackToMetricAdjustedFace(t *testing.T) {
 		}
 
 		for _, option := range resp.(api.GetBranding200JSONResponse).AllowedFonts {
+			if systemFonts[option.Id] {
+				continue
+			}
 			families := strings.Split(option.CssFamily, ", ")
 			web := strings.Trim(families[0], `"`)
 			if len(families) < 3 || web != option.Label || families[1] != `"`+option.Label+` Fallback"` {
