@@ -2680,6 +2680,13 @@ export interface components {
             /** @description The pending suggestion is the viewer's own */
             mine?: boolean;
         };
+        /** @description A user's suggestion awaiting super-admin review */
+        LogoPending: {
+            media_id: string;
+            submitted_by: string;
+            /** Format: date-time */
+            submitted_at: string;
+        };
         LogoCompany: {
             id: string;
             name: string;
@@ -2688,6 +2695,7 @@ export interface components {
             media_id?: string;
             /** Format: date-time */
             decided_at?: string;
+            pending?: components["schemas"]["LogoPending"];
         };
         LogoNewSymbol: {
             symbol: string;
@@ -2709,6 +2717,8 @@ export interface components {
              * @description PNG, JPEG or WebP, at most 2 MB
              */
             image?: string;
+            /** @description Super admin; approve this pending image (the one reviewed). Not with image. */
+            media_id?: string;
             /** @description Super admin; rename the company */
             name?: string;
             /** @description Super admin; the company's full symbol list */
@@ -5112,7 +5122,14 @@ export interface operations {
     };
     deleteLogo: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description The state the caller saw. When the company is no longer in it (a
+                 *     stale view, a second tab, a double click), the server answers 409
+                 *     instead of stepping the company down again.
+                 */
+                expect?: components["schemas"]["LogoState"];
+            };
             header?: never;
             path: {
                 symbol: string;
@@ -5132,6 +5149,7 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getMedia: {
