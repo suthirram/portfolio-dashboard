@@ -21,8 +21,7 @@ func logoLimitEcho() (*echo.Echo, *int) {
 		data, err := io.ReadAll(c.Request().Body)
 		*read = len(data)
 		if err != nil {
-			var tooBig *http.MaxBytesError
-			if errors.As(err, &tooBig) {
+			if _, tooBig := errors.AsType[*http.MaxBytesError](err); tooBig {
 				return c.NoContent(http.StatusRequestEntityTooLarge)
 			}
 			return err

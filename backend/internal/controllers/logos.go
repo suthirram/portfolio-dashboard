@@ -46,8 +46,7 @@ const (
 // logoReadError maps a failed body read: hitting the request-size cap
 // (httpserver.LogoBodyLimit) is "too large", anything else a bad request.
 func logoReadError(err error) error {
-	var tooBig *http.MaxBytesError
-	if errors.As(err, &tooBig) {
+	if _, tooBig := errors.AsType[*http.MaxBytesError](err); tooBig {
 		return services.ErrLogoTooLarge
 	}
 	return services.ErrLogoInvalid
