@@ -82,7 +82,7 @@ func readLogoUpload(reader *multipart.Reader) (logoUpload, error) {
 			if err != nil {
 				return upload, logoReadError(err)
 			}
-			if len(value) > logoTextPartLimit || len(upload.symbols) >= logoMaxSymbolParts {
+			if len(value) > logoTextPartLimit {
 				return upload, services.ErrLogoInvalid
 			}
 			text := string(value)
@@ -92,6 +92,11 @@ func readLogoUpload(reader *multipart.Reader) (logoUpload, error) {
 			case "media_id":
 				upload.approve = &text
 			default:
+				// Only a symbols part adds to the list, so the count is
+				// checked here and field order never matters.
+				if len(upload.symbols) >= logoMaxSymbolParts {
+					return upload, services.ErrLogoInvalid
+				}
 				upload.symbols = append(upload.symbols, text)
 			}
 		}

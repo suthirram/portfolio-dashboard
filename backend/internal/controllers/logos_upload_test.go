@@ -100,6 +100,33 @@ func TestReadLogoUpload_TooManySymbolsRejected(t *testing.T) {
 	}
 }
 
+// The symbol cap counts symbols parts only: a name or media_id after exactly
+// the maximum number of symbols is accepted, so a valid combined edit or
+// approval doesn't depend on multipart field order.
+func TestReadLogoUpload_SymbolCapIgnoresOtherFields(t *testing.T) {
+	for name, trailing := range map[string][2]string{"name": {"name", "Jio Platforms"}, "media_id": {"media_id", primitive.NewObjectID().Hex()}} {
+		t.Run("after the cap, "+name, func(t *testing.T) {
+			body, boundary := multipartBody(t, func(writer *multipart.Writer) {
+				for range logoMaxSymbolParts {
+					if err := writer.WriteField("symbols", "TCS.NS"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := writer.WriteField(trailing[0], trailing[1]); err != nil {
+					t.Fatal(err)
+				}
+			})
+			upload, err := readLogoUpload(multipart.NewReader(body, boundary))
+			if err != nil {
+				t.Fatalf("readLogoUpload = %v, want the %s accepted after %d symbols", err, name, logoMaxSymbolParts)
+			}
+			if len(upload.symbols) != logoMaxSymbolParts {
+				t.Errorf("symbols = %d, want %d", len(upload.symbols), logoMaxSymbolParts)
+			}
+		})
+	}
+}
+
 // The New tab shows a company by the name most holders typed, so an admin
 // upload for an unknown symbol, which sends only the image, must create the
 // company under that name rather than the bare ticker.
