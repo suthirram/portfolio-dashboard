@@ -9,7 +9,7 @@ vi.mock('../../lib/api/client', async () => {
   return { ...actual, api: mockApi }
 })
 
-import HistoryChartPage, { weekKey, toWeekly, fullSeries, goldFullSeries } from './HistoryChartPage'
+import HistoryChartPage, { weekKey, fullSeries, goldFullSeries } from './HistoryChartPage'
 
 const row = (date: string, inv: number, cur: number): HistoryRow => ({
   date,
@@ -40,50 +40,25 @@ describe('weekKey', () => {
   })
 })
 
-describe('toWeekly', () => {
-  const daily = [
-    { date: '2024-01-01', invested: 100, current: 110 }, // Mon wk A
-    { date: '2024-01-03', invested: 100, current: 120 }, // Wed wk A
-    { date: '2024-01-05', invested: 100, current: 130 }, // Fri wk A (last)
-    { date: '2024-01-08', invested: 200, current: 250 }, // Mon wk B (only)
-  ]
-  it('collapses each ISO week to one point keyed by its Monday', () => {
-    const w = toWeekly(daily)
-    expect(w.map(p => p.date)).toEqual(['2024-01-01', '2024-01-08'])
-  })
-  it('keeps the LAST day of each week (weekly close)', () => {
-    const w = toWeekly(daily)
-    expect(w[0].current).toBe(130) // Fri, not Mon/Wed
-    expect(w[1].current).toBe(250)
-  })
-  it('returns oldest-first even if input is unordered', () => {
-    const w = toWeekly([...daily].reverse())
-    expect(w.map(p => p.date)).toEqual(['2024-01-01', '2024-01-08'])
-  })
-  it('empty in, empty out', () => {
-    expect(toWeekly([])).toEqual([])
-  })
-})
-
 describe('fullSeries', () => {
   it('sorts oldest-first and keeps the full ISO date (no MM-DD slicing)', () => {
-    const s = fullSeries([row('2024-02-01', 1, 2), row('2024-01-01', 3, 4)], 'INR')
-    expect(s.map(p => p.date)).toEqual(['2024-01-01', '2024-02-01'])
+    const series = fullSeries([row('2024-02-01', 1, 2), row('2024-01-01', 3, 4)], 'INR')
+    expect(series.map(point => point.date)).toEqual(['2024-01-01', '2024-02-01'])
   })
   it('emits null (not 0) for a region absent on a row', () => {
-    const s = fullSeries([row('2024-01-01', 5, 6)], 'EUR')
-    expect(s[0]).toEqual({ date: '2024-01-01', invested: null, current: null })
+    const series = fullSeries([row('2024-01-01', 5, 6)], 'EUR')
+    expect(series[0]).toEqual({ date: '2024-01-01', invested: null, current: null })
   })
 })
 
 describe('goldFullSeries', () => {
   it('sorts oldest-first and keeps the full ISO date (no MM-DD slicing)', () => {
-    const s = goldFullSeries([goldRow('2024-02-01', 1, 2), goldRow('2024-01-01', 3, 4)])
-    expect(s.map(p => p.date)).toEqual(['2024-01-01', '2024-02-01'])
+    const series = goldFullSeries([goldRow('2024-02-01', 1, 2), goldRow('2024-01-01', 3, 4)])
+    expect(series.map(point => point.date)).toEqual(['2024-01-01', '2024-02-01'])
   })
   it('emits null (not 0) for a row without a gold overlay', () => {
-    const s = goldFullSeries([row('2024-01-01', 5, 6)])
-    expect(s[0]).toEqual({ date: '2024-01-01', invested: null, current: null })
+    const series = goldFullSeries([row('2024-01-01', 5, 6)])
+    expect(series[0]).toEqual({ date: '2024-01-01', invested: null, current: null })
   })
 })
 
@@ -109,16 +84,92 @@ describe('HistoryChartPage', () => {
     expect(mockApi.listHistory).toHaveBeenCalledWith('2000-01-01', expect.any(String))
   })
 
-  it('down-samples to weekly close when the Weekly toggle is clicked', async () => {
+  it('shows the range summary with unrealised gain on invested', async () => {
+    mockApi.listHistory.mockResolvedValueOnce({
+      currency: 'INR',
+      rows: [row('2024-01-01', 100000, 110000), row('2024-01-08', 200000, 250000)],
+    })
+    renderAt('INR')
+    await waitFor(() => expect(screen.getByLabelText('Selected range summary')).toBeInTheDocument())
+    const region = screen.getByLabelText('Selected range summary')
+    expect(region).toHaveTextContent('₹2,50,000.00')
+    expect(region).toHaveTextContent('+₹50,000.00')
+    expect(region).toHaveTextContent('+25.00% on invested')
+    expect(region).toHaveTextContent('01-01-2024 → 08-01-2024')
+  })
+
+  it('defaults to ALL and narrows the summary range with a preset', async () => {
+    const rows = Array.from({ length: 120 }, (_, index) => {
+      const date = new Date(Date.UTC(2024, 0, 1 + index)).toISOString().slice(0, 10)
+      return row(date, 1000, 1000 + index)
+    })
+    mockApi.listHistory.mockResolvedValueOnce({ currency: 'INR', rows })
+    renderAt('INR')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'ALL' })).toHaveAttribute('aria-pressed', 'true'))
+    expect(screen.getByText(/120 snapshots/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '1M' }))
+    expect(screen.getByRole('button', { name: '1M' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Selected range summary')).toHaveTextContent('→ 29-04-2024')
+    expect(screen.getByText(/\d+ snapshots/)).not.toHaveTextContent('120')
+    fireEvent.click(screen.getByRole('button', { name: 'Reset zoom' }))
+    expect(screen.getByRole('button', { name: 'ALL' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('zoom buttons narrow the window and Reset zoom restores it', async () => {
+    const rows = Array.from({ length: 200 }, (_, index) => {
+      const date = new Date(Date.UTC(2024, 0, 1 + index)).toISOString().slice(0, 10)
+      return row(date, 1000, 1000 + index)
+    })
+    mockApi.listHistory.mockResolvedValueOnce({ currency: 'INR', rows })
+    renderAt('INR')
+    await screen.findByLabelText('Selected range summary')
+    const reset = screen.getByRole('button', { name: 'Reset zoom' })
+    expect(reset).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    expect(screen.getByText(/of 200 snapshots|1\d\d snapshots/)).toBeInTheDocument()
+    expect(reset).toBeEnabled()
+    fireEvent.click(reset)
+    expect(screen.getByText(/200 snapshots/)).toBeInTheDocument()
+  })
+
+  it('switches resolution to weekly close', async () => {
     // Two rows in the same ISO week collapse to one weekly point.
     mockApi.listHistory.mockResolvedValueOnce({
       currency: 'INR',
       rows: [row('2024-01-01', 100, 110), row('2024-01-03', 100, 130)],
     })
     renderAt('INR')
-    await waitFor(() => expect(screen.getByText(/2 points · daily/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/2 snapshots · daily/)).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Weekly' }))
-    expect(screen.getByText(/1 points · weekly close/)).toBeInTheDocument()
+    expect(screen.getByText(/1 of 2 snapshots · weekly close/)).toBeInTheDocument()
+  })
+
+  it('legend toggles a series off and on', async () => {
+    mockApi.listHistory.mockResolvedValueOnce({
+      currency: 'INR', rows: [row('2024-01-01', 100, 110), row('2024-01-03', 100, 130)],
+    })
+    renderAt('INR')
+    const invested = await screen.findByRole('button', { name: /Invested \(INR\)/ })
+    expect(invested).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(invested)
+    expect(invested).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(invested)
+    expect(invested).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('shows no horizontal scroller and stays responsive on a 10,000-snapshot history', async () => {
+    const rows = Array.from({ length: 10_000 }, (_, index) => {
+      const date = new Date(Date.UTC(1999, 0, 1) + index * 86_400_000).toISOString().slice(0, 10)
+      return row(date, 100_000 + index, 120_000 + index * 2 + (index % 50) * 100)
+    })
+    mockApi.listHistory.mockResolvedValueOnce({ currency: 'INR', rows })
+    const started = performance.now()
+    const { container } = renderAt('INR')
+    await screen.findByLabelText('Selected range summary')
+    expect(performance.now() - started).toBeLessThan(3000)
+    expect(screen.getByText(/of 10,000 snapshots/)).toBeInTheDocument() // thinned, peaks kept
+    expect(container.querySelector('[style*="overflow-x"]')).toBeNull()
+    expect(screen.getByLabelText('Range navigator')).toBeInTheDocument()
   })
 
   it('falls back to INR for an unknown region param', async () => {
