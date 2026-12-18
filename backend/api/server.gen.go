@@ -336,6 +336,9 @@ type PreviewTradeImportJSONRequestBody = TradeImportInput
 // UpdateTransactionJSONRequestBody defines body for UpdateTransaction for application/json ContentType.
 type UpdateTransactionJSONRequestBody = TransactionInput
 
+// AddWatchlistSymbolJSONRequestBody defines body for AddWatchlistSymbol for application/json ContentType.
+type AddWatchlistSymbolJSONRequestBody = AddWatchlistRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// List admins and the super admin (super admin only)
@@ -614,6 +617,15 @@ type ServerInterface interface {
 	// Update a transaction
 	// (PUT /transactions/{id})
 	UpdateTransaction(ctx echo.Context, id string) error
+	// The caller's watchlist with live market data
+	// (GET /watchlist)
+	ListWatchlist(ctx echo.Context) error
+	// Add a symbol to the caller's watchlist (hard cap of 50)
+	// (POST /watchlist)
+	AddWatchlistSymbol(ctx echo.Context) error
+	// Remove a symbol from the caller's watchlist
+	// (DELETE /watchlist/{symbol})
+	RemoveWatchlistSymbol(ctx echo.Context, symbol string) error
 	// XIRR of the stock ledger, per currency and per holding
 	// (GET /xirr)
 	GetStockXirr(ctx echo.Context) error
@@ -2208,6 +2220,46 @@ func (w *ServerInterfaceWrapper) UpdateTransaction(ctx echo.Context) error {
 	return err
 }
 
+// ListWatchlist converts echo context to params.
+func (w *ServerInterfaceWrapper) ListWatchlist(ctx echo.Context) error {
+	var err error
+
+	ctx.Set(string(CookieAuthScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ListWatchlist(ctx)
+	return err
+}
+
+// AddWatchlistSymbol converts echo context to params.
+func (w *ServerInterfaceWrapper) AddWatchlistSymbol(ctx echo.Context) error {
+	var err error
+
+	ctx.Set(string(CookieAuthScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.AddWatchlistSymbol(ctx)
+	return err
+}
+
+// RemoveWatchlistSymbol converts echo context to params.
+func (w *ServerInterfaceWrapper) RemoveWatchlistSymbol(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "symbol" -------------
+	var symbol string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "symbol", ctx.Param("symbol"), &symbol, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter symbol: %s", err))
+	}
+
+	ctx.Set(string(CookieAuthScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.RemoveWatchlistSymbol(ctx, symbol)
+	return err
+}
+
 // GetStockXirr converts echo context to params.
 func (w *ServerInterfaceWrapper) GetStockXirr(ctx echo.Context) error {
 	var err error
@@ -2358,6 +2410,9 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.GET(options.BaseURL+"/transactions/investment-delta", wrapper.GetInvestmentDelta, options.OperationMiddlewares["getInvestmentDelta"]...)
 	router.DELETE(options.BaseURL+"/transactions/:id", wrapper.DeleteTransaction, options.OperationMiddlewares["deleteTransaction"]...)
 	router.PUT(options.BaseURL+"/transactions/:id", wrapper.UpdateTransaction, options.OperationMiddlewares["updateTransaction"]...)
+	router.GET(options.BaseURL+"/watchlist", wrapper.ListWatchlist, options.OperationMiddlewares["listWatchlist"]...)
+	router.POST(options.BaseURL+"/watchlist", wrapper.AddWatchlistSymbol, options.OperationMiddlewares["addWatchlistSymbol"]...)
+	router.DELETE(options.BaseURL+"/watchlist/:symbol", wrapper.RemoveWatchlistSymbol, options.OperationMiddlewares["removeWatchlistSymbol"]...)
 	router.GET(options.BaseURL+"/xirr", wrapper.GetStockXirr, options.OperationMiddlewares["getStockXirr"]...)
 
 }
@@ -6599,6 +6654,149 @@ func (response UpdateTransaction404JSONResponse) VisitUpdateTransactionResponse(
 	return err
 }
 
+type ListWatchlistRequestObject struct {
+}
+
+type ListWatchlistResponseObject interface {
+	VisitListWatchlistResponse(w http.ResponseWriter) error
+}
+
+type ListWatchlist200JSONResponse WatchlistList
+
+func (response ListWatchlist200JSONResponse) VisitListWatchlistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWatchlist401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListWatchlist401JSONResponse) VisitListWatchlistResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWatchlistSymbolRequestObject struct {
+	Body *AddWatchlistSymbolJSONRequestBody
+}
+
+type AddWatchlistSymbolResponseObject interface {
+	VisitAddWatchlistSymbolResponse(w http.ResponseWriter) error
+}
+
+type AddWatchlistSymbol201JSONResponse WatchlistItem
+
+func (response AddWatchlistSymbol201JSONResponse) VisitAddWatchlistSymbolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWatchlistSymbol400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response AddWatchlistSymbol400JSONResponse) VisitAddWatchlistSymbolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWatchlistSymbol401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response AddWatchlistSymbol401JSONResponse) VisitAddWatchlistSymbolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWatchlistSymbol409JSONResponse struct{ ConflictJSONResponse }
+
+func (response AddWatchlistSymbol409JSONResponse) VisitAddWatchlistSymbolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveWatchlistSymbolRequestObject struct {
+	Symbol string `json:"symbol"`
+}
+
+type RemoveWatchlistSymbolResponseObject interface {
+	VisitRemoveWatchlistSymbolResponse(w http.ResponseWriter) error
+}
+
+type RemoveWatchlistSymbol204Response struct {
+}
+
+func (response RemoveWatchlistSymbol204Response) VisitRemoveWatchlistSymbolResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveWatchlistSymbol401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RemoveWatchlistSymbol401JSONResponse) VisitRemoveWatchlistSymbolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveWatchlistSymbol404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RemoveWatchlistSymbol404JSONResponse) VisitRemoveWatchlistSymbolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetStockXirrRequestObject struct {
 }
 
@@ -6898,6 +7096,15 @@ type StrictServerInterface interface {
 	// Update a transaction
 	// (PUT /transactions/{id})
 	UpdateTransaction(ctx context.Context, request UpdateTransactionRequestObject) (UpdateTransactionResponseObject, error)
+	// The caller's watchlist with live market data
+	// (GET /watchlist)
+	ListWatchlist(ctx context.Context, request ListWatchlistRequestObject) (ListWatchlistResponseObject, error)
+	// Add a symbol to the caller's watchlist (hard cap of 50)
+	// (POST /watchlist)
+	AddWatchlistSymbol(ctx context.Context, request AddWatchlistSymbolRequestObject) (AddWatchlistSymbolResponseObject, error)
+	// Remove a symbol from the caller's watchlist
+	// (DELETE /watchlist/{symbol})
+	RemoveWatchlistSymbol(ctx context.Context, request RemoveWatchlistSymbolRequestObject) (RemoveWatchlistSymbolResponseObject, error)
 	// XIRR of the stock ledger, per currency and per holding
 	// (GET /xirr)
 	GetStockXirr(ctx context.Context, request GetStockXirrRequestObject) (GetStockXirrResponseObject, error)
@@ -9400,6 +9607,83 @@ func (sh *strictHandler) UpdateTransaction(ctx echo.Context, id string) error {
 		return err
 	} else if validResponse, ok := response.(UpdateTransactionResponseObject); ok {
 		return validResponse.VisitUpdateTransactionResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ListWatchlist operation middleware
+func (sh *strictHandler) ListWatchlist(ctx echo.Context) error {
+	var request ListWatchlistRequestObject
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListWatchlist(ctx.Request().Context(), request.(ListWatchlistRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWatchlist")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ListWatchlistResponseObject); ok {
+		return validResponse.VisitListWatchlistResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// AddWatchlistSymbol operation middleware
+func (sh *strictHandler) AddWatchlistSymbol(ctx echo.Context) error {
+	var request AddWatchlistSymbolRequestObject
+
+	var body AddWatchlistSymbolJSONRequestBody
+	if err := ctx.Bind(&body); err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.AddWatchlistSymbol(ctx.Request().Context(), request.(AddWatchlistSymbolRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddWatchlistSymbol")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(AddWatchlistSymbolResponseObject); ok {
+		return validResponse.VisitAddWatchlistSymbolResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// RemoveWatchlistSymbol operation middleware
+func (sh *strictHandler) RemoveWatchlistSymbol(ctx echo.Context, symbol string) error {
+	var request RemoveWatchlistSymbolRequestObject
+
+	request.Symbol = symbol
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveWatchlistSymbol(ctx.Request().Context(), request.(RemoveWatchlistSymbolRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveWatchlistSymbol")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(RemoveWatchlistSymbolResponseObject); ok {
+		return validResponse.VisitRemoveWatchlistSymbolResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}

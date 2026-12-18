@@ -36,6 +36,7 @@ type Controller struct {
 	gold         *services.GoldService // nil when Postgres is not configured (DD-003 §1) — gold routes answer 503
 	recap        *services.RecapService
 	logos        *services.LogoService
+	watchlist    *services.WatchlistService
 	logger       *zap.Logger
 	cookieSecure bool
 }
@@ -92,6 +93,7 @@ func newWithDeps(store *persistence.Store, priceService services.PriceFetcher, p
 		tradeImport:  services.NewTradeImportService(store.Transactions, store.Holdings, store, recomputer, logger),
 		recap:        services.NewRecapService(store, logger),
 		logos:        services.NewLogoService(store.Companies, store.Media, store.Holdings, store, logger),
+		watchlist:    services.NewWatchlistService(store.Watchlist, store.Holdings, priceService, logger),
 		logger:       logger,
 		cookieSecure: cookieSecure,
 	}

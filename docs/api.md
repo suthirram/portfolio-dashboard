@@ -38,6 +38,14 @@ summary are scoped to the logged-in user.
 | GET | `/api/market/price?symbol=TCS.NS` | Live price for any symbol |
 | GET | `/api/market/forex?from=INR&to=EUR` | Forex rate |
 
+## Watchlist (private per user, hard cap of 50)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/watchlist` | The caller's list: live price, day and 52-week range, change since added; held symbols add quantity, average cost and unrealised P&L |
+| POST | `/api/watchlist` `{symbol}` | `201` item; `409` already watched; `400` invalid or unpriceable symbol, or list full ("Remove a symbol to add another") |
+| DELETE | `/api/watchlist/{symbol}` | `204`; `404` not on the caller's list. Frees its place |
+
 ## Transactions (per-holding ledger)
 
 | Method | Path | Description |

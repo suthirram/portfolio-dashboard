@@ -6,6 +6,8 @@ import (
 
 	"go.uber.org/zap"
 
+	"portfolio-dashboard/internal/domain"
+
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -45,6 +47,15 @@ func EnsureIndexes(ctx context.Context, database *mongo.Database, logger *zap.Lo
 		},
 		"media": {
 			{Keys: bson.D{{Key: "hash", Value: 1}}, Options: options.Index().SetUnique(true)},
+		},
+		// Watchlist (DD-021 §3): one entry per (user, symbol), and one per
+		// (user, slot) so the database enforces the 50-symbol cap even for
+		// concurrent adds. The names let the store tell the two apart.
+		"watchlist": {
+			{Keys: bson.D{{Key: "user_id", Value: 1}, {Key: "symbol", Value: 1}}, Options: options.Index().SetUnique(true).SetName(domain.WatchlistSymbolIndex)},
+			{Keys: bson.D{{Key: "user_id", Value: 1}, {Key: "slot", Value: 1}}, Options: options.Index().SetUnique(true).SetName(domain.WatchlistSlotIndex)},
+			// the Logos New tab's union of watched symbols (PR 4)
+			{Keys: bson.D{{Key: "symbol", Value: 1}}},
 		},
 		"users": {
 			{Keys: bson.D{{Key: "username", Value: 1}}, Options: options.Index().SetUnique(true)},

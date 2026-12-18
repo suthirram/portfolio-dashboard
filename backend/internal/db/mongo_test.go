@@ -10,6 +10,8 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/integration/mtest"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+
+	"portfolio-dashboard/internal/domain"
 )
 
 func newBufLogger(buf *bytes.Buffer) *zap.Logger {
@@ -24,8 +26,8 @@ func TestEnsureIndexesCreatesAllCollectionIndexes(t *testing.T) {
 	mt.Run("indexes created", func(mt *mtest.T) {
 		// One createIndexes command per collection: holdings, transactions,
 		// users, sessions, portfolio_snapshots, portfolio_overall, companies,
-		// media.
-		for range 8 {
+		// media, watchlist.
+		for range 9 {
 			mt.AddMockResponses(mtest.CreateSuccessResponse(
 				bson.E{Key: "createdCollectionAutomatically", Value: false},
 				bson.E{Key: "numIndexesBefore", Value: 1},
@@ -39,9 +41,31 @@ func TestEnsureIndexesCreatesAllCollectionIndexes(t *testing.T) {
 		if err := EnsureIndexes(context.Background(), mt.DB, logger); err != nil {
 			t.Fatalf("EnsureIndexes: %v", err)
 		}
-		for _, col := range []string{"holdings", "transactions", "users", "sessions", "portfolio_snapshots", "portfolio_overall", "companies", "media"} {
+		for _, col := range []string{"holdings", "transactions", "users", "sessions", "portfolio_snapshots", "portfolio_overall", "companies", "media", "watchlist"} {
 			if !strings.Contains(buf.String(), `"collection":"`+col+`"`) {
 				t.Errorf("log output missing collection %q: %s", col, buf.String())
+			}
+		}
+		// watchlist: the 50-symbol cap is enforced by the database through a
+		// unique (user_id, slot) index, and a symbol can be watched once
+		// through a unique (user_id, symbol) index (DD-021 §3). The store
+		// tells them apart by name, so the names are part of the contract.
+		uniqueByName := map[string]bool{}
+		for _, event := range mt.GetAllStartedEvents() {
+			if event.CommandName != "createIndexes" || event.Command.Lookup("createIndexes").StringValue() != "watchlist" {
+				continue
+			}
+			indexes, _ := event.Command.Lookup("indexes").Array().Values()
+			for _, index := range indexes {
+				document := index.Document()
+				name, _ := document.Lookup("name").StringValueOK()
+				unique, _ := document.Lookup("unique").BooleanOK()
+				uniqueByName[name] = unique
+			}
+		}
+		for _, name := range []string{domain.WatchlistSymbolIndex, domain.WatchlistSlotIndex} {
+			if !uniqueByName[name] {
+				t.Errorf("watchlist index %q missing or not unique", name)
 			}
 		}
 		// companies: a symbol links to at most one company (DD-020 §1.1), which

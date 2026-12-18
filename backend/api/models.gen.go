@@ -687,6 +687,12 @@ type AddHistoryRowInput struct {
 	Regions map[string]HistoryRegionInput `json:"regions"`
 }
 
+// AddWatchlistRequest defines model for AddWatchlistRequest.
+type AddWatchlistRequest struct {
+	// Symbol Yahoo Finance ticker; trimmed and upper-cased
+	Symbol string `json:"symbol"`
+}
+
 // BrandingFont Deployment-wide app font choice.
 type BrandingFont string
 
@@ -1963,6 +1969,53 @@ type UserUiMode string
 type UserFlagToggleRequest struct {
 	// Enabled Turn the per-user switch on or off for the account
 	Enabled bool `json:"enabled"`
+}
+
+// WatchlistItem defines model for WatchlistItem.
+type WatchlistItem struct {
+	AddedCurrency *string `json:"added_currency,omitempty"`
+
+	// AddedPrice Raw listing price when the symbol was added; absent on older entries
+	AddedPrice *float64 `json:"added_price,omitempty"`
+
+	// AvgCostPrice Quantity-weighted average cost, in holding_currency
+	AvgCostPrice *float64 `json:"avg_cost_price,omitempty"`
+
+	// ChangeSinceAddedPct Raw price now vs added_price, both in the listing currency; absent when unknown
+	ChangeSinceAddedPct *float64 `json:"change_since_added_pct,omitempty"`
+
+	// Currency Listing currency of every market field below
+	Currency         *string  `json:"currency,omitempty"`
+	DayChangePct     *float64 `json:"day_change_pct,omitempty"`
+	DayHigh          *float64 `json:"day_high,omitempty"`
+	DayLow           *float64 `json:"day_low,omitempty"`
+	FiftyTwoWeekHigh *float64 `json:"fifty_two_week_high,omitempty"`
+	FiftyTwoWeekLow  *float64 `json:"fifty_two_week_low,omitempty"`
+
+	// Held True when the caller holds a positive quantity of the symbol
+	Held            bool    `json:"held"`
+	HoldingCurrency *string `json:"holding_currency,omitempty"`
+
+	// Name Yahoo long name at add time (the symbol when Yahoo has none)
+	Name          string   `json:"name"`
+	PreviousClose *float64 `json:"previous_close,omitempty"`
+	Price         *float64 `json:"price,omitempty"`
+
+	// PriceError True when the live price lookup failed; market fields are then absent
+	PriceError *bool    `json:"price_error,omitempty"`
+	Quantity   *float64 `json:"quantity,omitempty"`
+	Symbol     string   `json:"symbol"`
+
+	// UnrealisedPnlPct Absent for a zero-cost position
+	UnrealisedPnlPct *float64 `json:"unrealised_pnl_pct,omitempty"`
+}
+
+// WatchlistList defines model for WatchlistList.
+type WatchlistList struct {
+	Items []WatchlistItem `json:"items"`
+
+	// Limit The hard cap on one user's watchlist
+	Limit int `json:"limit"`
 }
 
 // DividendCurrency defines model for DividendCurrency.
