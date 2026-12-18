@@ -17,7 +17,11 @@
 | D7 | Tabs are client-side filters over `GET /watchlist` | one list ≤ 50 rows; no extra endpoint |
 | D8 | Logos: the Logos **New** tab lists `HeldSymbols ∪ WatchedSymbols` | "added automatically to admin" without creating company state |
 | D9 | Cap 50, enforced in the service before insert | owner decision; protects Yahoo rate limits |
-| D10 | Backend PRs first (3), then one frontend PR | repo rule: FE and BE never in one PR |
+| D10 | Backend PRs first (4), then one frontend PR | repo rule: FE and BE never in one PR |
+| D11 | Watchlist history lives in a new shared collection `symbol_prices`, one doc per (symbol, trading day) | a close is a market fact, identical for every user; storing it per user is the redundancy the owner rejected |
+| D12 | `portfolio_snapshots`, `healSnapshots` and `RecomputeFrom` are untouched; held-only symbols get no `symbol_prices` row | owner: the current snapshot setup works; held history stays on its existing path |
+| D13 | Kept forever; one-time 1-year backfill on first watch, then the daily `snapshot` job appends | owner decision; ~250 small docs per symbol per year; after a year of data the 52-week range is computed locally |
+| D14 | Row date = the quote's own exchange-local trading date, not the wall-clock day | a weekend or holiday run rewrites the last trading day (idempotent upsert), so no calendar or carry-forward logic is needed |
 
 ## 1. Yahoo investigation (2026-12-18)
 
@@ -43,9 +47,22 @@ type WatchlistEntry struct {
  Symbol    string             `bson:"symbol"`     // NormalizeSymbol: trimmed, upper-case
  Name      string             `bson:"name"`       // Yahoo longName at add time; names the Logos New row
  CreatedAt time.Time          `bson:"created_at"`
+ AddedPrice *float64         `bson:"added_price,omitempty"` // quote at add time; "change since added"
 }
 
 const WatchlistLimit = 50
+
+// internal/domain/symbol_price.go — shared across users (§3.1)
+type SymbolPrice struct {
+ Symbol   string    `bson:"symbol"`   // normalized, upper-case
+ Date     string    `bson:"date"`     // exchange-local trading day, YYYY-MM-DD
+ Close    float64   `bson:"close"`
+ High     float64   `bson:"high"`
+ Low      float64   `bson:"low"`
+ Currency string    `bson:"currency"`
+ Source   string    `bson:"source"`   // "backfill" | "job"
+ StoredAt time.Time `bson:"stored_at"`
+}
 ```
 
 Indexes (`internal/db/mongo.go`): unique `{user_id: 1, symbol: 1}` (duplicate → `ErrDuplicate` → 409) and `{symbol: 1}` for the Logos union.
@@ -65,6 +82,26 @@ Indexes (`internal/db/mongo.go`): unique `{user_id: 1, symbol: 1}` (duplicate �
 | `WatchedSymbols(ctx)` | **unscoped**, `[]SymbolCount{Symbol, Holders(=watchers), Name}`; only the super admin's Logos page calls it, after its role check (same exception as `HoldingStore.HeldSymbols`) |
 
 The cap is checked with `Count` then `Insert`. Two concurrent adds could land at 51; accepted — the cap protects Yahoo load, not integrity, and a single user racing themselves is not a threat model worth a transaction.
+
+### 3.1 `symbol_prices` — shared symbol history
+
+`internal/persistence/symbol_prices.go` — `SymbolPriceStore`, unscoped by design (market data, no user data), unique index `{symbol: 1, date: 1}`. No TTL index: rows are kept forever.
+
+| Method | Behaviour |
+|---|---|
+| `Upsert(ctx, prices []SymbolPrice)` | bulk upsert on `(symbol, date)`; re-running changes nothing |
+| `Range(ctx, symbol, from, to)` | daily rows ascending |
+| `Oldest(ctx, symbol)` | oldest stored date, or none — decides "needs backfill" and "has a year of data" |
+| `Window(ctx, symbol, since)` | max `high` / min `low` since a date, for the local 52-week range |
+
+Nothing here is written for a held-only symbol, and nothing in `portfolio_snapshots` reads or writes this collection.
+
+## 3.2 Capturing history
+
+* **Backfill on first watch.** `WatchlistService.Add`, after the entry is stored, calls `SymbolHistoryService.EnsureBackfill(symbol)`: if `Oldest` finds nothing, one `GET /v8/finance/chart/{symbol}?range=1y&interval=1d` (the same call shape `price.go` makes; the response carries per-day `close`, `high`, `low`) is upserted with `source: "backfill"`. A second watcher of the symbol finds rows and fetches nothing. A failure is logged and never fails the add; the daily job retries any watched symbol that still has no rows.
+* **Daily append.** The existing `snapshot` subcommand gains a final step, after user snapshots succeed: take the distinct `WatchedSymbols`, fetch each quote once (the 5-min cache and a 5-worker pool apply), derive the trading date from `regularMarketTime` + `gmtoffset`, and upsert one `source: "job"` row. One failing symbol is logged and skipped; it never changes the job's user-snapshot result. Idempotent per (symbol, date) like the user job.
+* **52-week range.** `Window` over the trailing 365 days, merged with the live day range, replaces Yahoo's `fiftyTwoWeek*` when `Oldest` is at least 360 days back; otherwise the Yahoo `meta` value stays the source. Both come from daily high/low, so they agree (a test pins this against the TCS.NS fixture).
+* **Still Yahoo:** the live price (5-min cache) and P/E (6 h cache). Stored data replaces only history and the 52-week range.
 
 ## 4. Services
 
@@ -97,6 +134,9 @@ New path file `api/specs/watchlist/watchlist.yaml`, registered in `openapi.yaml`
 | `GET /watchlist` | `200 {items: WatchlistItem[], limit: 50}` | `401` |
 | `POST /watchlist` `{symbol}` | `201 WatchlistItem` | `400` invalid/unpriceable symbol or list full, `409` already watched |
 | `DELETE /watchlist/{symbol}` | `204` | `404` not on the list |
+| `GET /watchlist/{symbol}/history?from&to` | `200 {symbol, points: [{date, close, high, low}]}` | `401`, `404` symbol not on the caller's list (history is only readable for symbols the caller watches, so the store cannot be browsed) |
+
+`WatchlistItem` also carries `added_price` and `change_since_added_pct` (both nullable).
 
 ```yaml
 WatchlistItem:
@@ -142,6 +182,7 @@ State-changing calls need the `X-Requested-With` header like every other route (
 | Handlers | status codes 200/201/204/400/401/404/409; CSRF header required on POST/DELETE |
 | Valuation | fixture-based parse of `trailingPE` incl. `{}` (fund, no P/E); 429 → blank, session kept |
 | Logos | `List(New)` includes a watched-only symbol; a decided symbol is excluded; name falls back to the watchlist name |
+| Symbol history | two users watching one symbol → one row per day; backfill runs once (second watcher fetches nothing); re-running the job the same day adds nothing; weekend run rewrites the last trading day; one failing symbol does not stop the others or the user snapshots; backfill failure does not fail the add; history for an unwatched symbol → 404; 52-week from stored data equals the fixture's Yahoo value, and falls back to Yahoo under 360 days of data; a held-only symbol gets no row; `portfolio_snapshots` untouched by the job step |
 | Frontend | tabs filter and show counts; Nil row has blank avg/P&L; add error messages; remove calls DELETE |
 
 No DB-availability or DB-error tests (only `ErrNoDocuments` → 404).
@@ -153,4 +194,7 @@ No DB-availability or DB-error tests (only `ErrNoDocuments` → 404).
 | Yahoo `429` on a cold 50-row list | 6 h P/E cache shared across users, bounded concurrency, P/E degrades to `—`, price path unaffected |
 | `trailingPE` JSON shape unverified | task 6 records a fixture first; field coded against it |
 | Yahoo changes chart `meta` | new fields are pointers; absent shows `—`, never breaks the row |
+| 1-year backfill of a 50-symbol list loads in one burst | one chart call per *new* symbol, shared across users, non-fatal, retried by the daily job; bounded pool |
+| Chart daily `high`/`low` arrays hold nulls (halts, holidays) | rows with a null close are skipped; a null high/low falls back to close |
+| Stored 52-week differs from Yahoo's after a split | chart data is split-adjusted like `meta`; fixture test compares both |
 | Watch entries leak into portfolio numbers | separate collection; no service that sums holdings reads it (test asserts `/summary` unchanged) |

@@ -21,6 +21,7 @@ A **Watchlist** page where every user keeps a private list of symbols. Each row 
 4. **As a user**, I filter the list with tabs: **All**, **Holdings** (symbols I hold) and **Nil** (symbols I do not hold).
 5. **As a user**, adding a symbol I already watch is refused with a clear message, and a list is capped at 50 symbols.
 6. **As the super admin**, a symbol any user watches appears in the Logos **New** tab (until decided) without anyone suggesting a logo.
+7. **As a user**, I see how a watched symbol has moved since I added it, and a price history for it, from day one: the past year is loaded when a symbol is first watched.
 
 ## 4. Rules
 
@@ -34,15 +35,23 @@ A **Watchlist** page where every user keeps a private list of symbols. Each row 
 8. **Held figures** use the holding's own currency and the existing holding-quote rule (a USD quote on a EUR holding converts at the live rate), so numbers match the dashboard.
 9. **Logos.** Rows show the viewer's logo map entry for the symbol, else the letter tile — the same `StockIcon` as everywhere. Adding a symbol creates no logo state by itself; the symbol is only *listed* for the super admin.
 
+10. **Symbol history is shared, not per user.** Daily prices of watched symbols are stored once per (symbol, trading day) in their own collection, whoever watches them. User snapshots (`portfolio_snapshots`), `healSnapshots` and `RecomputeFrom` are **not changed**: a held symbol's history stays where it is today. Held-only symbols (not watched) get no row in the new store.
+11. **Kept forever.** No expiry. The first time any user watches a symbol, the past year of daily prices is loaded once; later watchers reuse it. After that the daily `snapshot` job appends one row per watched symbol per trading day.
+12. **52-week range from our own data when we have it.** When a symbol has a year of stored history, its 52-week high/low is computed from it (plus today's live range); Yahoo's figure is the fallback for symbols with less than a year of history.
+
 ## 5. Out of scope
 
 * Search-as-you-type symbol lookup (owner: no; the **Test** button is the validation).
 * Alerts, target prices, notes, folders, sorting beyond the table's column sort.
 * A user suggesting a logo for a symbol they only watch (suggestion still requires holding it; unchanged from PRD-020).
 * Admin act-as and any cross-user watchlist reporting.
+* Changing, deduplicating or migrating existing user snapshots, and snapshotting held-only symbols into the shared store.
+* Live price and P/E still come from Yahoo; only history and the 52-week range move to stored data.
 
 ## 6. Success
 
 * A user can add, list and remove symbols; the cap and duplicate rules hold.
 * Held rows match the dashboard's average cost and P&L for the same holding.
 * A watched, logo-less symbol shows in the Logos New tab and drops out when the last watcher removes it (and nobody holds it).
+* Two users watching the same symbol produce one history row per day, not two; re-running the snapshot job the same day adds nothing.
+* A newly watched symbol has about a year of history immediately; existing user snapshots are byte-identical before and after.

@@ -13,7 +13,7 @@
 |---|---|
 | Reuse before writing | `NormalizeProfileSymbol`, `holdingQuote`, `currentSession`, `scopedFilter`, `StockIcon`, the holding form's Test call are called, not copied |
 | Branch → PR, never `main` | one branch per PR from `main` |
-| Frontend and backend never in one PR | PR2–PR4 backend, PR5 frontend |
+| Frontend and backend never in one PR | PR2–PR5 backend, PR6 frontend |
 | Three gates per slice | table below |
 | PR body < 200 words, What / How to test / No regression; curl in endpoint PRs | §PR bodies |
 | Behaviour tests only | no DB-availability/error tests; only `ErrNoDocuments` → 404 |
@@ -37,6 +37,9 @@
 | Create | `backend/internal/controllers/watchlist.go` | thin handlers |
 | Modify | `backend/internal/services/company_profile.go` | `LookupValuation` (P/E) |
 | Modify | `backend/internal/services/logos.go`, `backend/internal/persistence/watchlist.go` | New tab = held ∪ watched |
+| Create | `backend/internal/domain/symbol_price.go`, `backend/internal/persistence/symbol_prices.go` | shared `SymbolPrice` and `SymbolPriceStore` (`Upsert`, `Range`, `Oldest`, `Window`); unique `(symbol, date)` index in `db/mongo.go` |
+| Create | `backend/internal/services/symbol_history.go` | `EnsureBackfill` (1-year chart), daily append, local 52-week range |
+| Modify | `backend/cmd/snapshot.go` | final step: append today's row per watched symbol (user snapshot code untouched) |
 | Create | `frontend/src/ui2/watchlist/*` | page, table, add form, hook, `filterByTab` |
 | Modify | `frontend/src/lib/api/schema.gen.ts`, ui2 router + nav | generated types; route `/watchlist` |
 
@@ -48,7 +51,8 @@
 | 2 | `feat/PD-065-watchlist-api` | spec, store, `Quote` fields, service, handlers: add / list / remove with price, day and 52-week ranges, held figures | `Quote` fields are additive; `/prices` `/summary` untouched | working watchlist API | cap, duplicate, privacy, held join |
 | 3 | `feat/PD-065-watchlist-pe` | `LookupValuation` + `pe` on items | field is nullable; profile lookups untouched | P/E in the API | fixture parse; 429 → blank |
 | 4 | `feat/PD-065-watchlist-logos` | Logos New tab includes watched symbols | only the super admin's New listing changes, and only by adding rows | admin sees watched symbols for logo curation | watched-only symbol listed; decided excluded |
-| 5 | `feat/PD-065-watchlist-ui` | page, tabs, add/remove, nav | new route and nav entry only | the feature | tabs/count/blank-Nil/error messages |
+| 5 | `feat/PD-065-symbol-history` | shared `symbol_prices`, 1-year backfill on first watch, daily append in the `snapshot` job, `/watchlist/{symbol}/history`, local 52-week range, `change_since_added_pct` | new collection and one extra job step after user snapshots; `portfolio_snapshots`, `healSnapshots`, `RecomputeFrom` untouched | history and a 52-week range from our own data | one row per symbol/day across users; backfill once; idempotent re-run; failing symbol isolated |
+| 6 | `feat/PD-065-watchlist-ui` | page, tabs, add/remove, nav, history sparkline | new route and nav entry only | the feature | tabs/count/blank-Nil/error messages |
 
 Each PR builds on merged work only. PR 3 and PR 4 are independent after PR 2.
 
@@ -235,7 +239,36 @@ WHY: the New tab is derived (`HeldSymbols`), so adding the watched union satisfi
 * [ ] Tests: a symbol only in `watchlist` is in `NewSymbols`; a symbol with a decided company is excluded; a symbol both held and watched appears once with summed holders; name falls back to the watchlist name.
 * [ ] Verify `go test ./internal/services -run Logo` — Expected: PASS. Commit `✨ List watched symbols in Logos New tab`.
 
-## Task 8 — Frontend page (PR 5)
+## Task 8 — Shared symbol history store and capture (PR 5)
+
+**Files:** `backend/internal/domain/symbol_price.go`, `backend/internal/persistence/symbol_prices.go`, `backend/internal/db/mongo.go`, `backend/internal/services/symbol_history.go`, `backend/internal/services/watchlist.go` (call `EnsureBackfill` after insert), `backend/cmd/snapshot.go`, tests beside each
+
+WHY: a close is the same for every user, so it is stored once per (symbol, trading day) in its own collection. The existing snapshot code is not edited; the job only gains a final step, so user snapshots cannot regress.
+
+* [ ] `domain/symbol_price.go` and the unique `{symbol, date}` index (no TTL: kept forever).
+* [ ] `SymbolPriceStore`: `Upsert` (bulk, keyed on `symbol+date`), `Range`, `Oldest`, `Window` per DD-021 §3.1.
+* [ ] `parseChartHistory(resp yahooChartResp) []SymbolPrice` — pure: pairs `timestamp[i]` with `close/high/low[i]`, converts the timestamp to the exchange-local date with `meta.gmtoffset`, skips null closes, falls back to close for a null high/low. Table test with a nulls-and-weekend fixture. Reuses `fetchChart`; only the endpoint URL (`range=1y`) differs.
+* [ ] `SymbolHistoryService.EnsureBackfill(ctx, symbol)`: `Oldest` empty → fetch 1y → `Upsert` with `source: "backfill"`; any error is logged (`logger := s.log(ctx)`, `zap.Error(err)`) and swallowed. `WatchlistService.Add` calls it after `Insert`.
+* [ ] `SymbolHistoryService.AppendToday(ctx)`: distinct `WatchedSymbols` → `GetQuote` through a 5-worker pool → one row per symbol dated by the quote's trading day → `Upsert` with `source: "job"`. Also backfills any watched symbol with no rows. One symbol failing is logged and skipped.
+* [ ] `cmd/snapshot.go`: after the user-snapshot loop succeeds, call `AppendToday`; its errors never change the job's user-snapshot outcome. Do not edit `SnapshotService`.
+* [ ] Tests (fail before): two users watch one symbol → one row/day; second watcher triggers no fetch; re-running `AppendToday` the same day → unchanged row count; run on a Saturday rewrites Friday's row; backfill failure → `Add` still succeeds; a held-only symbol gets no row; a failing symbol does not stop the rest.
+* [ ] Verify: `cd backend && go test ./internal/services ./internal/persistence ./cmd -run 'SymbolHistory|SymbolPrice|Snapshot'` — Expected: PASS, and the pre-existing snapshot tests still pass unchanged.
+* [ ] Commit `✨ Store shared watchlist symbol history`.
+
+## Task 9 — History endpoint, 52-week from stored data, change since added (PR 5)
+
+**Files:** `backend/api/specs/watchlist/watchlist.yaml`, `portfolio-api.yaml`, `backend/internal/controllers/watchlist.go`, `backend/internal/services/watchlist.go`, tests
+
+WHY: once a year of rows exists the 52-week range is a local query, and history needs an endpoint scoped to symbols the caller watches so the store cannot be browsed.
+
+* [ ] Spec `GET /watchlist/{symbol}/history?from&to` and `WatchlistItem.added_price` / `change_since_added_pct`; regenerate.
+* [ ] `Add` stores `AddedPrice` from the quote it already fetched; `List` sets `change_since_added_pct = (price − added) / added × 100` (nil when absent).
+* [ ] `List` takes the 52-week range from `SymbolPriceStore.Window` merged with the live day range when `Oldest` is ≥ 360 days back, else from `Quote`.
+* [ ] Handler: `404` when the symbol is not on the caller's list.
+* [ ] Tests: stored 52-week equals the TCS.NS fixture (2540 / 3350 / 1976.8 path); under 360 days falls back to Yahoo; history of an unwatched symbol → 404; another user's symbol → 404.
+* [ ] Verify: `cd backend && go test ./...` — Expected: PASS. Commit `✨ Add watchlist history endpoint and local 52-week range`.
+
+## Task 10 — Frontend page (PR 6)
 
 **Files:** `frontend/src/lib/api/schema.gen.ts` (via `npm run gen:api`), `frontend/src/ui2/watchlist/{WatchlistPage,WatchlistTable,AddSymbolForm,useWatchlist,watchlistTabs}.ts(x)` and tests, ui2 router + nav
 
@@ -269,9 +302,9 @@ export function parseTab(value: string | null): WatchlistTab {
 * [ ] Verify: `cd frontend && npx vitest run src/ui2/watchlist && npm run lint:changed -- origin/main && npm run build` — Expected: all PASS.
 * [ ] Commit `✨ Add watchlist page with holdings tabs`.
 
-## Task 9 — End-to-end verification
+## Task 11 — End-to-end verification
 
-Run the stack (`run-app` skill) with PRs 2–5 merged:
+Run the stack (`run-app` skill) with PRs 2–6 merged:
 
 1. Add `TCS.NS`, `AAPL`, a symbol you hold → rows show price, day and 52-week ranges; held row shows avg and P&L matching the dashboard.
 2. Tabs: counts add up; `?tab=nil` survives a refresh.
@@ -280,6 +313,8 @@ Run the stack (`run-app` skill) with PRs 2–5 merged:
 5. As super admin, Logos → New lists the watched symbol; remove it from every list → it disappears.
 6. `/api/summary` and `/api/prices` are byte-identical before and after adding watchlist entries.
 7. A fund (`GOLDBEES.NS`) shows `—` for P/E.
+8. Two users watch the same new symbol → `symbol_prices` holds about 250 rows for it, not 500; run `snapshot` twice → no new rows; `portfolio_snapshots` is byte-identical before and after the run's watchlist step.
+9. `GET /api/watchlist/<symbol>/history` for a symbol you do not watch → 404.
 
 ## PR bodies and curl
 
@@ -298,6 +333,7 @@ curl -b jar -X DELETE -H 'X-Requested-With: portfolio-dashboard' localhost:8080/
 * [ ] Watchlist API with market data and held figures (PR 2)
 * [ ] P/E with cached valuation (PR 3)
 * [ ] Watched symbols in Logos New (PR 4)
-* [ ] Watchlist page with All / Holdings / Nil tabs (PR 5)
+* [ ] Shared symbol history, 1-year backfill and local 52-week range (PR 5)
+* [ ] Watchlist page with All / Holdings / Nil tabs and history sparkline (PR 6)
 
 Next: PR 2 (`feat/PD-065-watchlist-api`) after the docs PR is merged.
