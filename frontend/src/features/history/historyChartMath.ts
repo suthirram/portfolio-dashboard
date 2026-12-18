@@ -149,14 +149,27 @@ export function weeklyClose<Point extends { date: string }>(daily: Point[]): Poi
 
 // decimate shrinks a series to roughly `maxPoints` while keeping the shape
 // honest. Each bucket keeps its lowest and highest `current` snapshot and its
-// last snapshot (so the invested step is exact at the bucket edge); the very
+// last snapshot; every invested-level change is kept too (see below); the very
 // first and last points always survive. Kept points are real snapshots,
 // never averaged or interpolated, so peaks and troughs are not shaved.
 export function decimate(points: ChartPoint[], maxPoints: number): ChartPoint[] {
   if (points.length <= maxPoints || maxPoints < 6) return points
-  const bucketCount = Math.max(1, Math.floor(maxPoints / 3))
-  const bucketSize = points.length / bucketCount
   const kept = new Set<number>([0, points.length - 1])
+  // Every change of the invested level is kept with the snapshot before it, so
+  // a deposit or withdrawal never vanishes or drifts, even a short-lived one.
+  // The changes come out of the point budget; a series that changes its
+  // invested level too often to afford that falls back to bucket edges only.
+  const changeBudget = Math.floor(maxPoints / 3)
+  const changeIndexes: number[] = []
+  for (let index = 1; index < points.length; index++) {
+    if (points[index].invested !== points[index - 1].invested) changeIndexes.push(index)
+  }
+  const reserved = changeIndexes.length * 2 <= changeBudget ? changeIndexes.length * 2 : 0
+  if (reserved > 0) {
+    for (const index of changeIndexes) { kept.add(index); kept.add(index - 1) }
+  }
+  const bucketCount = Math.max(1, Math.floor((maxPoints - reserved) / 3))
+  const bucketSize = points.length / bucketCount
   for (let bucket = 0; bucket < bucketCount; bucket++) {
     const from = Math.floor(bucket * bucketSize)
     const to = Math.min(points.length, Math.floor((bucket + 1) * bucketSize))

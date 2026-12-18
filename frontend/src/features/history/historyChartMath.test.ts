@@ -193,6 +193,21 @@ describe('decimate on large datasets', () => {
     expect(thinned[thinned.length - 1].invested).toBe(finalInvested)
   })
 
+  it('keeps a short-lived invested change and draws each step on its real date', () => {
+    const series: ChartPoint[] = Array.from({ length: 3_000 }, (_, index) => ({
+      date: new Date(Date.UTC(2018, 0, 1) + index * 86_400_000).toISOString().slice(0, 10),
+      invested: 100, current: 200,
+    }))
+    // a deposit withdrawn two days later, and a permanent step
+    series[1_510].invested = 500
+    series[1_511].invested = 500
+    for (let index = 2_000; index < series.length; index++) series[index].invested = 150
+    const thinned = decimate(series, 300)
+    expect(thinned.some(point => point.invested === 500)).toBe(true)
+    expect(thinned.find(point => point.invested === 150)?.date).toBe(series[2_000].date)
+    expect(thinned.length).toBeLessThanOrEqual(300 + 5)
+  })
+
   it('ignores null gaps without throwing', () => {
     const series = syntheticSeries(2_000).map((point, index) => (index % 3 === 0 ? { ...point, current: null } : point))
     expect(() => decimate(series, 300)).not.toThrow()
