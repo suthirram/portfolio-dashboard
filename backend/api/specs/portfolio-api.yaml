@@ -1094,6 +1094,10 @@ components:
         fifty_two_week_low:
           type: number
           format: double
+        pe:
+          type: number
+          format: double
+          description: Trailing P/E from Yahoo; absent for funds, ETFs, loss-makers or when Yahoo could not be asked
         price_error:
           type: boolean
           description: True when the live price lookup failed; market fields are then absent

@@ -9,7 +9,7 @@ import (
 
 // tcsMeta is the chart meta Yahoo returned for TCS.NS on 2026-12-18 (DD-021 §1).
 const tcsMeta = `{"currency":"INR","regularMarketPrice":2540,"regularMarketDayHigh":2540,"regularMarketDayLow":2468.3,` +
-	`"fiftyTwoWeekHigh":3350,"fiftyTwoWeekLow":1976.8,"longName":"Tata Consultancy Services Limited"}`
+	`"fiftyTwoWeekHigh":3350,"fiftyTwoWeekLow":1976.8,"longName":"Tata Consultancy Services Limited","instrumentType":"EQUITY"}`
 
 func serveMeta(t *testing.T, meta string, calls *int) *httptest.Server {
 	t.Helper()
@@ -36,6 +36,11 @@ func TestGetQuote_CarriesRangeFieldsAndNameThroughCache(t *testing.T) {
 		}
 		if quote.LongName != "Tata Consultancy Services Limited" {
 			t.Errorf("attempt %d: LongName = %q", attempt, quote.LongName)
+		}
+		// The watchlist skips the P/E lookup for funds by instrument type, on a
+		// cache hit as much as on a fresh fetch.
+		if quote.InstrumentType != "EQUITY" {
+			t.Errorf("attempt %d: InstrumentType = %q, want EQUITY", attempt, quote.InstrumentType)
 		}
 		if quote.DayLow == nil || *quote.DayLow != 2468.3 || quote.DayHigh == nil || *quote.DayHigh != 2540 {
 			t.Errorf("attempt %d: day range = %v..%v", attempt, quote.DayLow, quote.DayHigh)

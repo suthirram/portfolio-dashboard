@@ -1997,7 +1997,10 @@ type WatchlistItem struct {
 	HoldingCurrency *string `json:"holding_currency,omitempty"`
 
 	// Name Yahoo long name at add time (the symbol when Yahoo has none)
-	Name          string   `json:"name"`
+	Name string `json:"name"`
+
+	// Pe Trailing P/E from Yahoo; absent for funds, ETFs, loss-makers or when Yahoo could not be asked
+	Pe            *float64 `json:"pe,omitempty"`
 	PreviousClose *float64 `json:"previous_close,omitempty"`
 	Price         *float64 `json:"price,omitempty"`
 
