@@ -72,3 +72,61 @@ func TestWatchlistDelete_AbsentSymbolIsNotFound(t *testing.T) {
 		}
 	})
 }
+
+func indexSpec(name string, unique bool) bson.D {
+	spec := bson.D{{Key: "v", Value: 2}, {Key: "name", Value: name}, {Key: "key", Value: bson.D{{Key: "user_id", Value: 1}}}}
+	if unique {
+		spec = append(spec, bson.E{Key: "unique", Value: true})
+	}
+	return spec
+}
+
+// Writes must wait for both unique indexes: a missing slot index would let
+// every insert succeed at slot 1 and the cap would not hold.
+func TestWatchlistVerifyIndexes(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("both present", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch,
+			indexSpec("_id_", false), indexSpec(domain.WatchlistSymbolIndex, true), indexSpec(domain.WatchlistSlotIndex, true)))
+		if err := New(mt.DB).Watchlist.VerifyIndexes(context.Background()); err != nil {
+			t.Fatalf("VerifyIndexes = %v, want nil", err)
+		}
+	})
+	mt.Run("slot index missing", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch,
+			indexSpec("_id_", false), indexSpec(domain.WatchlistSymbolIndex, true)))
+		if err := New(mt.DB).Watchlist.VerifyIndexes(context.Background()); !errors.Is(err, ErrWatchlistIndexMissing) {
+			t.Fatalf("VerifyIndexes = %v, want ErrWatchlistIndexMissing", err)
+		}
+	})
+	mt.Run("slot index present but not unique", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch,
+			indexSpec(domain.WatchlistSymbolIndex, true), indexSpec(domain.WatchlistSlotIndex, false)))
+		if err := New(mt.DB).Watchlist.VerifyIndexes(context.Background()); !errors.Is(err, ErrWatchlistIndexMissing) {
+			t.Fatalf("VerifyIndexes = %v, want ErrWatchlistIndexMissing", err)
+		}
+	})
+}
+
+// Account deletion removes only that user's entries: the filter carries the
+// user id and nothing else, so another user watching the same symbol keeps it.
+func TestWatchlistDeleteByUser_IsScopedToTheUser(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("scoped", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 3}))
+		userId := primitive.NewObjectID()
+		if err := New(mt.DB).Watchlist.DeleteByUser(context.Background(), userId); err != nil {
+			t.Fatal(err)
+		}
+		deletes := mt.GetStartedEvent().Command.Lookup("deletes").Array()
+		filter, err := deletes.IndexErr(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		query := filter.Value().Document().Lookup("q").Document()
+		elements, _ := query.Elements()
+		if len(elements) != 1 || query.Lookup("user_id").ObjectID() != userId {
+			t.Errorf("delete filter = %v, want only user_id %s", query, userId.Hex())
+		}
+	})
+}

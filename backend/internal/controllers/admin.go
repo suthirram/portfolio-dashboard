@@ -264,6 +264,13 @@ func (h *Controller) AdminDeleteUser(ctx context.Context, request api.AdminDelet
 		h.reqLog(ctx).Error("delete user transactions failed", zap.String("error", err.Error()))
 		return nil, err
 	}
+	// The private watchlist goes with the account; other users watching the
+	// same symbols keep theirs (PRD-021).
+	if err := h.store.Watchlist.DeleteByUser(ctx, target.ID); err != nil {
+		logger := h.reqLog(ctx)
+		logger.Error("delete user watchlist failed", zap.Error(err))
+		return nil, err
+	}
 	// History rows and, through the attached overall store, the daily
 	// overall totals (PD-059): nothing of the portfolio outlives the account
 	// (PRD-001 §6).

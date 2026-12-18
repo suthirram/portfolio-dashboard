@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.uber.org/zap"
@@ -26,10 +27,18 @@ var (
 	ErrNotWatched = errors.New("symbol is not on the watchlist")
 	// ErrUnpriceable means Yahoo has no usable price for the symbol (400).
 	ErrUnpriceable = errors.New("no price available for this symbol")
+	// ErrWatchlistUnavailable means the unique indexes that enforce the cap are
+	// not in place, so writes are refused (503) rather than accepted uncapped.
+	ErrWatchlistUnavailable = errors.New("watchlist storage is not ready")
 )
 
 // watchlistQuoteWorkers bounds the concurrent Yahoo quotes of one list load.
 const watchlistQuoteWorkers = 5
+
+// watchlistListBudget bounds one list load's quote enrichment. It sits inside
+// the server's 30 s write timeout, so a slow quote provider costs the rows it
+// has not answered (price_error), never the whole response.
+const watchlistListBudget = 20 * time.Second
 
 // watchlistStore is the persistence surface WatchlistService uses.
 type watchlistStore interface {
@@ -37,6 +46,7 @@ type watchlistStore interface {
 	Exists(ctx context.Context, userId primitive.ObjectID, symbol string) (bool, error)
 	Insert(ctx context.Context, entry *domain.WatchlistEntry) error
 	Delete(ctx context.Context, userId primitive.ObjectID, symbol string) error
+	VerifyIndexes(ctx context.Context) error
 }
 
 // holdingLister lists a user's holdings, for the held join.
@@ -55,13 +65,17 @@ type WatchlistService struct {
 	valuations ValuationFetcher
 	logger     *zap.Logger
 	now        func() time.Time
+	// listBudget is watchlistListBudget; a field so tests can shorten it.
+	listBudget time.Duration
+	// indexesReady latches once VerifyIndexes passes.
+	indexesReady atomic.Bool
 }
 
 // NewWatchlistService wires a WatchlistService. valuations may be nil (tests,
 // or a deployment without Yahoo's quoteSummary): rows then carry no P/E.
 func NewWatchlistService(store watchlistStore, holdings holdingLister, prices PriceFetcher, valuations ValuationFetcher, logger *zap.Logger) *WatchlistService {
 	return &WatchlistService{store: store, holdings: holdings, prices: prices, valuations: valuations, logger: logger,
-		now: func() time.Time { return time.Now().UTC() }}
+		now: func() time.Time { return time.Now().UTC() }, listBudget: watchlistListBudget}
 }
 
 func (s *WatchlistService) log(ctx context.Context) *zap.Logger {
@@ -81,20 +95,56 @@ func (s *WatchlistService) List(ctx context.Context, currentUserId primitive.Obj
 	if err != nil {
 		return api.WatchlistList{}, err
 	}
+	return api.WatchlistList{Items: s.enrich(ctx, entries, holdings), Limit: domain.WatchlistLimit}, nil
+}
+
+// enrich builds every row within listBudget. A row whose quote has not
+// finished by then lists with price_error, and the rows that did finish are
+// kept: the caller always gets a response.
+func (s *WatchlistService) enrich(ctx context.Context, entries []domain.WatchlistEntry, holdings []domain.Holding) []api.WatchlistItem {
+	budgetCtx, cancel := context.WithTimeout(ctx, s.listBudget)
+	defer cancel()
 	items := make([]api.WatchlistItem, len(entries))
-	var group sync.WaitGroup
-	slots := make(chan struct{}, watchlistQuoteWorkers)
-	for index := range entries {
-		group.Add(1)
-		slots <- struct{}{}
-		go func() {
-			defer group.Done()
-			defer func() { <-slots }()
-			items[index] = s.item(ctx, entries[index], holdings)
-		}()
+	filled := make([]bool, len(entries))
+	var mu sync.Mutex
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var group sync.WaitGroup
+		slots := make(chan struct{}, watchlistQuoteWorkers)
+		for index := range entries {
+			if budgetCtx.Err() != nil {
+				break
+			}
+			group.Add(1)
+			slots <- struct{}{}
+			go func() {
+				defer group.Done()
+				defer func() { <-slots }()
+				row := s.item(budgetCtx, entries[index], holdings)
+				mu.Lock()
+				defer mu.Unlock()
+				// After the deadline the response is gone; do not overwrite
+				// the unpriced fallback it was built from.
+				if budgetCtx.Err() == nil {
+					items[index], filled[index] = row, true
+				}
+			}()
+		}
+		group.Wait()
+	}()
+	select {
+	case <-done:
+	case <-budgetCtx.Done():
 	}
-	group.Wait()
-	return api.WatchlistList{Items: items, Limit: domain.WatchlistLimit}, nil
+	mu.Lock()
+	defer mu.Unlock()
+	for index := range items {
+		if !filled[index] {
+			items[index] = s.unpriced(entries[index], holdings)
+		}
+	}
+	return items
 }
 
 // Add puts symbol on the caller's watchlist. The order matters: a duplicate is
@@ -104,6 +154,9 @@ func (s *WatchlistService) List(ctx context.Context, currentUserId primitive.Obj
 func (s *WatchlistService) Add(ctx context.Context, currentUserId primitive.ObjectID, symbol string) (_ api.WatchlistItem, retErr error) {
 	ctx, span := tracer.Start(ctx, "WatchlistService.Add")
 	defer endSpan(span, &retErr)
+	if err := s.requireIndexes(ctx); err != nil {
+		return api.WatchlistItem{}, err
+	}
 	symbol, err := NormalizeProfileSymbol(symbol)
 	if err != nil {
 		return api.WatchlistItem{}, err
@@ -114,6 +167,12 @@ func (s *WatchlistService) Add(ctx context.Context, currentUserId primitive.Obje
 	}
 	if exists {
 		return api.WatchlistItem{}, ErrAlreadyWatched
+	}
+	// Every read the 201 needs happens before the insert: a failure after it
+	// would report an error for a committed add, and the retry would get 409.
+	holdings, err := s.holdings.ListByUser(ctx, currentUserId)
+	if err != nil {
+		return api.WatchlistItem{}, err
 	}
 	quote, err := s.prices.GetQuote(ctx, symbol)
 	if err != nil || quote.Price <= 0 || !finite(quote.Price) {
@@ -135,11 +194,24 @@ func (s *WatchlistService) Add(ctx context.Context, currentUserId primitive.Obje
 		}
 		return api.WatchlistItem{}, err
 	}
-	holdings, err := s.holdings.ListByUser(ctx, currentUserId)
-	if err != nil {
-		return api.WatchlistItem{}, err
-	}
 	return s.item(ctx, entry, holdings), nil
+}
+
+// requireIndexes refuses writes until both unique indexes exist: they are the
+// only thing enforcing the cap (EnsureIndexes can fail at startup and the
+// server still boots). Success latches; a failure is rechecked next call, so
+// running `migrate` heals it without a restart.
+func (s *WatchlistService) requireIndexes(ctx context.Context) error {
+	if s.indexesReady.Load() {
+		return nil
+	}
+	if err := s.store.VerifyIndexes(ctx); err != nil {
+		logger := s.log(ctx)
+		logger.Error("watchlist writes refused: unique indexes missing", zap.Error(err))
+		return ErrWatchlistUnavailable
+	}
+	s.indexesReady.Store(true)
+	return nil
 }
 
 // Remove takes symbol off the caller's watchlist, freeing its place.
@@ -165,17 +237,7 @@ func (s *WatchlistService) Remove(ctx context.Context, currentUserId primitive.O
 // the dashboard. Change since added is raw price vs raw price and does not
 // depend on holding the symbol.
 func (s *WatchlistService) item(ctx context.Context, entry domain.WatchlistEntry, holdings []domain.Holding) api.WatchlistItem {
-	item := api.WatchlistItem{Symbol: entry.Symbol, Name: entry.Name, AddedPrice: entry.AddedPrice}
-	if entry.AddedCurrency != "" {
-		item.AddedCurrency = &entry.AddedCurrency
-	}
-	position, held := heldPosition(holdings, entry.Symbol)
-	item.Held = held
-	if held {
-		item.Quantity = &position.Quantity
-		item.AvgCostPrice = &position.AvgCost
-		item.HoldingCurrency = &position.Currency
-	}
+	item, position, held := baseItem(entry, holdings)
 	quote, err := s.prices.GetQuote(ctx, entry.Symbol)
 	if err != nil || quote.Price <= 0 || !finite(quote.Price) {
 		logger := s.log(ctx)
@@ -211,6 +273,31 @@ func (s *WatchlistService) trailingPE(ctx context.Context, symbol, instrumentTyp
 		return nil
 	}
 	return valuation.TrailingPE
+}
+
+// baseItem is a row without any market data: the entry's own fields and the
+// held position.
+func baseItem(entry domain.WatchlistEntry, holdings []domain.Holding) (item api.WatchlistItem, position HeldPosition, held bool) {
+	item = api.WatchlistItem{Symbol: entry.Symbol, Name: entry.Name, AddedPrice: entry.AddedPrice}
+	if entry.AddedCurrency != "" {
+		item.AddedCurrency = &entry.AddedCurrency
+	}
+	position, held = heldPosition(holdings, entry.Symbol)
+	item.Held = held
+	if held {
+		item.Quantity = &position.Quantity
+		item.AvgCostPrice = &position.AvgCost
+		item.HoldingCurrency = &position.Currency
+	}
+	return item, position, held
+}
+
+// unpriced is a row whose quote did not arrive in time.
+func (s *WatchlistService) unpriced(entry domain.WatchlistEntry, holdings []domain.Holding) api.WatchlistItem {
+	item, _, _ := baseItem(entry, holdings)
+	failed := true
+	item.PriceError = &failed
+	return item
 }
 
 // heldPnlPct prices the position the way the dashboard does (a USD quote on a

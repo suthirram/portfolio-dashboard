@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -88,6 +89,42 @@ func (s *WatchlistStore) Delete(ctx context.Context, userId primitive.ObjectID, 
 	}
 	if result.DeletedCount == 0 {
 		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteByUser removes every entry userId watches; other users' entries for
+// the same symbols are untouched. Part of account deletion (PRD-001 §6).
+func (s *WatchlistStore) DeleteByUser(ctx context.Context, userId primitive.ObjectID) error {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	_, err := s.col.DeleteMany(ctx, bson.M{"user_id": userId})
+	return err
+}
+
+// ErrWatchlistIndexMissing means a unique index the cap depends on is absent.
+var ErrWatchlistIndexMissing = errors.New("store: watchlist unique index missing")
+
+// VerifyIndexes confirms both unique indexes exist. The 50-symbol cap is
+// enforced only by them: without the slot index every insert would succeed at
+// slot 1, so writes must not be accepted until this returns nil.
+func (s *WatchlistStore) VerifyIndexes(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	specs, err := s.col.Indexes().ListSpecifications(ctx)
+	if err != nil {
+		return err
+	}
+	unique := map[string]bool{}
+	for _, spec := range specs {
+		if spec.Unique != nil && *spec.Unique {
+			unique[spec.Name] = true
+		}
+	}
+	for _, name := range []string{domain.WatchlistSymbolIndex, domain.WatchlistSlotIndex} {
+		if !unique[name] {
+			return fmt.Errorf("%w: %s", ErrWatchlistIndexMissing, name)
+		}
 	}
 	return nil
 }
