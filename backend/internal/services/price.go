@@ -27,6 +27,7 @@ type cachedPrice struct {
 	previousClosePrice *float64
 	schemeCode         *int
 	longName           string
+	instrumentType     string
 	dayHigh            *float64
 	dayLow             *float64
 	fiftyTwoWeekHigh   *float64
@@ -134,7 +135,7 @@ func (s *PriceService) GetQuote(ctx context.Context, symbol string) (_ Quote, re
 		)
 		return Quote{
 			Price: c.price, Currency: c.currency, PreviousClosePrice: c.previousClosePrice, SchemeCode: c.schemeCode,
-			LongName: c.longName, DayHigh: c.dayHigh, DayLow: c.dayLow,
+			LongName: c.longName, InstrumentType: c.instrumentType, DayHigh: c.dayHigh, DayLow: c.dayLow,
 			FiftyTwoWeekHigh: c.fiftyTwoWeekHigh, FiftyTwoWeekLow: c.fiftyTwoWeekLow,
 		}, nil
 	}
@@ -256,7 +257,7 @@ func (s *PriceService) cacheSet(symbol string, quote Quote) {
 	defer s.cacheMu.Unlock()
 	s.cache[symbol] = cachedPrice{
 		price: quote.Price, currency: quote.Currency, previousClosePrice: quote.PreviousClosePrice, schemeCode: quote.SchemeCode,
-		longName: quote.LongName, dayHigh: quote.DayHigh, dayLow: quote.DayLow,
+		longName: quote.LongName, instrumentType: quote.InstrumentType, dayHigh: quote.DayHigh, dayLow: quote.DayLow,
 		fiftyTwoWeekHigh: quote.FiftyTwoWeekHigh, fiftyTwoWeekLow: quote.FiftyTwoWeekLow,
 		fetchedAt: time.Now(),
 	}

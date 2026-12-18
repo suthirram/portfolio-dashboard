@@ -117,6 +117,9 @@ type CompanyProfileService struct {
 	cacheMu sync.Mutex
 	cache   map[string]profileCacheEntry
 
+	valuationMu sync.Mutex
+	valuations  map[string]valuationEntry // P/E cache, 6 h (valuation.go)
+
 	sessionMu sync.Mutex
 	session   *yahooSession
 
@@ -251,13 +254,10 @@ var (
 func (s *CompanyProfileService) fetch(ctx context.Context, symbol string) CompanyProfile {
 	logger := s.log(ctx)
 	var profile CompanyProfile
-	var err error
-	for range 2 {
-		profile, err = s.fetchOnce(ctx, symbol)
-		if !errors.Is(err, errSessionRejected) {
-			break
-		}
-	}
+	err := retryRejectedSession(func() (attemptErr error) {
+		profile, attemptErr = s.fetchOnce(ctx, symbol)
+		return attemptErr
+	})
 	if errors.Is(err, errRateLimited) {
 		logger.Info("company profile lookup skipped", zap.String("symbol", symbol), zap.String("outcome", "rate_limit_pause"))
 		return unavailableProfile(symbol)
@@ -272,35 +272,64 @@ func (s *CompanyProfileService) fetch(ctx context.Context, symbol string) Compan
 	return profile
 }
 
-func (s *CompanyProfileService) fetchOnce(ctx context.Context, symbol string) (CompanyProfile, error) {
-	session, err := s.currentSession(ctx)
-	if err != nil {
-		return CompanyProfile{}, fmt.Errorf("%w: %w", errSessionUnavailable, err)
+// retryRejectedSession runs attempt, and once more when Yahoo rejected the
+// session (the rejected session was dropped, so the retry builds a fresh one).
+// Shared by every quoteSummary lookup so they all recover the same way.
+func retryRejectedSession(attempt func() error) error {
+	var err error
+	for range 2 {
+		err = attempt()
+		if !errors.Is(err, errSessionRejected) {
+			break
+		}
 	}
-	query := url.Values{"modules": {"assetProfile,quoteType"}, "crumb": {session.crumb}}
-	resp, err := s.get(ctx, session.client, s.summaryURL, symbol, query, "application/json")
+	return err
+}
+
+func (s *CompanyProfileService) fetchOnce(ctx context.Context, symbol string) (CompanyProfile, error) {
+	body, found, err := s.fetchSummary(ctx, symbol, "assetProfile,quoteType")
 	if err != nil {
 		return CompanyProfile{}, err
+	}
+	if !found {
+		return CompanyProfile{Symbol: symbol, Status: ProfileMissing}, nil
+	}
+	return parseQuoteSummary(symbol, body)
+}
+
+// fetchSummary GETs one quoteSummary for symbol with the given modules behind
+// the cookie/crumb session. found is false on a 404. A 401/403 drops the
+// session and is errSessionRejected; a 429 pauses every lookup and is
+// errRateLimited.
+func (s *CompanyProfileService) fetchSummary(ctx context.Context, symbol, modules string) (body []byte, found bool, err error) {
+	session, err := s.currentSession(ctx)
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: %w", errSessionUnavailable, err)
+	}
+	query := url.Values{"modules": {modules}, "crumb": {session.crumb}}
+	resp, err := s.get(ctx, session.client, s.summaryURL, symbol, query, "application/json")
+	if err != nil {
+		return nil, false, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusNotFound:
-		return CompanyProfile{Symbol: symbol, Status: ProfileMissing}, nil
+		return nil, false, nil
 	case http.StatusUnauthorized, http.StatusForbidden:
 		s.dropSession(session)
-		return CompanyProfile{}, errSessionRejected
+		return nil, false, errSessionRejected
 	case http.StatusTooManyRequests:
 		s.pause(resp.Header.Get("Retry-After"))
-		return CompanyProfile{}, errRateLimited
+		return nil, false, errRateLimited
 	default:
-		return CompanyProfile{}, fmt.Errorf("quoteSummary status %d", resp.StatusCode)
+		return nil, false, fmt.Errorf("quoteSummary status %d", resp.StatusCode)
 	}
-	body, err := readLimited(resp.Body, profileBodyLimit)
+	body, err = readLimited(resp.Body, profileBodyLimit)
 	if err != nil {
-		return CompanyProfile{}, err
+		return nil, false, err
 	}
-	return parseQuoteSummary(symbol, body)
+	return body, true, nil
 }
 
 // quoteSummaryResp is the subset of Yahoo's quoteSummary response we use.

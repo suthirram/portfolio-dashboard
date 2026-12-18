@@ -51,13 +51,16 @@ type WatchlistService struct {
 	store    watchlistStore
 	holdings holdingLister
 	prices   PriceFetcher
-	logger   *zap.Logger
-	now      func() time.Time
+	// valuations supplies the P/E; nil leaves every row without one.
+	valuations ValuationFetcher
+	logger     *zap.Logger
+	now        func() time.Time
 }
 
-// NewWatchlistService wires a WatchlistService.
-func NewWatchlistService(store watchlistStore, holdings holdingLister, prices PriceFetcher, logger *zap.Logger) *WatchlistService {
-	return &WatchlistService{store: store, holdings: holdings, prices: prices, logger: logger,
+// NewWatchlistService wires a WatchlistService. valuations may be nil (tests,
+// or a deployment without Yahoo's quoteSummary): rows then carry no P/E.
+func NewWatchlistService(store watchlistStore, holdings holdingLister, prices PriceFetcher, valuations ValuationFetcher, logger *zap.Logger) *WatchlistService {
+	return &WatchlistService{store: store, holdings: holdings, prices: prices, valuations: valuations, logger: logger,
 		now: func() time.Time { return time.Now().UTC() }}
 }
 
@@ -188,10 +191,26 @@ func (s *WatchlistService) item(ctx context.Context, entry domain.WatchlistEntry
 	item.DayHigh, item.DayLow = quote.DayHigh, quote.DayLow
 	item.FiftyTwoWeekHigh, item.FiftyTwoWeekLow = quote.FiftyTwoWeekHigh, quote.FiftyTwoWeekLow
 	item.ChangeSinceAddedPct = changeSinceAdded(quote.Price, quote.Currency, entry.AddedPrice, entry.AddedCurrency)
+	item.Pe = s.trailingPE(ctx, entry.Symbol, quote.InstrumentType)
 	if held {
 		item.UnrealisedPnlPct = s.heldPnlPct(ctx, entry.Symbol, position)
 	}
 	return item
+}
+
+// trailingPE is the symbol's P/E, or nil. Only equities have one, so a fund
+// or ETF (by the quote's instrument type) never costs a Yahoo call; an unknown
+// type is asked. A failed or rate-limited lookup is simply no P/E: the row
+// still lists with its price.
+func (s *WatchlistService) trailingPE(ctx context.Context, symbol, instrumentType string) *float64 {
+	if s.valuations == nil || (instrumentType != "" && instrumentType != "EQUITY") {
+		return nil
+	}
+	valuation, err := s.valuations.LookupValuation(ctx, symbol)
+	if err != nil || valuation.Unavailable {
+		return nil
+	}
+	return valuation.TrailingPE
 }
 
 // heldPnlPct prices the position the way the dashboard does (a USD quote on a

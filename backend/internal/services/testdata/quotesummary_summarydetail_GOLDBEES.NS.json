@@ -1,0 +1,169 @@
+{
+ "quoteSummary": {
+  "result": [
+   {
+    "summaryDetail": {
+     "maxAge": 1,
+     "priceHint": {
+      "raw": 2,
+      "fmt": "2",
+      "longFmt": "2"
+     },
+     "previousClose": {
+      "raw": 103.04,
+      "fmt": "103.04"
+     },
+     "open": {
+      "raw": 103.02,
+      "fmt": "103.02"
+     },
+     "dayLow": {
+      "raw": 102.3,
+      "fmt": "102.30"
+     },
+     "dayHigh": {
+      "raw": 103.08,
+      "fmt": "103.08"
+     },
+     "regularMarketPreviousClose": {
+      "raw": 103.04,
+      "fmt": "103.04"
+     },
+     "regularMarketOpen": {
+      "raw": 103.02,
+      "fmt": "103.02"
+     },
+     "regularMarketDayLow": {
+      "raw": 102.3,
+      "fmt": "102.30"
+     },
+     "regularMarketDayHigh": {
+      "raw": 103.08,
+      "fmt": "103.08"
+     },
+     "dividendRate": {},
+     "dividendYield": {},
+     "exDividendDate": {},
+     "payoutRatio": {},
+     "fiveYearAvgDividendYield": {},
+     "beta": {},
+     "forwardPE": {},
+     "volume": {
+      "raw": 21884288,
+      "fmt": "21.88M",
+      "longFmt": "21,884,288"
+     },
+     "regularMarketVolume": {
+      "raw": 21884288,
+      "fmt": "21.88M",
+      "longFmt": "21,884,288"
+     },
+     "averageVolume": {
+      "raw": 36009291,
+      "fmt": "36.01M",
+      "longFmt": "36,009,291"
+     },
+     "averageVolume10days": {
+      "raw": 30990638,
+      "fmt": "30.99M",
+      "longFmt": "30,990,638"
+     },
+     "averageDailyVolume10Day": {
+      "raw": 30990638,
+      "fmt": "30.99M",
+      "longFmt": "30,990,638"
+     },
+     "bid": {
+      "raw": 0.0,
+      "fmt": "0.00"
+     },
+     "ask": {
+      "raw": 0.0,
+      "fmt": "0.00"
+     },
+     "bidSize": {
+      "raw": 0,
+      "fmt": null,
+      "longFmt": "0"
+     },
+     "askSize": {
+      "raw": 0,
+      "fmt": null,
+      "longFmt": "0"
+     },
+     "marketCap": {},
+     "nonDilutedMarketCap": {},
+     "yield": {},
+     "ytdReturn": {},
+     "qtdReturn": {},
+     "totalAssets": {},
+     "expireDate": {},
+     "strikePrice": {},
+     "openInterest": {},
+     "fiftyTwoWeekLow": {
+      "raw": 99.88,
+      "fmt": "99.88"
+     },
+     "fiftyTwoWeekHigh": {
+      "raw": 148.14,
+      "fmt": "148.14"
+     },
+     "allTimeHigh": {
+      "raw": 148.14,
+      "fmt": "148.14"
+     },
+     "allTimeLow": {
+      "raw": 0.301,
+      "fmt": "0.30"
+     },
+     "fulldayPrice": {
+      "raw": 102.39,
+      "fmt": "102.39"
+     },
+     "fulldayChange": {
+      "raw": -0.6500015,
+      "fmt": "-0.65"
+     },
+     "fulldayChangePercent": {
+      "raw": -0.0063082445,
+      "fmt": "-0.63%"
+     },
+     "priceToSalesTrailing12Months": {},
+     "fiftyDayAverage": {
+      "raw": 110.7906,
+      "fmt": "110.79"
+     },
+     "twoHundredDayAverage": {
+      "raw": 120.1129,
+      "fmt": "120.11"
+     },
+     "trailingAnnualDividendRate": {
+      "raw": 0.0,
+      "fmt": "0.00"
+     },
+     "trailingAnnualDividendYield": {
+      "raw": 0.0,
+      "fmt": "0.00%"
+     },
+     "navPrice": {},
+     "currency": "INR",
+     "fromCurrency": null,
+     "toCurrency": null,
+     "lastMarket": null,
+     "coinMarketCapLink": null,
+     "volume24Hr": {},
+     "volumeAllCurrencies": {},
+     "circulatingSupply": {},
+     "algorithm": null,
+     "maxSupply": {},
+     "totalSupply": {},
+     "startDate": {},
+     "tradeable": false,
+     "fullyDilutedValue": {},
+     "volume24HrMarketCapPercent": {}
+    }
+   }
+  ],
+  "error": null
+ }
+}

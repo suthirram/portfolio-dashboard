@@ -84,7 +84,7 @@ func watchlistController(symbols ...string) (*Controller, context.Context) {
 	for _, symbol := range symbols {
 		known[symbol] = true
 	}
-	controller := &Controller{watchlist: services.NewWatchlistService(&memoryWatchlist{}, noHoldings{}, listedPrices{known}, zap.NewNop())}
+	controller := &Controller{watchlist: services.NewWatchlistService(&memoryWatchlist{}, noHoldings{}, listedPrices{known}, nil, zap.NewNop())}
 	user := &domain.User{ID: primitive.NewObjectID(), Username: "alice", Role: domain.RoleUser}
 	return controller, auth.WithUser(context.Background(), user)
 }

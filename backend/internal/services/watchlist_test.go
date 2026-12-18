@@ -92,7 +92,7 @@ func (p *watchlistPrices) GetForexRate(_ context.Context, from, to string) (floa
 
 func newWatchlistTest(prices *watchlistPrices, holdings ...domain.Holding) (*WatchlistService, *memoryWatchlist) {
 	store := &memoryWatchlist{}
-	return NewWatchlistService(store, fixedHoldings(holdings), prices, zap.NewNop()), store
+	return NewWatchlistService(store, fixedHoldings(holdings), prices, nil, zap.NewNop()), store
 }
 
 func TestWatchlistAdd_StoresNameAndBaselineFromTheQuote(t *testing.T) {
@@ -282,7 +282,7 @@ func TestWatchlistList_UsdListingHeldInEur(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	held := NewWatchlistService(store, fixedHoldings{{Symbol: "AAPL", StocksOwned: 10, AvgCostPrice: 80, Currency: "EUR"}}, prices, zap.NewNop())
+	held := NewWatchlistService(store, fixedHoldings{{Symbol: "AAPL", StocksOwned: 10, AvgCostPrice: 80, Currency: "EUR"}}, prices, nil, zap.NewNop())
 	after, err := held.List(context.Background(), userId)
 	if err != nil {
 		t.Fatal(err)
