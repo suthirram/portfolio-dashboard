@@ -1436,8 +1436,11 @@ type LogoListResponse struct {
 
 // LogoNewSymbol defines model for LogoNewSymbol.
 type LogoNewSymbol struct {
-	Holders int    `json:"holders"`
-	Symbol  string `json:"symbol"`
+	Holders int `json:"holders"`
+
+	// Name Script name most holders gave the symbol; empty when none did
+	Name   string `json:"name"`
+	Symbol string `json:"symbol"`
 }
 
 // LogoPending A user's suggestion awaiting super-admin review

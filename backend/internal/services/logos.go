@@ -135,6 +135,7 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 	// decoded after the decision (a forbidden caller never costs a decode)
 	// and before any write, at most once across retries.
 	var normalized *NormalizedLogo
+	var holderName string
 	var entry LogoEntry
 	err := s.runner.InTransaction(ctx, func(ctx context.Context) error {
 		company, err := s.companyFor(ctx, key)
@@ -158,6 +159,10 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 			}
 			if op == OpSuggest {
 				if err := s.requireHeld(ctx, caller.ID, key); err != nil {
+					return err
+				}
+				holderName, err = s.holdings.SymbolName(ctx, key)
+				if err != nil {
 					return err
 				}
 			}
@@ -196,7 +201,7 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 			entry, err = s.setDecided(ctx, key, current, &mediaId, caller.ID, now)
 			return err
 		case OpSuggest:
-			entry, err = s.suggest(ctx, key, current, domain.PendingLogo{MediaId: mediaId, SubmittedBy: caller.ID, SubmittedAt: now})
+			entry, err = s.suggest(ctx, key, suggestedName(holderName, key), current, domain.PendingLogo{MediaId: mediaId, SubmittedBy: caller.ID, SubmittedAt: now})
 			return err
 		}
 		return ErrLogoForbidden
@@ -248,13 +253,22 @@ func (s *LogoService) requireHeld(ctx context.Context, userId primitive.ObjectID
 	return ErrLogoForbidden
 }
 
+// suggestedName is the name for a company created by a suggestion: the name
+// most holders gave the symbol (the New tab's rule), else the symbol.
+func suggestedName(holderName, symbol string) string {
+	if name := strings.TrimSpace(holderName); name != "" {
+		return name
+	}
+	return symbol
+}
+
 // suggest records pending as key's suggestion, creating the company when
 // the symbol is unknown; a replaced own suggestion drops its old image. A
 // lost race (someone else's suggestion or a decision landed first) is
 // ErrLogoAwaitingReview.
-func (s *LogoService) suggest(ctx context.Context, key string, company *domain.Company, pending domain.PendingLogo) (LogoEntry, error) {
+func (s *LogoService) suggest(ctx context.Context, key, name string, company *domain.Company, pending domain.PendingLogo) (LogoEntry, error) {
 	if company == nil {
-		created := domain.Company{Name: key, Symbols: []string{key}, State: domain.LogoPending, Pending: &pending,
+		created := domain.Company{Name: name, Symbols: []string{key}, State: domain.LogoPending, Pending: &pending,
 			CreatedAt: pending.SubmittedAt, UpdatedAt: pending.SubmittedAt}
 		if err := s.companies.Insert(ctx, &created); err != nil {
 			if errors.Is(err, persistence.ErrDuplicate) {

@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"maps"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -272,19 +273,85 @@ func (s *HoldingStore) MoveAliases(ctx context.Context, userId, holdingId primit
 type SymbolCount struct {
 	Symbol  string `bson:"_id"`
 	Holders int    `bson:"holders"`
+	// Name is the script name most holders typed for the symbol (display
+	// only; lookup stays by symbol). Empty when no holder named it.
+	Name  string       `bson:"-"`
+	Votes []ScriptVote `bson:"scripts"`
+}
+
+// ScriptVote is one holding's script name and its owner.
+type ScriptVote struct {
+	UserId primitive.ObjectID `bson:"user"`
+	Script string             `bson:"script"`
+}
+
+// CommonScript picks the script name to show for a symbol several users
+// named differently: the name most holders typed, compared
+// case-insensitively after trimming, ties broken alphabetically so the
+// choice is stable. A user counts once per name however many holdings of the
+// symbol they have, so duplicates can't outvote other holders. The spelling
+// returned is the first one seen for the winning name.
+func CommonScript(votes []ScriptVote) string {
+	counts := make(map[string]int)
+	spelling := make(map[string]string)
+	counted := make(map[ScriptVote]bool)
+	for _, vote := range votes {
+		trimmed := strings.TrimSpace(vote.Script)
+		if trimmed == "" {
+			continue
+		}
+		key := strings.ToLower(trimmed)
+		if counted[ScriptVote{UserId: vote.UserId, Script: key}] {
+			continue
+		}
+		counted[ScriptVote{UserId: vote.UserId, Script: key}] = true
+		counts[key]++
+		if _, seen := spelling[key]; !seen {
+			spelling[key] = trimmed
+		}
+	}
+	best := ""
+	for key, count := range counts {
+		if best == "" || count > counts[best] || (count == counts[best] && key < best) {
+			best = key
+		}
+	}
+	return spelling[best]
 }
 
 // HeldSymbols lists every symbol any user holds, upper-cased, with its
 // holder count. Unscoped on purpose: only the super admin's Logos page
 // (DD-020 §1.3) calls it, after its role check.
 func (s *HoldingStore) HeldSymbols(ctx context.Context) ([]SymbolCount, error) {
+	return s.heldSymbols(ctx, "")
+}
+
+// SymbolName is the script name to show for symbol (already upper-cased):
+// the name most users who hold it typed, empty when none did. Unscoped like
+// HeldSymbols; LogoService calls it to name a company a suggestion creates,
+// so a suggestion is named by the same rule as the New tab.
+func (s *HoldingStore) SymbolName(ctx context.Context, symbol string) (string, error) {
+	counts, err := s.heldSymbols(ctx, symbol)
+	if err != nil || len(counts) == 0 {
+		return "", err
+	}
+	return counts[0].Name, nil
+}
+
+// heldSymbols groups holdings by normalized symbol; only restricts it to one
+// symbol when non-empty.
+func (s *HoldingStore) heldSymbols(ctx context.Context, only string) ([]SymbolCount, error) {
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
+	symbolFilter := bson.M{"$ne": ""}
+	if only != "" {
+		symbolFilter = bson.M{"$eq": only}
+	}
 	pipeline := mongo.Pipeline{
 		{{Key: "$match", Value: bson.M{"symbol": bson.M{"$nin": bson.A{"", nil}}}}},
-		{{Key: "$group", Value: bson.M{"_id": bson.M{"$toUpper": bson.M{"$trim": bson.M{"input": "$symbol"}}}, "users": bson.M{"$addToSet": "$user_id"}}}},
-		{{Key: "$match", Value: bson.M{"_id": bson.M{"$ne": ""}}}},
-		{{Key: "$project", Value: bson.M{"holders": bson.M{"$size": "$users"}}}},
+		{{Key: "$group", Value: bson.M{"_id": bson.M{"$toUpper": bson.M{"$trim": bson.M{"input": "$symbol"}}}, "users": bson.M{"$addToSet": "$user_id"}, "scripts": bson.M{"$push": bson.M{"user": "$user_id", "script": "$script"}}}}},
+		{{Key: "$match", Value: bson.M{"_id": symbolFilter}}},
+		{{Key: "$project", Value: bson.M{"holders": bson.M{"$size": "$users"}, "scripts": 1}}},
 		{{Key: "$sort", Value: bson.M{"_id": 1}}},
 	}
 	cursor, err := s.col.Aggregate(ctx, pipeline)
@@ -294,6 +361,10 @@ func (s *HoldingStore) HeldSymbols(ctx context.Context) ([]SymbolCount, error) {
 	var out []SymbolCount
 	if err := cursor.All(ctx, &out); err != nil {
 		return nil, err
+	}
+	for index := range out {
+		out[index].Name = CommonScript(out[index].Votes)
+		out[index].Votes = nil
 	}
 	return out, nil
 }
