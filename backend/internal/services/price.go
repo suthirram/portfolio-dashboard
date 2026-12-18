@@ -353,7 +353,7 @@ func (s *PriceService) fetchChart(ctx context.Context, endpoint, symbol string) 
 // GetHistory returns symbol's daily candles for a Yahoo chart range ("1y",
 // "1mo"), oldest first, dates in the exchange's own trading days. Not cached:
 // the backfill and the daily append call it once per symbol.
-func (s *PriceService) GetHistory(ctx context.Context, symbol, rangeParam string) (_ []domain.SymbolPrice, retErr error) {
+func (s *PriceService) GetHistory(ctx context.Context, symbol, rangeParam string) (_ ChartHistory, retErr error) {
 	ctx, span := tracer.Start(ctx, "PriceService.GetHistory")
 	span.SetAttributes(attribute.String("symbol", symbol))
 	defer endSpan(span, &retErr)
@@ -361,7 +361,7 @@ func (s *PriceService) GetHistory(ctx context.Context, symbol, rangeParam string
 		s.baseURL, url.PathEscape(symbol), url.QueryEscape(rangeParam))
 	chart, err := s.fetchChart(ctx, endpoint, symbol)
 	if err != nil {
-		return nil, err
+		return ChartHistory{}, err
 	}
 	return parseChartHistory(symbol, chart), nil
 }
