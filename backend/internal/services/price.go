@@ -26,9 +26,16 @@ type cachedPrice struct {
 	currency           string
 	previousClosePrice *float64
 	schemeCode         *int
+	longName           string
+	dayHigh            *float64
+	dayLow             *float64
+	fiftyTwoWeekHigh   *float64
+	fiftyTwoWeekLow    *float64
 	fetchedAt          time.Time
 }
 
+// Quote is a live price in the listing's own currency. The range fields are
+// pointers: Yahoo omits them for some instruments, and absent is not zero.
 type Quote struct {
 	Price              float64
 	Currency           string
@@ -36,6 +43,10 @@ type Quote struct {
 	InstrumentType     string
 	LongName           string
 	SchemeCode         *int
+	DayHigh            *float64
+	DayLow             *float64
+	FiftyTwoWeekHigh   *float64
+	FiftyTwoWeekLow    *float64
 }
 
 // PriceService fetches live quotes from Yahoo Finance with a TTL cache.
@@ -82,6 +93,10 @@ type yahooChartResp struct {
 				GmtOffset          int64    `json:"gmtoffset"`
 				InstrumentType     string   `json:"instrumentType"`
 				LongName           string   `json:"longName"`
+				DayHigh            *float64 `json:"regularMarketDayHigh"`
+				DayLow             *float64 `json:"regularMarketDayLow"`
+				FiftyTwoWeekHigh   *float64 `json:"fiftyTwoWeekHigh"`
+				FiftyTwoWeekLow    *float64 `json:"fiftyTwoWeekLow"`
 			} `json:"meta"`
 			// Timestamp and Indicators carry daily candles for period queries
 			// (GetDailyCloses); a range=1d quote ignores them.
@@ -117,7 +132,11 @@ func (s *PriceService) GetQuote(ctx context.Context, symbol string) (_ Quote, re
 			zap.String("symbol", symbol),
 			zap.Float64("price", c.price),
 		)
-		return Quote{Price: c.price, Currency: c.currency, PreviousClosePrice: c.previousClosePrice, SchemeCode: c.schemeCode}, nil
+		return Quote{
+			Price: c.price, Currency: c.currency, PreviousClosePrice: c.previousClosePrice, SchemeCode: c.schemeCode,
+			LongName: c.longName, DayHigh: c.dayHigh, DayLow: c.dayLow,
+			FiftyTwoWeekHigh: c.fiftyTwoWeekHigh, FiftyTwoWeekLow: c.fiftyTwoWeekLow,
+		}, nil
 	}
 
 	quote, err := s.fetch(ctx, symbol)
@@ -235,7 +254,12 @@ func (s *PriceService) cacheGet(symbol string) (cachedPrice, bool) {
 func (s *PriceService) cacheSet(symbol string, quote Quote) {
 	s.cacheMu.Lock()
 	defer s.cacheMu.Unlock()
-	s.cache[symbol] = cachedPrice{price: quote.Price, currency: quote.Currency, previousClosePrice: quote.PreviousClosePrice, schemeCode: quote.SchemeCode, fetchedAt: time.Now()}
+	s.cache[symbol] = cachedPrice{
+		price: quote.Price, currency: quote.Currency, previousClosePrice: quote.PreviousClosePrice, schemeCode: quote.SchemeCode,
+		longName: quote.LongName, dayHigh: quote.DayHigh, dayLow: quote.DayLow,
+		fiftyTwoWeekHigh: quote.FiftyTwoWeekHigh, fiftyTwoWeekLow: quote.FiftyTwoWeekLow,
+		fetchedAt: time.Now(),
+	}
 }
 
 func (s *PriceService) fetch(ctx context.Context, symbol string) (_ Quote, retErr error) {
@@ -261,6 +285,10 @@ func (s *PriceService) fetch(ctx context.Context, symbol string) (_ Quote, retEr
 		PreviousClosePrice: previousClose,
 		InstrumentType:     meta.InstrumentType,
 		LongName:           meta.LongName,
+		DayHigh:            meta.DayHigh,
+		DayLow:             meta.DayLow,
+		FiftyTwoWeekHigh:   meta.FiftyTwoWeekHigh,
+		FiftyTwoWeekLow:    meta.FiftyTwoWeekLow,
 	}
 	if meta.InstrumentType == "MUTUALFUND" && s.mfapi != nil && isIndianMF(symbol) {
 		logger := s.log()
