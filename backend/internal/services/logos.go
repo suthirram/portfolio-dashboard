@@ -135,7 +135,7 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 	// decoded after the decision (a forbidden caller never costs a decode)
 	// and before any write, at most once across retries.
 	var normalized *NormalizedLogo
-	var suggesterScript string
+	var holderName string
 	var entry LogoEntry
 	err := s.runner.InTransaction(ctx, func(ctx context.Context) error {
 		company, err := s.companyFor(ctx, key)
@@ -158,7 +158,11 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 				return err
 			}
 			if op == OpSuggest {
-				if suggesterScript, err = s.requireHeld(ctx, caller.ID, key); err != nil {
+				if err := s.requireHeld(ctx, caller.ID, key); err != nil {
+					return err
+				}
+				holderName, err = s.holdings.SymbolName(ctx, key)
+				if err != nil {
 					return err
 				}
 			}
@@ -197,7 +201,7 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 			entry, err = s.setDecided(ctx, key, current, &mediaId, caller.ID, now)
 			return err
 		case OpSuggest:
-			entry, err = s.suggest(ctx, key, suggestedName(suggesterScript, key), current, domain.PendingLogo{MediaId: mediaId, SubmittedBy: caller.ID, SubmittedAt: now})
+			entry, err = s.suggest(ctx, key, suggestedName(holderName, key), current, domain.PendingLogo{MediaId: mediaId, SubmittedBy: caller.ID, SubmittedAt: now})
 			return err
 		}
 		return ErrLogoForbidden
@@ -235,26 +239,24 @@ func (s *LogoService) setDecided(ctx context.Context, key string, company *domai
 }
 
 // requireHeld refuses a suggestion for a symbol userId doesn't hold, so a
-// user can only suggest logos for their own holdings. It returns the script
-// name the user gave that holding, which names a company the suggestion
-// creates.
-func (s *LogoService) requireHeld(ctx context.Context, userId primitive.ObjectID, symbol string) (string, error) {
+// user can only suggest logos for their own holdings.
+func (s *LogoService) requireHeld(ctx context.Context, userId primitive.ObjectID, symbol string) error {
 	held, err := s.holdings.ListByUser(ctx, userId)
 	if err != nil {
-		return "", err
+		return err
 	}
 	for _, holding := range held {
 		if domain.NormalizeSymbol(holding.Symbol) == symbol {
-			return holding.Script, nil
+			return nil
 		}
 	}
-	return "", ErrLogoForbidden
+	return ErrLogoForbidden
 }
 
-// suggestedName is the name for a company created by a suggestion: the
-// suggester's own script name, else the symbol.
-func suggestedName(script, symbol string) string {
-	if name := strings.TrimSpace(script); name != "" {
+// suggestedName is the name for a company created by a suggestion: the name
+// most holders gave the symbol (the New tab's rule), else the symbol.
+func suggestedName(holderName, symbol string) string {
+	if name := strings.TrimSpace(holderName); name != "" {
 		return name
 	}
 	return symbol
