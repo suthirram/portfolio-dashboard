@@ -1,0 +1,201 @@
+{
+ "quoteSummary": {
+  "result": [
+   {
+    "summaryDetail": {
+     "maxAge": 1,
+     "priceHint": {
+      "raw": 2,
+      "fmt": "2",
+      "longFmt": "2"
+     },
+     "previousClose": {
+      "raw": 328.73,
+      "fmt": "328.73"
+     },
+     "open": {
+      "raw": 331.94,
+      "fmt": "331.94"
+     },
+     "dayLow": {
+      "raw": 326.33,
+      "fmt": "326.33"
+     },
+     "dayHigh": {
+      "raw": 338.6,
+      "fmt": "338.60"
+     },
+     "regularMarketPreviousClose": {
+      "raw": 328.73,
+      "fmt": "328.73"
+     },
+     "regularMarketOpen": {
+      "raw": 331.94,
+      "fmt": "331.94"
+     },
+     "regularMarketDayLow": {
+      "raw": 326.33,
+      "fmt": "326.33"
+     },
+     "regularMarketDayHigh": {
+      "raw": 338.6,
+      "fmt": "338.60"
+     },
+     "dividendRate": {
+      "raw": 1.08,
+      "fmt": "1.08"
+     },
+     "dividendYield": {
+      "raw": 0.0033000002,
+      "fmt": "0.33%"
+     },
+     "exDividendDate": {
+      "raw": 1794441600,
+      "fmt": "2026-11-12"
+     },
+     "payoutRatio": {
+      "raw": 0.118,
+      "fmt": "11.80%"
+     },
+     "fiveYearAvgDividendYield": {
+      "raw": 0.46,
+      "fmt": "0.46"
+     },
+     "beta": {
+      "raw": 1.071,
+      "fmt": "1.07"
+     },
+     "trailingPE": {
+      "raw": 37.641426,
+      "fmt": "37.64"
+     },
+     "forwardPE": {
+      "raw": 31.970293,
+      "fmt": "31.97"
+     },
+     "volume": {
+      "raw": 50118745,
+      "fmt": "50.12M",
+      "longFmt": "50,118,745"
+     },
+     "regularMarketVolume": {
+      "raw": 50118745,
+      "fmt": "50.12M",
+      "longFmt": "50,118,745"
+     },
+     "averageVolume": {
+      "raw": 42693530,
+      "fmt": "42.69M",
+      "longFmt": "42,693,530"
+     },
+     "averageVolume10days": {
+      "raw": 42032340,
+      "fmt": "42.03M",
+      "longFmt": "42,032,340"
+     },
+     "averageDailyVolume10Day": {
+      "raw": 42032340,
+      "fmt": "42.03M",
+      "longFmt": "42,032,340"
+     },
+     "bid": {
+      "raw": 326.02,
+      "fmt": "326.02"
+     },
+     "ask": {
+      "raw": 338.01,
+      "fmt": "338.01"
+     },
+     "bidSize": {
+      "raw": 400,
+      "fmt": "400",
+      "longFmt": "400"
+     },
+     "askSize": {
+      "raw": 200,
+      "fmt": "200",
+      "longFmt": "200"
+     },
+     "marketCap": {
+      "raw": 4912168042496,
+      "fmt": "4.91T",
+      "longFmt": "4,912,168,042,496"
+     },
+     "nonDilutedMarketCap": {},
+     "yield": {},
+     "ytdReturn": {},
+     "qtdReturn": {},
+     "totalAssets": {},
+     "expireDate": {},
+     "strikePrice": {},
+     "openInterest": {},
+     "fiftyTwoWeekLow": {
+      "raw": 243.42,
+      "fmt": "243.42"
+     },
+     "fiftyTwoWeekHigh": {
+      "raw": 360.83,
+      "fmt": "360.83"
+     },
+     "allTimeHigh": {
+      "raw": 360.83,
+      "fmt": "360.83"
+     },
+     "allTimeLow": {
+      "raw": 0.049107,
+      "fmt": "0.05"
+     },
+     "fulldayPrice": {
+      "raw": 338.02,
+      "fmt": "338.02"
+     },
+     "fulldayChange": {
+      "raw": 9.289978,
+      "fmt": "9.29"
+     },
+     "fulldayChangePercent": {
+      "raw": 0.028260207,
+      "fmt": "2.83%"
+     },
+     "priceToSalesTrailing12Months": {
+      "raw": 10.258603,
+      "fmt": "10.26"
+     },
+     "fiftyDayAverage": {
+      "raw": 345.5456,
+      "fmt": "345.55"
+     },
+     "twoHundredDayAverage": {
+      "raw": 310.26135,
+      "fmt": "310.26"
+     },
+     "trailingAnnualDividendRate": {
+      "raw": 1.06,
+      "fmt": "1.06"
+     },
+     "trailingAnnualDividendYield": {
+      "raw": 0.0032245305,
+      "fmt": "0.32%"
+     },
+     "navPrice": {},
+     "currency": "USD",
+     "fromCurrency": null,
+     "toCurrency": null,
+     "lastMarket": null,
+     "coinMarketCapLink": null,
+     "volume24Hr": {},
+     "volumeAllCurrencies": {},
+     "circulatingSupply": {},
+     "algorithm": null,
+     "maxSupply": {},
+     "totalSupply": {},
+     "startDate": {},
+     "tradeable": false,
+     "fullyDilutedValue": {},
+     "volume24HrMarketCapPercent": {}
+    }
+   }
+  ],
+  "error": null
+ }
+}

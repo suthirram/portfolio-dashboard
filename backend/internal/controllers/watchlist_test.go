@@ -92,7 +92,7 @@ func watchlistController(symbols ...string) (*Controller, context.Context) {
 	for _, symbol := range symbols {
 		known[symbol] = true
 	}
-	controller := &Controller{watchlist: services.NewWatchlistService(&memoryWatchlist{}, noHoldings{}, listedPrices{known}, zap.NewNop())}
+	controller := &Controller{watchlist: services.NewWatchlistService(&memoryWatchlist{}, noHoldings{}, listedPrices{known}, nil, zap.NewNop())}
 	user := &domain.User{ID: primitive.NewObjectID(), Username: "alice", Role: domain.RoleUser}
 	return controller, auth.WithUser(context.Background(), user)
 }
@@ -192,7 +192,7 @@ func TestWatchlist_RequiresLogin(t *testing.T) {
 // write.
 func TestAddWatchlistSymbol_503WhenCapIndexesMissing(t *testing.T) {
 	store := &memoryWatchlist{indexErr: errors.New("index missing")}
-	controller := &Controller{watchlist: services.NewWatchlistService(store, noHoldings{}, listedPrices{map[string]bool{"TCS.NS": true}}, zap.NewNop())}
+	controller := &Controller{watchlist: services.NewWatchlistService(store, noHoldings{}, listedPrices{map[string]bool{"TCS.NS": true}}, nil, zap.NewNop())}
 	user := &domain.User{ID: primitive.NewObjectID(), Username: "alice", Role: domain.RoleUser}
 	_, err := addSymbol(controller, auth.WithUser(context.Background(), user), "TCS.NS")
 	var httpErr *echo.HTTPError
