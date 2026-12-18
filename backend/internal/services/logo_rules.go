@@ -18,6 +18,28 @@ var (
 	ErrLogoChanged        = errors.New("logo: the company changed since you loaded it; reload and try again")
 )
 
+// symbolsChanged reports whether company's symbols differ from expected, the
+// list the caller saw (order ignored). A missing company has none.
+func symbolsChanged(company *domain.Company, expected []string) bool {
+	var current []string
+	if company != nil {
+		current = company.Symbols
+	}
+	if len(current) != len(expected) {
+		return true
+	}
+	seen := make(map[string]bool, len(current))
+	for _, symbol := range current {
+		seen[symbol] = true
+	}
+	for _, symbol := range expected {
+		if !seen[symbol] {
+			return true
+		}
+	}
+	return false
+}
+
 // LogoAction is what a caller asks for on one symbol.
 type LogoAction int
 

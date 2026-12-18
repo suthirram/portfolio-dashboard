@@ -188,6 +188,7 @@ GET    /api/media/{id}                image/png
 | `media_id` | super admin | approve this pending image |
 | `name` | super admin | rename the company |
 | `symbols` (repeated) | super admin | replace the full symbol list (uppercased, ≥ 1) |
+| `expect_symbols` (repeated) | super admin | with `symbols`: the list the caller saw; a company whose list differs → `409`, so a stale tab never overwrites another link |
 
 `image` and `media_id` are mutually exclusive (`400`). A user sending anything but `image` gets `403`. Response: the symbol's entry (§3.1 shape) plus, for the super admin, the company.
 

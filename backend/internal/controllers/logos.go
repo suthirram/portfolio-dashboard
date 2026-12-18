@@ -32,7 +32,9 @@ type logoUpload struct {
 	hasImage bool
 	name     *string
 	symbols  []string
-	approve  *string // media_id: the pending image the super admin approves
+	// expectSymbols is the list the caller saw before replacing symbols.
+	expectSymbols []string
+	approve       *string // media_id: the pending image the super admin approves
 }
 
 const (
@@ -76,7 +78,7 @@ func readLogoUpload(reader *multipart.Reader) (logoUpload, error) {
 				return upload, services.ErrLogoTooLarge
 			}
 			upload.image, upload.hasImage = data, true
-		case "name", "symbols", "media_id":
+		case "name", "symbols", "expect_symbols", "media_id":
 			value, err := io.ReadAll(io.LimitReader(part, logoTextPartLimit+1))
 			if err != nil {
 				return upload, logoReadError(err)
@@ -90,6 +92,11 @@ func readLogoUpload(reader *multipart.Reader) (logoUpload, error) {
 				upload.name = &text
 			case "media_id":
 				upload.approve = &text
+			case "expect_symbols":
+				if len(upload.expectSymbols) >= logoMaxSymbolParts {
+					return upload, services.ErrLogoInvalid
+				}
+				upload.expectSymbols = append(upload.expectSymbols, text)
 			default:
 				// Only a symbols part adds to the list, so the count is
 				// checked here and field order never matters.
@@ -166,7 +173,8 @@ func (h *Controller) PutLogo(ctx context.Context, request api.PutLogoRequestObje
 	if err != nil {
 		return h.putLogoError(ctx, err)
 	}
-	put := services.LogoPut{Image: upload.image, HasImage: upload.hasImage, Name: upload.name, Symbols: upload.symbols}
+	put := services.LogoPut{Image: upload.image, HasImage: upload.hasImage, Name: upload.name, Symbols: upload.symbols,
+		ExpectSymbols: upload.expectSymbols}
 	if upload.approve != nil {
 		reviewedId, err := primitive.ObjectIDFromHex(*upload.approve)
 		if err != nil {
@@ -255,7 +263,8 @@ func (h *Controller) putLogoError(ctx context.Context, err error) (api.PutLogoRe
 	case errors.Is(err, services.ErrLogoForbidden):
 		return api.PutLogo403JSONResponse{ForbiddenJSONResponse: forbiddenMsg(err.Error())}, nil
 	case errors.Is(err, services.ErrLogoAwaitingReview), errors.Is(err, services.ErrLogoStale),
-		errors.Is(err, services.ErrLogoNotPending), errors.Is(err, persistence.ErrDuplicate):
+		errors.Is(err, services.ErrLogoNotPending), errors.Is(err, services.ErrLogoChanged),
+		errors.Is(err, persistence.ErrDuplicate):
 		return api.PutLogo409JSONResponse{ConflictJSONResponse: api.ConflictJSONResponse{Error: message}}, nil
 	case errors.Is(err, services.ErrLogoTooLarge):
 		return api.PutLogo413JSONResponse{Error: message}, nil

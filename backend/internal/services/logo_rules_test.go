@@ -143,3 +143,27 @@ func TestDroppedMedia(t *testing.T) {
 		t.Errorf("dropped the kept image: %v", got)
 	}
 }
+
+// A link or unlink replaces the whole symbol list, so it is refused when the
+// company's list is no longer the one the caller saw (order doesn't matter).
+func TestSymbolsChanged(t *testing.T) {
+	company := &domain.Company{Symbols: []string{"JPL.NS", "JPL.BO"}}
+	cases := []struct {
+		name     string
+		company  *domain.Company
+		expected []string
+		want     bool
+	}{
+		{"same list", company, []string{"JPL.NS", "JPL.BO"}, false},
+		{"same list reordered", company, []string{"JPL.BO", "JPL.NS"}, false},
+		{"another tab linked a symbol", company, []string{"JPL.NS"}, true},
+		{"another tab unlinked a symbol", company, []string{"JPL.NS", "JPL.BO", "X.NS"}, true},
+		{"different symbol, same length", company, []string{"JPL.NS", "X.NS"}, true},
+		{"company gone", nil, []string{"JPL.NS"}, true},
+	}
+	for _, tc := range cases {
+		if got := symbolsChanged(tc.company, tc.expected); got != tc.want {
+			t.Errorf("%s: symbolsChanged = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
