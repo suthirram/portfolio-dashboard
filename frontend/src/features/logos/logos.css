@@ -68,6 +68,34 @@
 /* Scoped under .logos-actions so it beats the host UI's button colour. */
 .logos-actions .logos-danger { color: var(--red); }
 
+.logos-symbols {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.logos-symbol {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.logos-unlink {
+  background: none;
+  border: 0;
+  padding: 0 2px;
+  font: inherit;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.logos-unlink:hover:not(:disabled) { color: var(--red); }
+
 .logos-form {
   display: flex;
   flex-wrap: wrap;

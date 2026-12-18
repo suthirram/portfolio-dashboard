@@ -20,7 +20,6 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
   const [linkingSymbol, setLinkingSymbol] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const shownTab = useRef<LogoState>('new')
@@ -96,13 +95,13 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
     void run(() => api.putLogo(symbol, form))
   }
 
-  // saveDetails closes the form only once the server accepted it, so a 409
-  // (a symbol linked elsewhere) keeps what was typed.
-  const saveDetails = async (company: LogoCompany, name: string, symbols: string[]) => {
+  // unlink takes one symbol off a company that has several (one PUT of the
+  // remaining list); the symbol goes back to New with letters. A company's
+  // symbols are otherwise fixed: they are added from the New tab.
+  const unlink = (company: LogoCompany, symbol: string) => {
     const form = new FormData()
-    form.append('name', name)
-    symbols.forEach(symbol => form.append('symbols', symbol))
-    if (await run(() => api.putLogo(company.symbols[0], form))) setEditingId(null)
+    for (const linked of company.symbols.filter(other => other !== symbol)) form.append('symbols', linked)
+    void run(() => api.putLogo(company.symbols[0], form))
   }
 
   // linkSymbol adds a New symbol to an existing company (one PUT of that
@@ -134,7 +133,6 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
   }
 
   const selectTab = (state: LogoState) => {
-    setEditingId(null)
     setLinkingSymbol(null)
     setConfirmDeleteId(null)
     setCompanies([])
@@ -159,14 +157,12 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
       {loading ? <p className="logos-empty">Loading…</p> : tab === 'new' ? (
         newSymbols.length === 0 ? <p className="logos-empty">Every held symbol has a logo decision.</p> : (
           <table className="logos-table">
-            <thead><tr><th scope="col">Company</th><th scope="col">Holders</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th scope="col">Company</th><th scope="col">Symbol</th><th scope="col">Holders</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {newSymbols.map(row => (
                 <tr key={row.symbol}>
-                  <td>
-                    <span className="logos-who"><StockTile symbol={row.symbol} />{row.name ? <b>{row.name}</b> : row.symbol}</span>
-                    {row.name && <div className="logos-meta">{row.symbol}</div>}
-                  </td>
+                  <td><span className="logos-who"><StockTile symbol={row.symbol} /><b>{row.name || row.symbol}</b></span></td>
+                  <td>{row.symbol}</td>
                   <td>{row.holders}</td>
                   <td>
                     {linkingSymbol === row.symbol
@@ -199,17 +195,24 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
                     <div className="logos-meta">Suggested by {cachedUserName(company.pending.submitted_by) ?? company.pending.submitted_by} on {new Date(company.pending.submitted_at).toLocaleDateString()}</div>
                   )}
                 </td>
-                <td>{editingId === company.id
-                  ? <DetailsForm company={company} buttonClass={buttonClass} busy={busy}
-                      onSave={(name, symbols) => saveDetails(company, name, symbols)} onCancel={() => setEditingId(null)} />
-                  : company.symbols.join(' · ')}</td>
+                <td>
+                  <span className="logos-symbols">
+                    {company.symbols.map(symbol => (
+                      <span key={symbol} className="logos-symbol">
+                        {symbol}
+                        {company.symbols.length > 1 && tab !== 'pending' && (
+                          <button type="button" className="logos-unlink" disabled={busy} aria-label={`Unlink ${symbol}`} onClick={() => unlink(company, symbol)}>×</button>
+                        )}
+                      </span>
+                    ))}
+                  </span>
+                </td>
                 <td>
                   <span className="logos-actions">
                     {tab === 'pending' && <button type="button" className={buttonClass} disabled={busy} onClick={() => approve(company)}>Approve</button>}
                     <button type="button" className={buttonClass} disabled={busy} onClick={() => chooseImage(company.symbols[0])}>
                       {tab === 'pending' ? 'Replace' : tab === 'decided' ? 'Change logo' : 'Add logo'}
                     </button>
-                    {tab !== 'pending' && <button type="button" className={buttonClass} disabled={busy} onClick={() => setEditingId(company.id)}>Edit</button>}
                     <button type="button" className={`${buttonClass} logos-danger`} disabled={busy} onClick={() => remove(company)}>
                       {tab === 'pending' ? 'Reject' : tab === 'decided' ? 'Remove logo' : confirmDeleteId === company.id ? 'Confirm delete' : 'Delete company'}
                     </button>
@@ -221,26 +224,6 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
         </table>
       )}
     </div>
-  )
-}
-
-function DetailsForm({ company, buttonClass, busy, onSave, onCancel }: {
-  company: LogoCompany
-  buttonClass: string
-  busy: boolean
-  onSave: (name: string, symbols: string[]) => void
-  onCancel: () => void
-}) {
-  const [name, setName] = useState(company.name)
-  const [symbols, setSymbols] = useState(company.symbols.join(', '))
-  const submit = () => onSave(name, symbols.split(',').map(symbol => symbol.trim()).filter(Boolean))
-  return (
-    <form className="logos-form" onSubmit={e => { e.preventDefault(); submit() }}>
-      <input aria-label="Company name" value={name} onChange={e => setName(e.target.value)} />
-      <input aria-label="Symbols, comma separated" value={symbols} onChange={e => setSymbols(e.target.value)} />
-      <button type="submit" className={buttonClass} disabled={busy}>Save</button>
-      <button type="button" className={buttonClass} onClick={onCancel}>Cancel</button>
-    </form>
   )
 }
 

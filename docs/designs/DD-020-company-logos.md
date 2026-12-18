@@ -286,10 +286,12 @@ The logo uploads on its own button, independent of the holding Save, so it never
 
 | Tab | Row | Actions |
 |---|---|---|
-| New | symbol, holders, letter tile | Upload logo · Link to company |
-| Pending | suggestion vs letters, submitter, date | Approve · Replace · Reject |
-| Decided | logo, name, symbols | Edit (name / symbols / logo) · Remove logo |
-| Removed | letters, name, symbols | Add logo · Delete company |
+| New | company (letter tile + name), symbol, holders | Upload logo · Link to company |
+| Pending | suggestion vs letters, company, submitter, date | Approve · Replace · Reject |
+| Decided | logo, company, symbols (× unlinks one when there are several) | Change logo · Remove logo |
+| Removed | letters, company, symbols (× as above) | Add logo · Delete company |
+
+Name and symbols are read-only on the page: the name is derived from the holders' script names, and symbols are added only by **Link to company** on New (or removed with ×). The API's `PUT name / symbols` stays for those two uses; the page has no free-text rename or symbol editor.
 
 ## 7. Edge cases
 
