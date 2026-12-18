@@ -35,6 +35,8 @@ tags:
     description: Per-holding trade ledger; holdings' positions are derived from it
   - name: Gold
     description: Physical gold tracking — purchases, daily prices, metrics (gold-enabled users only)
+  - name: Watchlist
+    description: Per-user watched symbols with live market data (hard cap of 50)
   - name: Branding
     description: Deployment-wide visual branding settings
   - name: Dividends
@@ -167,6 +169,10 @@ paths:
     $ref: "./gold/gold.yaml#/missing_dates"
   /gold/metrics:
     $ref: "./gold/gold.yaml#/metrics"
+  /watchlist:
+    $ref: "./watchlist/watchlist.yaml#/watchlist"
+  /watchlist/{symbol}:
+    $ref: "./watchlist/watchlist.yaml#/symbol"
   /admin/users/{id}/holdings:
     $ref: "./admin/admin.yaml#/users_id_holdings"
   /admin/users/{id}/holdings/{holdingId}:

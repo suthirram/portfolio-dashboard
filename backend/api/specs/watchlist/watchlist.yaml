@@ -1,0 +1,61 @@
+watchlist:
+  get:
+    tags: [Watchlist]
+    summary: The caller's watchlist with live market data
+    description: >
+      Private to the caller. Each row carries live market fields in the
+      symbol's listing currency; a symbol the caller also holds adds quantity,
+      average cost and unrealised P&L in the holding's currency.
+    operationId: listWatchlist
+    responses:
+      "200":
+        description: The caller's watchlist
+        content:
+          application/json:
+            schema:
+              $ref: "../portfolio-api.yaml#/components/schemas/WatchlistList"
+      "401":
+        $ref: "../portfolio-api.yaml#/components/responses/Unauthorized"
+  post:
+    tags: [Watchlist]
+    summary: Add a symbol to the caller's watchlist (hard cap of 50)
+    operationId: addWatchlistSymbol
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../portfolio-api.yaml#/components/schemas/AddWatchlistRequest"
+    responses:
+      "201":
+        description: Added
+        content:
+          application/json:
+            schema:
+              $ref: "../portfolio-api.yaml#/components/schemas/WatchlistItem"
+      "400":
+        $ref: "../portfolio-api.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../portfolio-api.yaml#/components/responses/Unauthorized"
+      "409":
+        $ref: "../portfolio-api.yaml#/components/responses/Conflict"
+
+symbol:
+  parameters:
+    - name: symbol
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Yahoo Finance ticker (e.g. TCS.NS, AAPL)
+  delete:
+    tags: [Watchlist]
+    summary: Remove a symbol from the caller's watchlist
+    operationId: removeWatchlistSymbol
+    responses:
+      "204":
+        description: Removed; its place in the list is free again
+      "401":
+        $ref: "../portfolio-api.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../portfolio-api.yaml#/components/responses/NotFound"

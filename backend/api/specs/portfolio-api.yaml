@@ -1052,6 +1052,89 @@ components:
         error:
           type: string
 
+    # ---- /api/watchlist (PRD-021 / DD-021) ----
+    AddWatchlistRequest:
+      type: object
+      required: [symbol]
+      properties:
+        symbol:
+          type: string
+          description: Yahoo Finance ticker; trimmed and upper-cased
+          example: TCS.NS
+    WatchlistItem:
+      type: object
+      required: [symbol, name, held]
+      properties:
+        symbol:
+          type: string
+        name:
+          type: string
+          description: Yahoo long name at add time (the symbol when Yahoo has none)
+        currency:
+          type: string
+          description: Listing currency of every market field below
+        price:
+          type: number
+          format: double
+        previous_close:
+          type: number
+          format: double
+        day_change_pct:
+          type: number
+          format: double
+        day_high:
+          type: number
+          format: double
+        day_low:
+          type: number
+          format: double
+        fifty_two_week_high:
+          type: number
+          format: double
+        fifty_two_week_low:
+          type: number
+          format: double
+        price_error:
+          type: boolean
+          description: True when the live price lookup failed; market fields are then absent
+        added_price:
+          type: number
+          format: double
+          description: Raw listing price when the symbol was added; absent on older entries
+        added_currency:
+          type: string
+        change_since_added_pct:
+          type: number
+          format: double
+          description: Raw price now vs added_price, both in the listing currency; absent when unknown
+        held:
+          type: boolean
+          description: True when the caller holds a positive quantity of the symbol
+        quantity:
+          type: number
+          format: double
+        avg_cost_price:
+          type: number
+          format: double
+          description: Quantity-weighted average cost, in holding_currency
+        holding_currency:
+          type: string
+        unrealised_pnl_pct:
+          type: number
+          format: double
+          description: Absent for a zero-cost position
+    WatchlistList:
+      type: object
+      required: [items, limit]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WatchlistItem"
+        limit:
+          type: integer
+          description: The hard cap on one user's watchlist
+
     # ---- /api/recap ----
     RecapResponse:
       type: object

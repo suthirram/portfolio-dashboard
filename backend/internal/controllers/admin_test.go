@@ -296,6 +296,7 @@ func TestAdminDeleteUser_RemovesUserHoldingsSessions(t *testing.T) {
 			mtest.CreateCursorResponse(0, usersNS(mt), mtest.FirstBatch, target),
 			mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 5}),   // holdings
 			mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 8}),   // transactions
+			mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 4}),   // watchlist
 			mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 300}), // history rows
 			mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 300}), // overall days
 			mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 2}),   // sessions
@@ -320,7 +321,7 @@ func TestAdminDeleteUser_RemovesUserHoldingsSessions(t *testing.T) {
 				deleted = append(deleted, e.Command.Lookup("delete").StringValue())
 			}
 		}
-		want := []string{"holdings", "transactions", "portfolio_snapshots", "portfolio_overall", "sessions", "users"}
+		want := []string{"holdings", "transactions", "watchlist", "portfolio_snapshots", "portfolio_overall", "sessions", "users"}
 		if strings.Join(deleted, ",") != strings.Join(want, ",") {
 			t.Errorf("deleted collections = %v; want %v — nothing of the portfolio may outlive the account, which goes last", deleted, want)
 		}
