@@ -1,10 +1,14 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"testing"
 
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo/integration/mtest"
+	"go.uber.org/zap"
 
 	"portfolio-dashboard/internal/domain"
 	"portfolio-dashboard/internal/persistence"
@@ -166,4 +170,73 @@ func TestSymbolsChanged(t *testing.T) {
 			t.Errorf("%s: symbolsChanged = %v, want %v", tc.name, got, tc.want)
 		}
 	}
+}
+
+// The New tab is the union of held and watched symbols (PRD-021): a symbol
+// only watched appears, one both held and watched appears once with its
+// counts added, and a watched symbol with a decided logo is still excluded.
+func TestMergeSymbolCounts_WatchedSymbolsReachTheNewTab(t *testing.T) {
+	held := []persistence.SymbolCount{{Symbol: "TCS.NS", Holders: 2, Name: "TCS"}, {Symbol: "UNNAMED.NS", Holders: 1}}
+	watched := []persistence.SymbolCount{
+		{Symbol: "AAPL", Holders: 3, Name: "Apple Inc."},
+		{Symbol: "TCS.NS", Holders: 1, Name: "Tata Consultancy Services Limited"},
+		{Symbol: "UNNAMED.NS", Holders: 1, Name: "Unnamed Industries"},
+		{Symbol: "DONE.NS", Holders: 1, Name: "Done Ltd"},
+	}
+	merged := mergeSymbolCounts(held, watched)
+	bySymbol := map[string]persistence.SymbolCount{}
+	for _, count := range merged {
+		bySymbol[count.Symbol] = count
+	}
+	if len(merged) != 4 {
+		t.Fatalf("merged = %+v, want 4 distinct symbols", merged)
+	}
+	if got := bySymbol["AAPL"]; got.Holders != 3 || got.Name != "Apple Inc." {
+		t.Errorf("watched-only AAPL = %+v", got)
+	}
+	if got := bySymbol["TCS.NS"]; got.Holders != 3 || got.Name != "TCS" {
+		t.Errorf("held and watched TCS.NS = %+v, want counts added and the holders' name", got)
+	}
+	if got := bySymbol["UNNAMED.NS"]; got.Name != "Unnamed Industries" {
+		t.Errorf("name = %q, want the watchlist name when no holder typed one", got.Name)
+	}
+	for index := 1; index < len(merged); index++ {
+		if merged[index-1].Symbol > merged[index].Symbol {
+			t.Errorf("not sorted by symbol: %+v", merged)
+		}
+	}
+
+	decided := []domain.Company{{Symbols: []string{"DONE.NS"}, State: domain.LogoDecided}}
+	for _, count := range newSymbols(merged, decided) {
+		if count.Symbol == "DONE.NS" {
+			t.Error("a watched symbol with a decided logo must not be on the New tab")
+		}
+	}
+}
+
+// Through List(DisplayNew): a symbol that is only watched reaches the admin's
+// New tab, with the watcher count and the watchlist name. Fails if List stops
+// reading the watchlist.
+func TestLogoList_NewTabIncludesWatchedOnlySymbols(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("watched only", func(mt *mtest.T) {
+		mt.AddMockResponses(
+			mtest.CreateCursorResponse(0, "portfolio.holdings", mtest.FirstBatch), // nobody holds anything
+			mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch,
+				bson.D{{Key: "_id", Value: "AAPL"}, {Key: "watchers", Value: int32(1)}, {Key: "name", Value: "Apple Inc."}}),
+			mtest.CreateCursorResponse(0, "portfolio.companies", mtest.FirstBatch), // no company decided
+		)
+		store := persistence.New(mt.DB)
+		service := NewLogoService(store.Companies, store.Media, store.Holdings, store.Watchlist, store, zap.NewNop())
+		superAdmin := &domain.User{ID: primitive.NewObjectID(), Role: domain.RoleSuperAdmin}
+
+		listing, err := service.List(context.Background(), superAdmin, domain.DisplayNew)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(listing.NewSymbols) != 1 || listing.NewSymbols[0].Symbol != "AAPL" ||
+			listing.NewSymbols[0].Holders != 1 || listing.NewSymbols[0].Name != "Apple Inc." {
+			t.Errorf("NewSymbols = %+v, want the watched-only AAPL with its watchlist name", listing.NewSymbols)
+		}
+	})
 }

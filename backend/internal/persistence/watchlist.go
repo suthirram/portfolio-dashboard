@@ -128,3 +128,56 @@ func (s *WatchlistStore) VerifyIndexes(ctx context.Context) error {
 	}
 	return nil
 }
+
+// WatchedSymbols lists every symbol any user watches with its watcher count
+// (in SymbolCount.Holders) and a display name taken from an entry. Unscoped
+// on purpose, like HoldingStore.HeldSymbols: only the super admin's Logos page
+// calls it, after its role check, so watched symbols reach the New tab without
+// a suggestion (PRD-021).
+func (s *WatchlistStore) WatchedSymbols(ctx context.Context) ([]SymbolCount, error) {
+	return s.watchedSymbols(ctx, "")
+}
+
+// SymbolName is the name a watcher's entry carries for symbol (upper-case),
+// empty when nobody watches it; the fallback when no holder named the symbol.
+func (s *WatchlistStore) SymbolName(ctx context.Context, symbol string) (string, error) {
+	counts, err := s.watchedSymbols(ctx, symbol)
+	if err != nil || len(counts) == 0 {
+		return "", err
+	}
+	return counts[0].Name, nil
+}
+
+func (s *WatchlistStore) watchedSymbols(ctx context.Context, only string) ([]SymbolCount, error) {
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	pipeline := mongo.Pipeline{}
+	if only != "" {
+		pipeline = append(pipeline, bson.D{{Key: "$match", Value: bson.M{"symbol": only}}})
+	}
+	// Oldest entry first, ties by id, so $first is the same name on every read:
+	// the New tab (all symbols) and a company created for one symbol must agree
+	// even when two watchers stored different names.
+	pipeline = append(pipeline,
+		bson.D{{Key: "$sort", Value: bson.D{{Key: "created_at", Value: 1}, {Key: "_id", Value: 1}}}},
+		bson.D{{Key: "$group", Value: bson.M{"_id": "$symbol", "watchers": bson.M{"$sum": 1}, "name": bson.M{"$first": "$name"}}}},
+		bson.D{{Key: "$sort", Value: bson.M{"_id": 1}}},
+	)
+	cursor, err := s.col.Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		Symbol   string `bson:"_id"`
+		Watchers int    `bson:"watchers"`
+		Name     string `bson:"name"`
+	}
+	if err := cursor.All(ctx, &rows); err != nil {
+		return nil, err
+	}
+	out := make([]SymbolCount, len(rows))
+	for index, row := range rows {
+		out[index] = SymbolCount{Symbol: row.Symbol, Holders: row.Watchers, Name: row.Name}
+	}
+	return out, nil
+}

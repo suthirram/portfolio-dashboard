@@ -1442,9 +1442,10 @@ type LogoListResponse struct {
 
 // LogoNewSymbol defines model for LogoNewSymbol.
 type LogoNewSymbol struct {
+	// Holders Holders plus watchers, summed. A user who both holds and watches the symbol counts twice.
 	Holders int `json:"holders"`
 
-	// Name Script name most holders gave the symbol; empty when none did
+	// Name Script name most holders gave the symbol; else the name on the oldest watchlist entry; empty only when neither exists
 	Name   string `json:"name"`
 	Symbol string `json:"symbol"`
 }

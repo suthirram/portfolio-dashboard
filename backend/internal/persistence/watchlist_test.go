@@ -130,3 +130,75 @@ func TestWatchlistDeleteByUser_IsScopedToTheUser(t *testing.T) {
 		}
 	})
 }
+
+// The Logos New tab reads the watched union: one row per symbol with the
+// watcher count and a name taken from an entry.
+func TestWatchlistWatchedSymbols_GroupsBySymbol(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("grouped", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch,
+			bson.D{{Key: "_id", Value: "AAPL"}, {Key: "watchers", Value: int32(3)}, {Key: "name", Value: "Apple Inc."}},
+			bson.D{{Key: "_id", Value: "TCS.NS"}, {Key: "watchers", Value: int32(1)}, {Key: "name", Value: "TCS"}}))
+		got, err := New(mt.DB).Watchlist.WatchedSymbols(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 || got[0].Symbol != "AAPL" || got[0].Holders != 3 || got[0].Name != "Apple Inc." {
+			t.Errorf("WatchedSymbols = %+v", got)
+		}
+	})
+}
+
+// A symbol nobody watches has no name: the caller falls back to the symbol.
+func TestWatchlistSymbolName_EmptyWhenNobodyWatches(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("none", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch))
+		name, err := New(mt.DB).Watchlist.SymbolName(context.Background(), "NOBODY")
+		if err != nil || name != "" {
+			t.Fatalf("SymbolName = %q, %v, want empty", name, err)
+		}
+	})
+}
+
+// pipelineStages returns the aggregate stage names of the started command.
+func pipelineStages(t *testing.T, mt *mtest.T) []string {
+	t.Helper()
+	var names []string
+	stages, err := mt.GetStartedEvent().Command.Lookup("pipeline").Array().Values()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stage := range stages {
+		elements, _ := stage.Document().Elements()
+		names = append(names, elements[0].Key())
+	}
+	return names
+}
+
+// Two watchers can store different names for one symbol. The New tab reads all
+// symbols and company creation reads one; both must pick the same entry, so
+// the oldest entry (ties by id) is ordered ahead of the $first in each.
+func TestWatchlistNameSelection_IsDeterministicForBothReads(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("all symbols", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch))
+		if _, err := New(mt.DB).Watchlist.WatchedSymbols(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		stages := pipelineStages(t, mt)
+		if len(stages) < 2 || stages[0] != "$sort" || stages[1] != "$group" {
+			t.Errorf("all-symbols stages = %v, want a $sort before the $group", stages)
+		}
+	})
+	mt.Run("one symbol", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch))
+		if _, err := New(mt.DB).Watchlist.SymbolName(context.Background(), "AAPL"); err != nil {
+			t.Fatal(err)
+		}
+		stages := pipelineStages(t, mt)
+		if len(stages) < 3 || stages[0] != "$match" || stages[1] != "$sort" || stages[2] != "$group" {
+			t.Errorf("one-symbol stages = %v, want $match, $sort, $group", stages)
+		}
+	})
+}

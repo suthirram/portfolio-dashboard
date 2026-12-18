@@ -1735,9 +1735,10 @@ components:
           type: string
         holders:
           type: integer
+          description: Holders plus watchers, summed. A user who both holds and watches the symbol counts twice.
         name:
           type: string
-          description: Script name most holders gave the symbol; empty when none did
+          description: Script name most holders gave the symbol; else the name on the oldest watchlist entry; empty only when neither exists
     LogoListResponse:
       type: object
       properties:
