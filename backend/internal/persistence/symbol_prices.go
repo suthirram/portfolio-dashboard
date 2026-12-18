@@ -117,6 +117,22 @@ func (s *SymbolPriceStore) SetCompleteThrough(ctx context.Context, symbol string
 	return err
 }
 
+// AdvanceCompleteThrough moves the marker from one expected date to another and
+// reports whether it did. The update matches the date the caller read, so a
+// decision computed from a stale read (another run flagged a split or moved
+// the marker meanwhile) is rejected instead of undoing it.
+func (s *SymbolPriceStore) AdvanceCompleteThrough(ctx context.Context, symbol string, from, to time.Time) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	result, err := s.history.UpdateOne(ctx,
+		bson.M{"symbol": symbol, "complete_through": from},
+		bson.M{"$set": bson.M{"complete_through": to}})
+	if err != nil {
+		return false, err
+	}
+	return result.MatchedCount > 0, nil
+}
+
 // UnsetCompleteThrough clears the marker, so the symbol needs repair again.
 func (s *SymbolPriceStore) UnsetCompleteThrough(ctx context.Context, symbol string) error {
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)

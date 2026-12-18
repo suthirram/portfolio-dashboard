@@ -222,3 +222,34 @@ func TestSymbolPrices_EmptyReadsAreNotErrors(t *testing.T) {
 		}
 	})
 }
+
+// A candle's currency is stored with it, and the marker moves only from the
+// date the caller read: a stale advance matches nothing.
+func TestSymbolPrices_CurrencyRoundTripAndConditionalAdvance(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("currency stored", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 1}))
+		err := New(mt.DB).SymbolPrices.Upsert(context.Background(), []domain.SymbolPrice{
+			{Symbol: "TCS.NS", Date: time.Now().UTC().Truncate(24 * time.Hour), Currency: "INR", Close: 1, High: 1, Low: 1},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		updates, _ := mt.GetStartedEvent().Command.Lookup("updates").Array().Values()
+		set := updates[0].Document().Lookup("u").Document().Lookup("$set").Document()
+		if currency, _ := set.Lookup("currency").StringValueOK(); currency != "INR" {
+			t.Errorf("stored currency = %q, want INR: %v", currency, set)
+		}
+	})
+	mt.Run("stale advance matches nothing", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 0}, bson.E{Key: "nModified", Value: 0}))
+		moved, err := New(mt.DB).SymbolPrices.AdvanceCompleteThrough(context.Background(), "TCS.NS", time.Now().UTC(), time.Now().UTC())
+		if err != nil || moved {
+			t.Fatalf("AdvanceCompleteThrough = %v, %v, want false (nothing matched)", moved, err)
+		}
+		filter := mt.GetStartedEvent().Command.Lookup("updates").Array().Index(0).Value().Document().Lookup("q").Document()
+		if _, ok := filter.Lookup("complete_through").TimeOK(); !ok {
+			t.Errorf("advance filter = %v, want it to match the date the caller read", filter)
+		}
+	})
+}

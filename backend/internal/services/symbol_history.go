@@ -9,6 +9,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.uber.org/zap"
+	"golang.org/x/sync/singleflight"
 
 	"portfolio-dashboard/internal/domain"
 	"portfolio-dashboard/internal/logging"
@@ -32,13 +33,22 @@ type symbolPriceStore interface {
 	Range(ctx context.Context, symbol string, from, to time.Time) ([]domain.SymbolPrice, error)
 	CompleteThrough(ctx context.Context, symbol string) (time.Time, bool, error)
 	SetCompleteThrough(ctx context.Context, symbol string, date time.Time) error
+	AdvanceCompleteThrough(ctx context.Context, symbol string, from, to time.Time) (bool, error)
 	UnsetCompleteThrough(ctx context.Context, symbol string) error
 }
 
+// ChartHistory is one chart fetch: the usable candles, oldest first, and the
+// trading days Yahoo listed without a close. A skipped day is kept so the
+// completeness marker is never advanced across a day we hold no row for.
+type ChartHistory struct {
+	Prices  []domain.SymbolPrice
+	Skipped []time.Time
+}
+
 // ChartHistoryFetcher returns a symbol's daily candles for a Yahoo chart range
-// ("1y", "1mo"), oldest first. *PriceService implements it.
+// ("1y", "1mo"). *PriceService implements it.
 type ChartHistoryFetcher interface {
-	GetHistory(ctx context.Context, symbol, rangeParam string) ([]domain.SymbolPrice, error)
+	GetHistory(ctx context.Context, symbol, rangeParam string) (ChartHistory, error)
 }
 
 // watchedSymbolLister lists the distinct symbols anyone watches.
@@ -62,6 +72,8 @@ type SymbolHistoryService struct {
 	watched watchedSymbolLister
 	logger  *zap.Logger
 	now     func() time.Time
+	// flights collapses concurrent backfills of one symbol in this process.
+	flights singleflight.Group
 }
 
 // NewSymbolHistoryService wires a SymbolHistoryService.
@@ -86,10 +98,20 @@ func (s *SymbolHistoryService) EnsureBackfill(ctx context.Context, symbol string
 	}
 }
 
+// ensureBackfill is the backfill with its error. Two callers racing on one
+// symbol share a single fetch; across processes the repeat is harmless (the
+// upsert is idempotent) and only costs a request.
 func (s *SymbolHistoryService) ensureBackfill(ctx context.Context, symbol string) (retErr error) {
 	ctx, span := tracer.Start(ctx, "SymbolHistoryService.EnsureBackfill")
 	span.SetAttributes(attribute.String("symbol", symbol))
 	defer endSpan(span, &retErr)
+	_, err, _ := s.flights.Do("backfill:"+symbol, func() (any, error) {
+		return nil, s.backfill(ctx, symbol)
+	})
+	return err
+}
+
+func (s *SymbolHistoryService) backfill(ctx context.Context, symbol string) error {
 	completeThrough, _, err := s.store.CompleteThrough(ctx, symbol)
 	if err != nil {
 		return err
@@ -100,10 +122,11 @@ func (s *SymbolHistoryService) ensureBackfill(ctx context.Context, symbol string
 	}
 	fetchCtx, cancel := context.WithTimeout(ctx, symbolHistoryFetchTimeout)
 	defer cancel()
-	prices, err := s.charts.GetHistory(fetchCtx, symbol, "1y")
+	history, err := s.charts.GetHistory(fetchCtx, symbol, "1y")
 	if err != nil {
 		return err
 	}
+	prices := history.Prices
 	if len(prices) == 0 {
 		return errors.New("no history returned")
 	}
@@ -113,7 +136,54 @@ func (s *SymbolHistoryService) ensureBackfill(ctx context.Context, symbol string
 	if err := s.store.Upsert(ctx, prices); err != nil {
 		return err
 	}
-	return s.store.SetCompleteThrough(ctx, symbol, prices[len(prices)-1].Date)
+	cutoff, hasGap, err := s.gapCutoff(ctx, symbol, history.Skipped)
+	if err != nil {
+		return err
+	}
+	// The marker stops before the first day we hold no candle for, so a day
+	// Yahoo listed without a close is never certified as complete.
+	var through time.Time
+	for _, price := range prices {
+		if (!hasGap || price.Date.Before(cutoff)) && price.Date.After(through) {
+			through = price.Date
+		}
+	}
+	if through.IsZero() {
+		return errors.New("history has a gap before its first candle")
+	}
+	return s.store.SetCompleteThrough(ctx, symbol, through)
+}
+
+// gapCutoff is the earliest skipped day for which no valid candle is stored;
+// ok is false when every skipped day is covered (or there are none).
+func (s *SymbolHistoryService) gapCutoff(ctx context.Context, symbol string, skipped []time.Time) (time.Time, bool, error) {
+	if len(skipped) == 0 {
+		return time.Time{}, false, nil
+	}
+	first, last := skipped[0], skipped[0]
+	for _, date := range skipped {
+		if date.Before(first) {
+			first = date
+		}
+		if date.After(last) {
+			last = date
+		}
+	}
+	stored, err := s.store.Range(ctx, symbol, first, last)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	have := make(map[string]bool, len(stored))
+	for _, price := range stored {
+		have[price.Date.Format("2006-01-02")] = true
+	}
+	var cutoff time.Time
+	for _, date := range skipped {
+		if !have[date.Format("2006-01-02")] && (cutoff.IsZero() || date.Before(cutoff)) {
+			cutoff = date
+		}
+	}
+	return cutoff, !cutoff.IsZero(), nil
 }
 
 // AppendToday stores the recent candles of every watched symbol (one chart
@@ -159,10 +229,11 @@ func (s *SymbolHistoryService) AppendToday(ctx context.Context, dryRun bool) (_ 
 func (s *SymbolHistoryService) appendOne(ctx context.Context, symbol string) error {
 	fetchCtx, cancel := context.WithTimeout(ctx, symbolHistoryFetchTimeout)
 	defer cancel()
-	fetched, err := s.charts.GetHistory(fetchCtx, symbol, "1mo")
+	history, err := s.charts.GetHistory(fetchCtx, symbol, "1mo")
 	if err != nil {
 		return err
 	}
+	fetched := history.Prices
 	if len(fetched) == 0 {
 		return errors.New("no candles returned")
 	}
@@ -173,7 +244,9 @@ func (s *SymbolHistoryService) appendOne(ctx context.Context, symbol string) err
 	if err != nil {
 		return err
 	}
-	split := splitSuspected(closesByDate(stored), closesByDate(fetched))
+	// A close on another scale (split) or in another currency (relisting) means
+	// the stored rows no longer match the fetched series.
+	split := splitSuspected(closesByDate(stored), closesByDate(fetched)) || currencyChanged(stored, fetched)
 	if split {
 		// Flag the repair BEFORE any stored candle is overwritten: if the job
 		// dies after the upsert, the old marker would otherwise survive, the
@@ -189,29 +262,39 @@ func (s *SymbolHistoryService) appendOne(ctx context.Context, symbol string) err
 		return err
 	}
 	if !split {
-		if err := s.advance(ctx, symbol, fetched); err != nil {
+		if err := s.advance(ctx, symbol, fetched, history.Skipped); err != nil {
 			return err
 		}
 	}
-	s.EnsureBackfill(ctx, symbol)
-	return nil
+	// A failed repair counts against this symbol in the job report.
+	return s.ensureBackfill(ctx, symbol)
 }
 
 // advance moves complete_through to the newest fetched date when the window
 // overlaps known-complete history; otherwise the gap stays flagged.
-func (s *SymbolHistoryService) advance(ctx context.Context, symbol string, fetched []domain.SymbolPrice) error {
+func (s *SymbolHistoryService) advance(ctx context.Context, symbol string, fetched []domain.SymbolPrice, skipped []time.Time) error {
 	current, _, err := s.store.CompleteThrough(ctx, symbol)
 	if err != nil {
 		return err
 	}
-	dates := make([]time.Time, len(fetched))
+	cutoff, hasGap, err := s.gapCutoff(ctx, symbol, skipped)
+	if err != nil {
+		return err
+	}
+	dates := make([]time.Time, 0, len(fetched))
 	for index := range fetched {
-		dates[index] = fetched[index].Date
+		if !hasGap || fetched[index].Date.Before(cutoff) {
+			dates = append(dates, fetched[index].Date)
+		}
 	}
-	if next := nextComplete(current, dates); !next.Equal(current) {
-		return s.store.SetCompleteThrough(ctx, symbol, next)
+	next := nextComplete(current, dates)
+	if next.Equal(current) {
+		return nil
 	}
-	return nil
+	// Conditional on the date just read: if another run flagged a split or
+	// moved the marker meanwhile, this stale advance is dropped.
+	_, err = s.store.AdvanceCompleteThrough(ctx, symbol, current, next)
+	return err
 }
 
 // nextComplete is the new complete_through after a window of candles was
@@ -271,6 +354,25 @@ func splitSuspected(stored, fetched map[string]float64) bool {
 	return false
 }
 
+// currencyChanged: a stored row and a fetched candle for the same day carry
+// different non-empty currencies. Rows ingested before currencies were kept
+// have none and never trigger it.
+func currencyChanged(stored, fetched []domain.SymbolPrice) bool {
+	byDate := make(map[string]string, len(fetched))
+	for _, price := range fetched {
+		byDate[price.Date.Format("2006-01-02")] = price.Currency
+	}
+	for _, price := range stored {
+		if price.Currency == "" {
+			continue
+		}
+		if now := byDate[price.Date.Format("2006-01-02")]; now != "" && now != price.Currency {
+			return true
+		}
+	}
+	return false
+}
+
 func closesByDate(prices []domain.SymbolPrice) map[string]float64 {
 	out := make(map[string]float64, len(prices))
 	for _, price := range prices {
@@ -281,19 +383,23 @@ func closesByDate(prices []domain.SymbolPrice) map[string]float64 {
 
 // parseChartHistory pairs each candle's timestamp with its close/high/low.
 // The date is the exchange-local trading day (timestamp + gmtoffset). A null
-// close skips the candle; a null high or low falls back to the close.
-func parseChartHistory(symbol string, chart yahooChartResp) []domain.SymbolPrice {
+// close skips the candle but the day is returned in Skipped; a null high or
+// low falls back to the close. Every candle carries the chart's currency.
+func parseChartHistory(symbol string, chart yahooChartResp) ChartHistory {
 	if len(chart.Chart.Result) == 0 {
-		return nil
+		return ChartHistory{}
 	}
 	result := chart.Chart.Result[0]
 	if len(result.Indicators.Quote) == 0 {
-		return nil
+		return ChartHistory{}
 	}
 	quote := result.Indicators.Quote[0]
-	prices := make([]domain.SymbolPrice, 0, len(result.Timestamp))
+	history := ChartHistory{Prices: make([]domain.SymbolPrice, 0, len(result.Timestamp))}
 	for index, timestamp := range result.Timestamp {
+		local := time.Unix(timestamp+result.Meta.GmtOffset, 0).UTC()
+		date := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
 		if index >= len(quote.Close) || !validPreviousClose(quote.Close[index]) {
+			history.Skipped = append(history.Skipped, date)
 			continue
 		}
 		closePrice := *quote.Close[index]
@@ -304,12 +410,10 @@ func parseChartHistory(symbol string, chart yahooChartResp) []domain.SymbolPrice
 		if index < len(quote.Low) && validPreviousClose(quote.Low[index]) {
 			low = *quote.Low[index]
 		}
-		day := time.Unix(timestamp+result.Meta.GmtOffset, 0).UTC()
-		prices = append(prices, domain.SymbolPrice{
-			Symbol: symbol,
-			Date:   time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC),
-			Close:  closePrice, High: high, Low: low,
+		history.Prices = append(history.Prices, domain.SymbolPrice{
+			Symbol: symbol, Date: date, Currency: result.Meta.Currency,
+			Close: closePrice, High: high, Low: low,
 		})
 	}
-	return prices
+	return history
 }

@@ -8,9 +8,12 @@ import "time"
 type SymbolPrice struct {
 	Symbol string    `bson:"symbol"`
 	Date   time.Time `bson:"date"`
-	Close  float64   `bson:"close"`
-	High   float64   `bson:"high"`
-	Low    float64   `bson:"low"`
+	// Currency is the chart's listing currency when the row was ingested, so a
+	// later listing-currency change is detectable (DD-021 §2).
+	Currency string  `bson:"currency,omitempty"`
+	Close    float64 `bson:"close"`
+	High     float64 `bson:"high"`
+	Low      float64 `bson:"low"`
 	// Source is "backfill" (the 1-year load) or "job" (the daily append).
 	Source string `bson:"source"`
 }

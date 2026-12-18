@@ -81,6 +81,17 @@ func (m *memorySymbolStore) SetCompleteThrough(_ context.Context, symbol string,
 	return nil
 }
 
+func (m *memorySymbolStore) AdvanceCompleteThrough(_ context.Context, symbol string, from, to time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if current, ok := m.marker[symbol]; !ok || !current.Equal(from) {
+		return false, nil
+	}
+	m.writes++
+	m.marker[symbol] = to
+	return true, nil
+}
+
 func (m *memorySymbolStore) UnsetCompleteThrough(_ context.Context, symbol string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -104,25 +115,26 @@ func (m *memorySymbolStore) rowCount(symbol string) int {
 // scriptedCharts answers GetHistory per (symbol, range); a missing entry or a
 // failing one errors. It records every call.
 type scriptedCharts struct {
-	mu    sync.Mutex
-	data  map[string][]domain.SymbolPrice
-	fail  map[string]bool
-	calls []string
+	mu      sync.Mutex
+	data    map[string][]domain.SymbolPrice
+	skipped map[string][]time.Time // days Yahoo listed without a close
+	fail    map[string]bool
+	calls   []string
 }
 
-func (c *scriptedCharts) GetHistory(_ context.Context, symbol, rangeParam string) ([]domain.SymbolPrice, error) {
+func (c *scriptedCharts) GetHistory(_ context.Context, symbol, rangeParam string) (ChartHistory, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	key := symbol + "|" + rangeParam
 	c.calls = append(c.calls, key)
 	if c.fail[key] {
-		return nil, errors.New("yahoo unavailable")
+		return ChartHistory{}, errors.New("yahoo unavailable")
 	}
 	rows := c.data[key]
 	if rows == nil {
-		return nil, errors.New("no scripted data for " + key)
+		return ChartHistory{}, errors.New("no scripted data for " + key)
 	}
-	return append([]domain.SymbolPrice(nil), rows...), nil
+	return ChartHistory{Prices: append([]domain.SymbolPrice(nil), rows...), Skipped: c.skipped[key]}, nil
 }
 
 func (c *scriptedCharts) yearFetches() int {
@@ -226,15 +238,22 @@ func TestSplitSuspected(t *testing.T) {
 // open at 03:45 UTC is the same Indian day, and a null close skips the candle.
 func TestParseChartHistory(t *testing.T) {
 	// 2026-12-14, 15 and 16 at 03:45 UTC (09:15 IST).
-	body := `{"chart":{"result":[{"meta":{"gmtoffset":19800},"timestamp":[1797219900,1797306300,1797392700],` +
+	body := `{"chart":{"result":[{"meta":{"gmtoffset":19800,"currency":"INR"},"timestamp":[1797219900,1797306300,1797392700],` +
 		`"indicators":{"quote":[{"close":[100,null,102],"high":[101,5,null],"low":[99,4,null]}]}}]}}`
 	var chart yahooChartResp
 	if err := json.Unmarshal([]byte(body), &chart); err != nil {
 		t.Fatal(err)
 	}
-	got := parseChartHistory("TCS.NS", chart)
+	history := parseChartHistory("TCS.NS", chart)
+	got := history.Prices
 	if len(got) != 2 {
 		t.Fatalf("candles = %+v, want 2 (the null close is skipped)", got)
+	}
+	if len(history.Skipped) != 1 || history.Skipped[0].Format("2006-01-02") != "2026-12-15" {
+		t.Errorf("skipped = %v, want the null-close day 2026-12-15 kept for the gap check", history.Skipped)
+	}
+	if got[0].Currency != "INR" {
+		t.Errorf("currency = %q, want the chart currency INR on every candle", got[0].Currency)
 	}
 	if got[0].Date.Format("2006-01-02") != "2026-12-14" || got[0].Close != 100 || got[0].High != 101 || got[0].Low != 99 {
 		t.Errorf("first candle = %+v", got[0])
@@ -518,5 +537,146 @@ func TestAppendToday_SplitFlagSurvivesAnInterruptedUpsert(t *testing.T) {
 	}
 	if _, ok := memory.marker["TCS.NS"]; ok {
 		t.Error("complete_through still set after a failed split upsert: the next run would skip the repair")
+	}
+}
+
+// A day Yahoo lists without a close must not be certified complete. Monday is
+// complete; the response has Monday, a null Tuesday and a valid Wednesday:
+// the marker stays on Monday unless a valid Tuesday is already stored.
+func TestAppendToday_NullCandleIsNotCertifiedAsComplete(t *testing.T) {
+	monday, tuesday, wednesday := "2026-12-14", "2026-12-15", "2026-12-16"
+	window := []domain.SymbolPrice{candle("TCS.NS", monday, 100), candle("TCS.NS", wednesday, 102)}
+	skipped := []time.Time{dayOf(tuesday)}
+	t.Run("hole never stored", func(t *testing.T) {
+		charts := &scriptedCharts{
+			data:    map[string][]domain.SymbolPrice{"TCS.NS|1mo": window},
+			skipped: map[string][]time.Time{"TCS.NS|1mo": skipped},
+		}
+		service, store := historyFixture(charts, "TCS.NS")
+		store.marker["TCS.NS"] = dayOf(monday)
+		service.now = func() time.Time { return dayOf(wednesday) }
+		if _, err := service.AppendToday(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+		if got := store.marker["TCS.NS"]; !got.Equal(dayOf(monday)) {
+			t.Errorf("complete_through = %v, want Monday: Tuesday has no stored candle", got)
+		}
+	})
+	t.Run("hole already covered by a stored candle", func(t *testing.T) {
+		charts := &scriptedCharts{
+			data:    map[string][]domain.SymbolPrice{"TCS.NS|1mo": window},
+			skipped: map[string][]time.Time{"TCS.NS|1mo": skipped},
+		}
+		service, store := historyFixture(charts, "TCS.NS")
+		store.marker["TCS.NS"] = dayOf(monday)
+		store.rows["TCS.NS|"+tuesday] = candle("TCS.NS", tuesday, 101)
+		service.now = func() time.Time { return dayOf(wednesday) }
+		if _, err := service.AppendToday(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+		if got := store.marker["TCS.NS"]; !got.Equal(dayOf(wednesday)) {
+			t.Errorf("complete_through = %v, want Wednesday: Tuesday is covered", got)
+		}
+	})
+}
+
+// The yearly backfill obeys the same rule: its marker stops before an
+// uncovered null day.
+func TestEnsureBackfill_MarkerStopsBeforeANullCandle(t *testing.T) {
+	charts := &scriptedCharts{
+		data: map[string][]domain.SymbolPrice{"TCS.NS|1y": {
+			candle("TCS.NS", "2026-12-14", 100), candle("TCS.NS", "2026-12-16", 102),
+		}},
+		skipped: map[string][]time.Time{"TCS.NS|1y": {dayOf("2026-12-15")}},
+	}
+	service, store := historyFixture(charts)
+	service.EnsureBackfill(context.Background(), "TCS.NS")
+	if got := store.marker["TCS.NS"]; !got.Equal(dayOf("2026-12-14")) {
+		t.Errorf("complete_through = %v, want Monday, before the null Tuesday", got)
+	}
+}
+
+// interleavingStore lets another "process" act right after this one read the
+// marker, as a scheduled and a manual run can.
+type interleavingStore struct {
+	*memorySymbolStore
+	afterRead func()
+}
+
+func (i *interleavingStore) CompleteThrough(ctx context.Context, symbol string) (time.Time, bool, error) {
+	date, ok, err := i.memorySymbolStore.CompleteThrough(ctx, symbol)
+	if i.afterRead != nil {
+		hook := i.afterRead
+		i.afterRead = nil
+		hook()
+	}
+	return date, ok, err
+}
+
+// A run that read the marker, then lost it to another run flagging a split,
+// must not publish its advance from the stale read.
+func TestAppendToday_StaleAdvanceCannotUndoASplitFlag(t *testing.T) {
+	charts := &scriptedCharts{data: map[string][]domain.SymbolPrice{
+		"TCS.NS|1mo": {candle("TCS.NS", "2026-12-14", 100), candle("TCS.NS", "2026-12-15", 101)},
+		"TCS.NS|1y":  {candle("TCS.NS", "2026-12-14", 100), candle("TCS.NS", "2026-12-15", 101)},
+	}, fail: map[string]bool{"TCS.NS|1y": true}}
+	memory := newMemorySymbolStore()
+	memory.marker["TCS.NS"] = dayOf("2026-12-14")
+	store := &interleavingStore{memorySymbolStore: memory}
+	store.afterRead = func() { delete(memory.marker, "TCS.NS") } // the other run's Unset
+	service := NewSymbolHistoryService(store, charts, watchedList{"TCS.NS"}, zap.NewNop())
+	service.now = func() time.Time { return dayOf("2026-12-16") }
+
+	if _, err := service.AppendToday(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := memory.marker["TCS.NS"]; ok {
+		t.Error("a stale advance re-set the marker the other run had cleared")
+	}
+}
+
+// Two adds of one symbol at once share one yearly fetch in this process.
+func TestEnsureBackfill_ConcurrentCallersShareOneFetch(t *testing.T) {
+	charts := &scriptedCharts{data: map[string][]domain.SymbolPrice{"TCS.NS|1y": {candle("TCS.NS", "2026-12-17", 100)}}}
+	service, _ := historyFixture(charts)
+	var group sync.WaitGroup
+	for range 8 {
+		group.Go(func() { service.EnsureBackfill(context.Background(), "TCS.NS") })
+	}
+	group.Wait()
+	if fetches := charts.yearFetches(); fetches > 2 {
+		t.Errorf("yearly fetches = %d for 8 concurrent callers, want them collapsed", fetches)
+	}
+}
+
+// A candle's listing currency is kept; a currency change against stored rows is
+// handled like a split (repair), and legacy rows without one never trigger it.
+func TestCurrencyChanged(t *testing.T) {
+	stored := []domain.SymbolPrice{{Date: dayOf("2026-12-14"), Currency: "INR"}, {Date: dayOf("2026-12-15")}}
+	if currencyChanged(stored, []domain.SymbolPrice{{Date: dayOf("2026-12-14"), Currency: "INR"}}) {
+		t.Error("same currency flagged")
+	}
+	if !currencyChanged(stored, []domain.SymbolPrice{{Date: dayOf("2026-12-14"), Currency: "USD"}}) {
+		t.Error("a listing currency change must be flagged")
+	}
+	if currencyChanged(stored, []domain.SymbolPrice{{Date: dayOf("2026-12-15"), Currency: "USD"}}) {
+		t.Error("a legacy row without a currency must not trigger")
+	}
+}
+
+// The monthly append worked but the required yearly repair failed: the symbol
+// counts as failed in the job report, and the rows are still stored.
+func TestAppendToday_FailedRepairCountsAsFailed(t *testing.T) {
+	charts := &scriptedCharts{
+		data: map[string][]domain.SymbolPrice{"TCS.NS|1mo": {candle("TCS.NS", "2026-12-18", 101)}},
+		fail: map[string]bool{"TCS.NS|1y": true},
+	}
+	service, store := historyFixture(charts, "TCS.NS")
+	report, err := service.AppendToday(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Failed != 1 || store.rowCount("TCS.NS") != 1 {
+		t.Errorf("report = %+v rows = %d, want 1 failed with the monthly rows kept", report, store.rowCount("TCS.NS"))
 	}
 }

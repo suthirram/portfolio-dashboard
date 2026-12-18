@@ -119,12 +119,24 @@ func runSnapshot(cmd *cobra.Command, _ []string) error {
 
 	// The shared watchlist history is a separate step after the user
 	// snapshots: it never changes their outcome.
-	runSymbolHistoryStep(ctx, services.NewSymbolHistoryService(store.SymbolPrices, priceSvc, store.Watchlist, logger), flagSnapshotDryRun, logger)
+	if appendsSymbolHistory(flagSnapshotUser, flagSnapshotDate) {
+		runSymbolHistoryStep(ctx, services.NewSymbolHistoryService(store.SymbolPrices, priceSvc, store.Watchlist, logger), flagSnapshotDryRun, logger)
+	} else {
+		logger.Info("symbol history step skipped: --user/--date scope the run to one user's snapshots")
+	}
 
 	if report.HasErrors() {
 		return fmt.Errorf("snapshot run had %d user-level failures", len(report.UserErrors))
 	}
 	return nil
+}
+
+// appendsSymbolHistory: the shared watchlist history is global market data, so
+// it belongs to the ordinary daily run only. A run scoped to one user or
+// replaying a date would otherwise fetch and write every user's watched
+// symbols.
+func appendsSymbolHistory(userFlag, dateFlag string) bool {
+	return userFlag == "" && dateFlag == ""
 }
 
 // symbolHistoryStep is what the snapshot job needs of the history service.
