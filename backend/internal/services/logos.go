@@ -361,6 +361,18 @@ func normalizeEdit(put *LogoPut) error {
 // company (state none) when the symbol is unknown, which is how a New
 // symbol gets linked. A symbol linked elsewhere returns ErrDuplicate.
 func (s *LogoService) applyEdit(ctx context.Context, key string, company *domain.Company, put LogoPut, now time.Time) (domain.Company, error) {
+	if put.Symbols != nil {
+		// A symbol sitting on an open (state none) company, such as one
+		// reopened by a rejected suggestion, moves with the link instead of
+		// colliding with it on the unique symbols index.
+		var keep primitive.ObjectID
+		if company != nil {
+			keep = company.Id
+		}
+		if err := s.companies.ReleaseSymbols(ctx, put.Symbols, keep); err != nil {
+			return domain.Company{}, err
+		}
+	}
 	if company != nil {
 		return s.companies.UpdateDetails(ctx, company.Id, put.Name, put.Symbols, now)
 	}

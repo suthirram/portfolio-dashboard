@@ -154,6 +154,25 @@ func (s *CompanyStore) UpdateDetails(ctx context.Context, id primitive.ObjectID,
 	return after, translateFindErr(err)
 }
 
+// ReleaseSymbols frees symbols owned by open companies (state none, no
+// suggestion, no decision) other than keep, so they can be linked elsewhere:
+// the symbols are taken off those companies, and a company left with none is
+// deleted. A company with a suggestion or a decision keeps its symbols, so
+// linking one of them is still refused by the unique index.
+func (s *CompanyStore) ReleaseSymbols(ctx context.Context, symbols []string, keep primitive.ObjectID) error {
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	open := bson.M{"state": domain.LogoNone}
+	if _, err := s.col.UpdateMany(ctx,
+		bson.M{"state": domain.LogoNone, "_id": bson.M{"$ne": keep}, "symbols": bson.M{"$in": symbols}},
+		bson.M{"$pull": bson.M{"symbols": bson.M{"$in": symbols}}}); err != nil {
+		return err
+	}
+	open["symbols"] = bson.M{"$size": 0}
+	_, err := s.col.DeleteMany(ctx, open)
+	return err
+}
+
 // Delete removes company id; its symbols become unknown (New).
 func (s *CompanyStore) Delete(ctx context.Context, id primitive.ObjectID) error {
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
