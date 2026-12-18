@@ -52,6 +52,12 @@
   gap: 9px;
 }
 
+.logos-meta {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .logos-actions {
   display: flex;
   flex-wrap: wrap;

@@ -141,6 +141,56 @@ describe('LogosManager', () => {
     expect(form.getAll('symbols')).toEqual(['JPL.NS', 'JPL.BO', 'JIO.NS'])
   })
 
+  describe('Pending tab', () => {
+    const suggested = {
+      id: 'c3', name: 'Zomato', symbols: ['ZOMATO.NS'], state: 'pending',
+      pending: { media_id: 'm9', submitted_by: 'user-7', submitted_at: '2026-12-01T10:00:00Z' },
+    }
+    beforeEach(() => { tabs.pending = { companies: [suggested] } })
+
+    it('approves exactly the suggestion shown', async () => {
+      render(<LogosManager />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
+      expect(await screen.findByText(/Suggested by user-7/)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+      await waitFor(() => expect(client.putLogo).toHaveBeenCalledWith('ZOMATO.NS', expect.any(FormData)))
+      expect((client.putLogo.mock.calls[0][1] as FormData).get('media_id')).toBe('m9')
+    })
+
+    it('rejects with the pending state expected', async () => {
+      render(<LogosManager />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Reject' }))
+      await waitFor(() => expect(client.deleteLogo).toHaveBeenCalledWith('ZOMATO.NS', 'pending'))
+    })
+
+    it('shows the server message when the suggestion changed under the page', async () => {
+      const { ApiError } = await import('../../lib/api/client')
+      client.putLogo.mockRejectedValue(new ApiError(409, 'the suggestion changed; review it again'))
+      render(<LogosManager />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('the suggestion changed')
+    })
+
+    // After a stale approval the page must show the replacement, so the next
+    // Approve sends its media id instead of repeating the refused one.
+    it('reloads the suggestion after a refused approval and approves the new image', async () => {
+      const { ApiError } = await import('../../lib/api/client')
+      const replaced = { ...suggested, pending: { ...suggested.pending, media_id: 'm10' } }
+      client.putLogo.mockRejectedValueOnce(new ApiError(409, 'the suggestion changed; review it again'))
+      render(<LogosManager />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
+      tabs.pending = { companies: [replaced] }
+      fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('the suggestion changed')
+      await waitFor(() => expect(client.listLogoTab).toHaveBeenCalledTimes(3))
+      fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+      await waitFor(() => expect(client.putLogo).toHaveBeenCalledTimes(2))
+      expect((client.putLogo.mock.calls[1][1] as FormData).get('media_id')).toBe('m10')
+    })
+  })
+
   it('shows the server message when a write is refused', async () => {
     const { ApiError } = await import('../../lib/api/client')
     client.putLogo.mockRejectedValue(new ApiError(409, 'a symbol is already linked to another company'))

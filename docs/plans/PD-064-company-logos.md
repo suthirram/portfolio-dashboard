@@ -42,6 +42,14 @@ wins. Later tasks build on the shipped version.
 | 2026-12-17 | 6 | `TestGetMedia_UnreferencedNotFound` added; `TestPutLogo_UserForbidden` also covers a region admin | authz coverage | #471 |
 | 2026-12-17 | 7, 8 | `getLogos(symbols)` added; `LogoMapProvider` takes `register(symbol)` from `useLogo` and fetches symbols the held map doesn't cover in one batch; `revalidateHeld` (navigation, focus) is separate from `refresh` (after writes); `LogoMapContext.test.tsx` added; test providers pass `register` | admin act-as views showed letters for symbols the admin doesn't hold (Codex review) | #472 |
 | 2026-12-17 | 9 | `SectorTables.test.tsx` / `SectorNavigation.test.tsx` text queries ignore `[aria-hidden="true"]` | a test ticker's tile letters equal its script name | #472 |
+| 2026-12-18 | 10–18 | `LogoService.Put` is the single PUT write path (image, rename, symbols, approve); `Upload`/`EditCompany` are gone; all refusals happen before any write, in one transaction | one place decides role × state; no partial writes | #478 |
+| 2026-12-18 | 10–18 | `Put` and `Delete` read and decide inside the transaction | a concurrent upload must turn "delete company" back into "remove logo" | #478 |
+| 2026-12-18 | 18 | `DELETE ?expect=<state>` → `409 ErrLogoChanged` when the state differs; the Logos page always sends it | a double click or stale tab must not step a company down twice | #481 (Codex review on #480) |
+| 2026-12-18 | 15–17 | Logos page: in-flight guard, latest-request-wins loading, quiet reloads, edit form kept on error, **Link to company**, rows cleared on tab switch | stale or racing responses showed the wrong tab; a refused save lost the typed text | #480 |
+| 2026-12-18 | 15 | `request()` takes `FormData`; `requestForm` removed; `LogoPending` is a named schema | one request path (reuse) | #477 / #481 |
+| 2026-12-18 | 10–18 | Suggestions require holding the symbol (`requireHeld`), checked in the transaction; held symbols are trimmed and upper-cased; text parts over 256 bytes are rejected, not truncated | block suggestions for symbols the user doesn't hold; silent truncation corrupts names | #478 (Codex review) |
+| 2026-12-18 | 19–21 | Slice 6 ships `LogoField` (Edit dialog, own portfolio only) and the **Pending** tab (Approve sends `media_id`; Reject sends `expect=pending`) | final shape of the suggest and review UI | slice 6 PR |
+| 2026-12-18 | 9–18 | Slices 2–5 were stranded on stacked branches and re-landed as #477, #478, #480, #481 | children merged into parent branches after the parents had merged | #477, #478, #480, #481 |
 
 ## Rules this plan follows
 
