@@ -100,7 +100,7 @@ Unchanged. Two new read methods on `HoldingStore`:
 
 ## 2. State machine
 
-Every write is one atomic `findOneAndUpdate` whose filter includes the expected state (and, where relevant, the expected media id), so races resolve in Mongo, not in Go.
+`LogoService.Put` is the single PUT write path (image, rename, symbols, approve) and `Delete` the single DELETE path. Each reads the company and decides **inside one Mongo transaction** (`Store.InTransaction`); a concurrent change conflicts and the transaction re-runs with fresh state, so races resolve in Mongo, not in Go. Every refusal happens before any write. `DELETE ?expect=<state>` answers `409` (`ErrLogoChanged`) without writing when the company is no longer in that state; the Logos page always sends it.
 
 | Request | Caller | From | To | Else |
 |---|---|---|---|---|
@@ -282,7 +282,7 @@ The logo uploads on its own button, independent of the holding Save, so it never
 
 ### 6.4 Logos page
 
-`ui2/admin/Ui2AdminLogos.tsx` at `/admin/logos` (`RequireSuperAdmin`); `Ui2AdminTabs` gains **Logos** for the super admin. Inner tabs **New / Pending / Decided / Removed** call `GET /api/logos?state=…`.
+`features/admin/AdminLogos.tsx` at `/admin/logos` (`RequireSuperAdmin`) hosts `features/logos/LogosManager.tsx`, shared by both UIs; both admin navs gain **Logos** for the super admin. Inner tabs **New / Pending / Decided / Removed** call `GET /api/logos?state=…`. The page runs one write at a time, loads latest-request-wins (quiet reloads after a write), clears rows on tab switch, keeps an edit form open when the server refuses it, and offers **Link to company** on New symbols. In the holding Edit dialog (own portfolio only), `features/holdings/LogoField.tsx` lets a user suggest, replace or withdraw their own suggestion; it never blocks the holding's Save.
 
 | Tab | Row | Actions |
 |---|---|---|
