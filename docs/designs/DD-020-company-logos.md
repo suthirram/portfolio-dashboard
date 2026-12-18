@@ -272,7 +272,7 @@ Used in four places:
 
 | Entry | Shows |
 |---|---|
-| absent (New) | "Logo (optional)" + choose image; preview before upload |
+| absent (New) | "Logo (optional)" + choose image. The chosen file is only staged: a preview with **Upload** / **Cancel** appears, and nothing is sent until Upload, so cancelling the edit leaves no suggestion behind |
 | pending, mine | image + "Awaiting review" + Replace / Withdraw |
 | pending, not mine | "A logo for this company is awaiting review." |
 | decided | logo, read-only |

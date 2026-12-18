@@ -64,6 +64,22 @@ describe('LogoMapProvider', () => {
     expect(client.getLogos).toHaveBeenCalledWith(['INFY.NS'])
   })
 
+  // A slow older read must not restore a logo a newer read already removed.
+  it('ignores an older held-map response that arrives after a newer one', async () => {
+    let resolveOlder: (value: unknown) => void = () => {}
+    client.getLogoMap
+      .mockImplementationOnce(() => new Promise(resolve => { resolveOlder = resolve }))
+      .mockResolvedValueOnce({ logos: {}, etag: 'W/"2"' })
+    const { container, getByText } = show()
+    fireEvent.click(getByText('Another portfolio'))
+    await waitFor(() => expect(client.getLogoMap).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(getByText('TCS')).toBeInTheDocument())
+    resolveOlder({ logos: { 'TCS.NS': { state: 'decided', media_id: 'held' } }, etag: 'W/"1"' })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(container.querySelector('img[src="/api/media/held"]')).toBeNull()
+    expect(getByText('TCS')).toBeInTheDocument()
+  })
+
   it('keeps letters when the extra fetch fails', async () => {
     client.getLogos.mockRejectedValue(new Error('offline'))
     const { container, findByText } = show()

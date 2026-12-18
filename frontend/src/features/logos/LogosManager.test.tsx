@@ -151,7 +151,9 @@ describe('LogosManager', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Decided' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Unlink JPL.NS' }))
     await waitFor(() => expect(client.putLogo).toHaveBeenCalledWith('JPL.NS', expect.any(FormData)))
-    expect((client.putLogo.mock.calls[0][1] as FormData).getAll('symbols')).toEqual(['JPL.BO'])
+    const form = client.putLogo.mock.calls[0][1] as FormData
+    expect(form.getAll('symbols')).toEqual(['JPL.BO'])
+    expect(form.getAll('expect_symbols')).toEqual(['JPL.NS', 'JPL.BO'])
   })
 
   it('offers no unlink on a company with a single symbol', async () => {

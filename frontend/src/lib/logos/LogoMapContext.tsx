@@ -27,10 +27,18 @@ export function LogoMapProvider({ children }: { children: ReactNode }) {
   const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const { pathname } = useLocation()
 
+  // Navigation, visibility and writes overlap fetches; only the latest
+  // request of each kind may apply its answer, so a slow older one can't
+  // bring back a logo a newer read already showed as removed.
+  const latestHeld = useRef(0)
+  const latestExtra = useRef(0)
+
   const fetchExtra = useCallback(async (symbols: string[]) => {
     if (symbols.length === 0) return
+    const token = ++latestExtra.current
     try {
       const logos = await getLogos(symbols)
+      if (token !== latestExtra.current) return
       setExtra(previous => {
         const next = { ...previous }
         for (const symbol of symbols) {
@@ -54,8 +62,10 @@ export function LogoMapProvider({ children }: { children: ReactNode }) {
   }, [fetchExtra])
 
   const revalidateHeld = useCallback(async () => {
+    const token = ++latestHeld.current
     try {
       const result = await getLogoMap(etag.current)
+      if (token !== latestHeld.current) return
       if (result) {
         etag.current = result.etag
         heldKeys.current = new Set(Object.keys(result.logos))

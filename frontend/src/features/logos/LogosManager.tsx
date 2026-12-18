@@ -7,6 +7,16 @@ import './logos.css'
 
 const TABS: Array<[LogoState, string]> = [['new', 'New'], ['pending', 'Pending'], ['decided', 'Decided'], ['removed', 'Removed']]
 
+// symbolsForm replaces company's symbol list with symbols and sends the list
+// the page showed, so a second stale tab gets a 409 instead of silently
+// undoing the first tab's link.
+function symbolsForm(company: LogoCompany, symbols: string[]): FormData {
+  const form = new FormData()
+  for (const symbol of symbols) form.append('symbols', symbol)
+  for (const shown of company.symbols) form.append('expect_symbols', shown)
+  return form
+}
+
 // LogosManager is the super admin's Logos page body (DD-020 §6.4), shared by
 // both UIs; buttonClass is the host UI's button style. Every action is one
 // /api/logos call and its label says what it does: the backend steps a
@@ -99,17 +109,13 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
   // remaining list); the symbol goes back to New with letters. A company's
   // symbols are otherwise fixed: they are added from the New tab.
   const unlink = (company: LogoCompany, symbol: string) => {
-    const form = new FormData()
-    for (const linked of company.symbols.filter(other => other !== symbol)) form.append('symbols', linked)
-    void run(() => api.putLogo(company.symbols[0], form))
+    void run(() => api.putLogo(company.symbols[0], symbolsForm(company, company.symbols.filter(other => other !== symbol))))
   }
 
   // linkSymbol adds a New symbol to an existing company (one PUT of that
   // company's full symbol list), rather than creating a second company.
   const linkSymbol = async (symbol: string, company: LogoCompany) => {
-    const form = new FormData()
-    for (const linked of [...company.symbols, symbol]) form.append('symbols', linked)
-    if (await run(() => api.putLogo(company.symbols[0], form))) setLinkingSymbol(null)
+    if (await run(() => api.putLogo(company.symbols[0], symbolsForm(company, [...company.symbols, symbol])))) setLinkingSymbol(null)
   }
 
   // approve applies exactly the suggestion shown: the backend answers 409 if
