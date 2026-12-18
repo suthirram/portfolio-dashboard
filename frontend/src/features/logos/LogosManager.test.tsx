@@ -82,6 +82,19 @@ describe('LogosManager', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Remove logo' })).toBeEnabled())
   })
 
+  // Re-clicking the tab already shown must reload it, not clear the rows and
+  // leave the page on "Loading…" (the load effect only re-runs on a change).
+  it('reloads the shown tab when it is clicked again', async () => {
+    render(<LogosManager />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Decided' }))
+    expect(await screen.findByText('Jio Platforms')).toBeInTheDocument()
+    const loadsBefore = client.listLogoTab.mock.calls.length
+    fireEvent.click(screen.getByRole('tab', { name: 'Decided' }))
+    await waitFor(() => expect(client.listLogoTab.mock.calls.length).toBe(loadsBefore + 1))
+    expect(await screen.findByText('Jio Platforms')).toBeInTheDocument()
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+  })
+
   // Only the latest tab request may fill the page: a slow earlier one can't
   // overwrite the tab shown.
   it('ignores a tab response that arrives after a newer one', async () => {

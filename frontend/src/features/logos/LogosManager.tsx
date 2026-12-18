@@ -135,6 +135,12 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
   const selectTab = (state: LogoState) => {
     setLinkingSymbol(null)
     setConfirmDeleteId(null)
+    // The load effect runs when the tab changes, so re-selecting the shown
+    // tab reloads it directly instead of waiting on a state change.
+    if (state === tab) {
+      void load(state)
+      return
+    }
     setCompanies([])
     setNewSymbols([])
     setError(null)
