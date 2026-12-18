@@ -156,8 +156,9 @@ FiftyTwoWeekHigh     *float64 `json:"fiftyTwoWeekHigh"`
 FiftyTwoWeekLow      *float64 `json:"fiftyTwoWeekLow"`
 ```
 
-* [ ] Add `DayHigh, DayLow, FiftyTwoWeekHigh, FiftyTwoWeekLow *float64` to `Quote` and `cachedPrice`; set them in `fetch` (`quote := Quote{… DayHigh: meta.RegularMarketDayHigh …}`) and in the cache read/write so a cached quote returns them. Run `gofmt`.
-* [ ] Test (fails before): serve the TCS.NS meta from DD-021 §1 through the existing `httptest` seam in `price_test.go`; assert `DayLow == 2468.3`, `FiftyTwoWeekHigh == 3350`, and that a second `GetQuote` (cache hit) returns the same values; a meta without the fields yields `nil`.
+* [ ] Add `DayHigh, DayLow, FiftyTwoWeekHigh, FiftyTwoWeekLow *float64` to `Quote` and `cachedPrice`; set them in `fetch` (`quote := Quote{… DayHigh: meta.RegularMarketDayHigh …}`) and in the cache read/write so a cached quote returns them. Also add `longName string` to `cachedPrice`, set it in `cacheSet`, and return `LongName: c.longName` in the cache-hit `Quote{…}` of `GetQuote` (it is dropped today; the Test button warms the cache before Add, so Add would otherwise store an empty name). Run `gofmt`.
+* [ ] Test (fails before): serve the TCS.NS meta from DD-021 §1 through the existing `httptest` seam in `price_test.go`; assert `DayLow == 2468.3`, `FiftyTwoWeekHigh == 3350`, and that a second `GetQuote` (cache hit) returns the same values; a meta without the fields yields `nil`; and the cache-hit quote keeps `LongName == "Tata Consultancy Services Limited"`.
+* [ ] Add to Task 5's service tests the Test → Add path: `GetQuote` once (as the Test button does), then `Add` served from the cache → the stored `Name` is the long name, not empty; with no `LongName` the name is the symbol.
 * [ ] Verify: `cd backend && go test ./internal/services -run Price` — Expected: PASS.
 * [ ] Commit: `git add backend/internal/services/price.go backend/internal/services/price_test.go` · `✨ Carry day and 52-week range on quotes`.
 

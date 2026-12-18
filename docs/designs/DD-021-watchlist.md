@@ -108,7 +108,7 @@ Nothing here is written for a held-only symbol, and nothing in `portfolio_snapsh
 ### 4.1 `WatchlistService` (`internal/services/watchlist.go`)
 
 * `List(ctx, currentUserId)`: entries → for each, `GetQuote` (reuses the 5-min cache) and `Valuation` (6 h cache), fanned out with a bounded worker pool; joins `HoldingStore.ListByUser` to fill held fields. A per-row failure sets `price_error` on that row only (PRD §4.7).
-* `Add(ctx, currentUserId, symbol)`: normalise (`NormalizeProfileSymbol` — reused, not copied) → cap check → `GetQuote` (refuses unpriceable symbols → 400) → `Insert` with `Name = quote.LongName`.
+* `Add(ctx, currentUserId, symbol)`: normalise (`NormalizeProfileSymbol` — reused, not copied) → cap check → `GetQuote` (refuses unpriceable symbols → 400) → `Insert` with `Name = quote.LongName` (the symbol when Yahoo has no name, so a name is never empty). The normal flow is Test then Add, and Test warms the price cache; `cachedPrice` and the cache-hit branch of `GetQuote` today drop `LongName`, so §4.3 makes the cache carry it. Without that, the cached Add would store an empty name and the Logos New row would lose its company name.
 * `Remove(ctx, currentUserId, symbol)`.
 * Every method opens a span (`tracer.Start` + `defer endSpan(span, &retErr)`) and binds `logger := s.log(ctx)`.
 
@@ -118,6 +118,7 @@ Nothing here is written for a held-only symbol, and nothing in `portfolio_snapsh
 
 ### 4.3 Quote and valuation
 
+* `cachedPrice` also stores `LongName`, and the cache-hit branch of `GetQuote` returns it (it is dropped today). Other callers ignore the extra field.
 * `Quote` gains `DayHigh`, `DayLow`, `FiftyTwoWeekHigh`, `FiftyTwoWeekLow *float64` (pointers: absent ≠ 0). `fetch` fills them from `meta`; `cachedPrice` carries them. Existing consumers ignore the new fields, so `/prices` and `/summary` are unchanged.
 * `CompanyProfileService.LookupValuation(ctx, symbol) (Valuation, error)`: reuses `currentSession`/`get` (cookie + crumb, drop-on-reject), requests `modules=summaryDetail`, extracts `trailingPE.raw`. Own cache, TTL 6 h; negative results (no P/E) are cached too so a fund is not re-queried on every load. A 429/401 returns an "unavailable" valuation (P/E blank) without poisoning the session.
 
