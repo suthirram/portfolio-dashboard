@@ -141,6 +141,39 @@ describe('LogosManager', () => {
     expect(form.getAll('symbols')).toEqual(['JPL.NS', 'JPL.BO', 'JIO.NS'])
   })
 
+  describe('Pending tab', () => {
+    const suggested = {
+      id: 'c3', name: 'Zomato', symbols: ['ZOMATO.NS'], state: 'pending',
+      pending: { media_id: 'm9', submitted_by: 'user-7', submitted_at: '2026-12-01T10:00:00Z' },
+    }
+    beforeEach(() => { tabs.pending = { companies: [suggested] } })
+
+    it('approves exactly the suggestion shown', async () => {
+      render(<LogosManager />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
+      expect(await screen.findByText(/Suggested by user-7/)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+      await waitFor(() => expect(client.putLogo).toHaveBeenCalledWith('ZOMATO.NS', expect.any(FormData)))
+      expect((client.putLogo.mock.calls[0][1] as FormData).get('media_id')).toBe('m9')
+    })
+
+    it('rejects with the pending state expected', async () => {
+      render(<LogosManager />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Reject' }))
+      await waitFor(() => expect(client.deleteLogo).toHaveBeenCalledWith('ZOMATO.NS', 'pending'))
+    })
+
+    it('shows the server message when the suggestion changed under the page', async () => {
+      const { ApiError } = await import('../../lib/api/client')
+      client.putLogo.mockRejectedValue(new ApiError(409, 'the suggestion changed; review it again'))
+      render(<LogosManager />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('the suggestion changed')
+    })
+  })
+
   it('shows the server message when a write is refused', async () => {
     const { ApiError } = await import('../../lib/api/client')
     client.putLogo.mockRejectedValue(new ApiError(409, 'a symbol is already linked to another company'))

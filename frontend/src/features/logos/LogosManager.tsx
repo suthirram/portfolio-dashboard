@@ -4,7 +4,7 @@ import { useLogoRefresh } from '../../lib/logos/LogoMapContext'
 import { StockTile } from '../../components/StockIcon'
 import './logos.css'
 
-const TABS: Array<[LogoState, string]> = [['new', 'New'], ['decided', 'Decided'], ['removed', 'Removed']]
+const TABS: Array<[LogoState, string]> = [['new', 'New'], ['pending', 'Pending'], ['decided', 'Decided'], ['removed', 'Removed']]
 
 // LogosManager is the super admin's Logos page body (DD-020 §6.4), shared by
 // both UIs; buttonClass is the host UI's button style. Every action is one
@@ -105,6 +105,15 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
     if (await run(() => api.putLogo(company.symbols[0], form))) setLinkingSymbol(null)
   }
 
+  // approve applies exactly the suggestion shown: the backend answers 409 if
+  // the pending image changed since this page loaded.
+  const approve = (company: LogoCompany) => {
+    if (!company.pending) return
+    const form = new FormData()
+    form.append('media_id', company.pending.media_id)
+    void run(() => api.putLogo(company.symbols[0], form))
+  }
+
   // remove asks for a second click before deleting a company, since that
   // unlinks every one of its symbols.
   const remove = (company: LogoCompany) => {
@@ -170,17 +179,28 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
           <tbody>
             {companies.map(company => (
               <tr key={company.id}>
-                <td><span className="logos-who"><StockTile symbol={company.symbols[0]} mediaId={company.media_id} /><b>{company.name}</b></span></td>
+                <td>
+                  <span className="logos-who">
+                    <StockTile symbol={company.symbols[0]} mediaId={tab === 'pending' ? company.pending?.media_id : company.media_id} />
+                    <b>{company.name}</b>
+                  </span>
+                  {tab === 'pending' && company.pending && (
+                    <div className="logos-meta">Suggested by {company.pending.submitted_by} on {new Date(company.pending.submitted_at).toLocaleDateString()}</div>
+                  )}
+                </td>
                 <td>{editingId === company.id
                   ? <DetailsForm company={company} buttonClass={buttonClass} busy={busy}
                       onSave={(name, symbols) => saveDetails(company, name, symbols)} onCancel={() => setEditingId(null)} />
                   : company.symbols.join(' · ')}</td>
                 <td>
                   <span className="logos-actions">
-                    <button type="button" className={buttonClass} disabled={busy} onClick={() => chooseImage(company.symbols[0])}>{tab === 'decided' ? 'Change logo' : 'Add logo'}</button>
-                    <button type="button" className={buttonClass} disabled={busy} onClick={() => setEditingId(company.id)}>Edit</button>
+                    {tab === 'pending' && <button type="button" className={buttonClass} disabled={busy} onClick={() => approve(company)}>Approve</button>}
+                    <button type="button" className={buttonClass} disabled={busy} onClick={() => chooseImage(company.symbols[0])}>
+                      {tab === 'pending' ? 'Replace' : tab === 'decided' ? 'Change logo' : 'Add logo'}
+                    </button>
+                    {tab !== 'pending' && <button type="button" className={buttonClass} disabled={busy} onClick={() => setEditingId(company.id)}>Edit</button>}
                     <button type="button" className={`${buttonClass} logos-danger`} disabled={busy} onClick={() => remove(company)}>
-                      {tab === 'decided' ? 'Remove logo' : confirmDeleteId === company.id ? 'Confirm delete' : 'Delete company'}
+                      {tab === 'pending' ? 'Reject' : tab === 'decided' ? 'Remove logo' : confirmDeleteId === company.id ? 'Confirm delete' : 'Delete company'}
                     </button>
                   </span>
                 </td>
