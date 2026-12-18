@@ -40,6 +40,12 @@ const watchlistQuoteWorkers = 5
 // has not answered (price_error), never the whole response.
 const watchlistListBudget = 20 * time.Second
 
+// watchlistPEBudget bounds the optional P/E lookups of one load. They run
+// after the prices are in hand, so a slow quoteSummary can only cost P/E
+// cells, never a price row (DD-021 §8); 20 s + 5 s stays inside the 30 s
+// write timeout.
+const watchlistPEBudget = 5 * time.Second
+
 // watchlistStore is the persistence surface WatchlistService uses.
 type watchlistStore interface {
 	ListByUser(ctx context.Context, userId primitive.ObjectID) ([]domain.WatchlistEntry, error)
@@ -67,6 +73,7 @@ type WatchlistService struct {
 	now        func() time.Time
 	// listBudget is watchlistListBudget; a field so tests can shorten it.
 	listBudget time.Duration
+	peBudget   time.Duration
 	// indexesReady latches once VerifyIndexes passes.
 	indexesReady atomic.Bool
 }
@@ -75,7 +82,7 @@ type WatchlistService struct {
 // or a deployment without Yahoo's quoteSummary): rows then carry no P/E.
 func NewWatchlistService(store watchlistStore, holdings holdingLister, prices PriceFetcher, valuations ValuationFetcher, logger *zap.Logger) *WatchlistService {
 	return &WatchlistService{store: store, holdings: holdings, prices: prices, valuations: valuations, logger: logger,
-		now: func() time.Time { return time.Now().UTC() }, listBudget: watchlistListBudget}
+		now: func() time.Time { return time.Now().UTC() }, listBudget: watchlistListBudget, peBudget: watchlistPEBudget}
 }
 
 func (s *WatchlistService) log(ctx context.Context) *zap.Logger {
@@ -106,6 +113,7 @@ func (s *WatchlistService) enrich(ctx context.Context, entries []domain.Watchlis
 	defer cancel()
 	items := make([]api.WatchlistItem, len(entries))
 	filled := make([]bool, len(entries))
+	instrumentTypes := make([]string, len(entries))
 	var mu sync.Mutex
 	done := make(chan struct{})
 	go func() {
@@ -121,13 +129,13 @@ func (s *WatchlistService) enrich(ctx context.Context, entries []domain.Watchlis
 			go func() {
 				defer group.Done()
 				defer func() { <-slots }()
-				row := s.item(budgetCtx, entries[index], holdings)
+				row, instrumentType := s.item(budgetCtx, entries[index], holdings)
 				mu.Lock()
 				defer mu.Unlock()
 				// After the deadline the response is gone; do not overwrite
 				// the unpriced fallback it was built from.
 				if budgetCtx.Err() == nil {
-					items[index], filled[index] = row, true
+					items[index], filled[index], instrumentTypes[index] = row, true, instrumentType
 				}
 			}()
 		}
@@ -138,13 +146,57 @@ func (s *WatchlistService) enrich(ctx context.Context, entries []domain.Watchlis
 	case <-budgetCtx.Done():
 	}
 	mu.Lock()
-	defer mu.Unlock()
 	for index := range items {
 		if !filled[index] {
 			items[index] = s.unpriced(entries[index], holdings)
 		}
 	}
+	pricesComplete := budgetCtx.Err() == nil
+	mu.Unlock()
+	if pricesComplete {
+		s.fillPE(ctx, items, instrumentTypes, &mu)
+	}
 	return items
+}
+
+// fillPE adds the P/E to priced rows. It runs once every price is final,
+// under its own short budget. A lookup that has not
+// answered by then leaves its cell blank; the row keeps its price.
+func (s *WatchlistService) fillPE(ctx context.Context, items []api.WatchlistItem, instrumentTypes []string, mu *sync.Mutex) {
+	peCtx, cancel := context.WithTimeout(ctx, s.peBudget)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var group sync.WaitGroup
+		slots := make(chan struct{}, watchlistQuoteWorkers)
+		for index := range items {
+			if items[index].PriceError != nil || peCtx.Err() != nil {
+				continue
+			}
+			group.Add(1)
+			slots <- struct{}{}
+			go func() {
+				defer group.Done()
+				defer func() { <-slots }()
+				trailingPE := s.trailingPE(peCtx, items[index].Symbol, instrumentTypes[index])
+				mu.Lock()
+				defer mu.Unlock()
+				if peCtx.Err() == nil {
+					items[index].Pe = trailingPE
+				}
+			}()
+		}
+		group.Wait()
+	}()
+	select {
+	case <-done:
+	case <-peCtx.Done():
+	}
+	// Late answers must not write once the rows are handed back.
+	mu.Lock()
+	cancel()
+	mu.Unlock()
 }
 
 // Add puts symbol on the caller's watchlist. The order matters: a duplicate is
@@ -194,7 +246,11 @@ func (s *WatchlistService) Add(ctx context.Context, currentUserId primitive.Obje
 		}
 		return api.WatchlistItem{}, err
 	}
-	return s.item(ctx, entry, holdings), nil
+	row, instrumentType := s.item(ctx, entry, holdings)
+	peCtx, cancel := context.WithTimeout(ctx, s.peBudget)
+	defer cancel()
+	row.Pe = s.trailingPE(peCtx, entry.Symbol, instrumentType)
+	return row, nil
 }
 
 // requireIndexes refuses writes until both unique indexes exist: they are the
@@ -236,7 +292,7 @@ func (s *WatchlistService) Remove(ctx context.Context, currentUserId primitive.O
 // currency, and only the P&L price goes through holdingQuote, so it matches
 // the dashboard. Change since added is raw price vs raw price and does not
 // depend on holding the symbol.
-func (s *WatchlistService) item(ctx context.Context, entry domain.WatchlistEntry, holdings []domain.Holding) api.WatchlistItem {
+func (s *WatchlistService) item(ctx context.Context, entry domain.WatchlistEntry, holdings []domain.Holding) (api.WatchlistItem, string) {
 	item, position, held := baseItem(entry, holdings)
 	quote, err := s.prices.GetQuote(ctx, entry.Symbol)
 	if err != nil || quote.Price <= 0 || !finite(quote.Price) {
@@ -244,7 +300,7 @@ func (s *WatchlistService) item(ctx context.Context, entry domain.WatchlistEntry
 		logger.Warn("watchlist quote failed", zap.String("symbol", entry.Symbol), zap.Error(err))
 		failed := true
 		item.PriceError = &failed
-		return item
+		return item, ""
 	}
 	item.Currency = &quote.Currency
 	item.Price = &quote.Price
@@ -253,11 +309,12 @@ func (s *WatchlistService) item(ctx context.Context, entry domain.WatchlistEntry
 	item.DayHigh, item.DayLow = quote.DayHigh, quote.DayLow
 	item.FiftyTwoWeekHigh, item.FiftyTwoWeekLow = quote.FiftyTwoWeekHigh, quote.FiftyTwoWeekLow
 	item.ChangeSinceAddedPct = changeSinceAdded(quote.Price, quote.Currency, entry.AddedPrice, entry.AddedCurrency)
-	item.Pe = s.trailingPE(ctx, entry.Symbol, quote.InstrumentType)
 	if held {
 		item.UnrealisedPnlPct = s.heldPnlPct(ctx, entry.Symbol, position)
 	}
-	return item
+	// The P/E is filled separately (fillPE, Add) under its own budget, so a slow
+	// quoteSummary can never hold a price row back.
+	return item, quote.InstrumentType
 }
 
 // trailingPE is the symbol's P/E, or nil. Only equities have one, so a fund

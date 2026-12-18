@@ -4,10 +4,13 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
+
+	"portfolio-dashboard/internal/domain"
 )
 
 // peLookups answers per-symbol valuations and records which were asked.
@@ -123,5 +126,52 @@ func TestWatchlistList_NoPEWhenThePriceFailed(t *testing.T) {
 	}
 	if len(lookups.asked) != 0 {
 		t.Errorf("asked %v for a row whose price failed", lookups.asked)
+	}
+}
+
+// stalledPE never answers until released, like a quoteSummary that hangs.
+type stalledPE struct{ release chan struct{} }
+
+func (p stalledPE) LookupValuation(ctx context.Context, symbol string) (Valuation, error) {
+	select {
+	case <-p.release:
+	case <-ctx.Done():
+	}
+	return Valuation{Symbol: symbol, Unavailable: true}, nil
+}
+
+// Optional P/E work must not eat the price budget: with every valuation
+// stalled, all rows still list with their prices, only the P/E cells blank,
+// and the call returns after the (short) P/E budget.
+func TestWatchlistList_StalledPEKeepsEveryPriceRow(t *testing.T) {
+	quotes := map[string]Quote{}
+	store := &memoryWatchlist{}
+	userId := primitive.NewObjectID()
+	for index := range 12 { // more than the five workers, so a P/E-in-the-worker design would queue
+		symbol := "EQ" + string(rune('A'+index))
+		quotes[symbol] = Quote{Price: 10, Currency: "INR", InstrumentType: "EQUITY"}
+		store.entries = append(store.entries, domain.WatchlistEntry{UserId: userId, Symbol: symbol, Name: symbol})
+	}
+	lookups := stalledPE{release: make(chan struct{})}
+	t.Cleanup(func() { close(lookups.release) })
+	service := NewWatchlistService(store, fixedHoldings(nil), &watchlistPrices{quotes: quotes}, lookups, zap.NewNop())
+	service.listBudget = 200 * time.Millisecond
+	service.peBudget = 100 * time.Millisecond
+
+	started := time.Now()
+	list, err := service.List(context.Background(), userId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Fatalf("List took %v, want about the P/E budget", elapsed)
+	}
+	for _, item := range list.Items {
+		if item.Price == nil || item.PriceError != nil {
+			t.Errorf("%s = %+v, want its price kept", item.Symbol, item)
+		}
+		if item.Pe != nil {
+			t.Errorf("%s has a P/E from a stalled lookup", item.Symbol)
+		}
 	}
 }
