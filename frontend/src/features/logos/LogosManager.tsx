@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'reac
 import { api, ApiError, type LogoCompany, type LogoNewSymbol, type LogoState } from '../../lib/api/client'
 import { useLogoRefresh } from '../../lib/logos/LogoMapContext'
 import { StockTile } from '../../components/StockIcon'
+import { cachedUserName, resolveUserNames } from '../admin/userNames'
 import './logos.css'
 
 const TABS: Array<[LogoState, string]> = [['new', 'New'], ['pending', 'Pending'], ['decided', 'Decided'], ['removed', 'Removed']]
@@ -37,6 +38,10 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
     if (!quiet) setLoading(true)
     try {
       const listing = await api.listLogoTab(state)
+      if (token !== latestLoad.current) return
+      // Names are resolved before the rows render, so a suggestion never
+      // flashes a raw user id.
+      await resolveUserNames((listing.companies ?? []).flatMap(company => company.pending ? [company.pending.submitted_by] : []))
       if (token !== latestLoad.current) return
       setCompanies(listing.companies ?? [])
       setNewSymbols(listing.new_symbols ?? [])
@@ -154,11 +159,14 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
       {loading ? <p className="logos-empty">Loading…</p> : tab === 'new' ? (
         newSymbols.length === 0 ? <p className="logos-empty">Every held symbol has a logo decision.</p> : (
           <table className="logos-table">
-            <thead><tr><th scope="col">Symbol</th><th scope="col">Holders</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th scope="col">Company</th><th scope="col">Holders</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {newSymbols.map(row => (
                 <tr key={row.symbol}>
-                  <td><span className="logos-who"><StockTile symbol={row.symbol} />{row.symbol}</span></td>
+                  <td>
+                    <span className="logos-who"><StockTile symbol={row.symbol} />{row.name ? <b>{row.name}</b> : row.symbol}</span>
+                    {row.name && <div className="logos-meta">{row.symbol}</div>}
+                  </td>
                   <td>{row.holders}</td>
                   <td>
                     {linkingSymbol === row.symbol
@@ -188,7 +196,7 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
                     <b>{company.name}</b>
                   </span>
                   {tab === 'pending' && company.pending && (
-                    <div className="logos-meta">Suggested by {company.pending.submitted_by} on {new Date(company.pending.submitted_at).toLocaleDateString()}</div>
+                    <div className="logos-meta">Suggested by {cachedUserName(company.pending.submitted_by) ?? company.pending.submitted_by} on {new Date(company.pending.submitted_at).toLocaleDateString()}</div>
                   )}
                 </td>
                 <td>{editingId === company.id

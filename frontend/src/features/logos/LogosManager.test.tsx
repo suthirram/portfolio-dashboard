@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { LogosManager } from './LogosManager'
+import { forgetUserNames } from '../admin/userNames'
 
 const client = vi.hoisted(() => ({
   listLogoTab: vi.fn(),
   putLogo: vi.fn(),
   deleteLogo: vi.fn(),
+  adminListUsers: vi.fn(),
 }))
 
 vi.mock('../../lib/api/client', async importOriginal => ({
@@ -16,13 +18,15 @@ vi.mock('../../lib/api/client', async importOriginal => ({
 const decided = { id: 'c1', name: 'Jio Platforms', symbols: ['JPL.NS', 'JPL.BO'], state: 'decided', media_id: 'm1' }
 const removed = { id: 'c2', name: 'HDFC Bank', symbols: ['HDFCBANK.NS'], state: 'removed' }
 const tabs: Record<string, unknown> = {
-  new: { new_symbols: [{ symbol: 'GOLDBEES.NS', holders: 2 }] },
+  new: { new_symbols: [{ symbol: 'GOLDBEES.NS', holders: 2, name: 'Goldbees' }] },
   decided: { companies: [decided] },
   removed: { companies: [removed] },
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  forgetUserNames()
+  client.adminListUsers.mockResolvedValue([{ id: 'user-7', username: 'priya' }])
   client.listLogoTab.mockImplementation(async (state: string) => tabs[state] ?? {})
   client.deleteLogo.mockResolvedValue({ state: 'removed' })
   client.putLogo.mockResolvedValue({ state: 'decided', media_id: 'm1' })
@@ -32,6 +36,7 @@ describe('LogosManager', () => {
   it('lists held symbols without a logo on New', async () => {
     render(<LogosManager />)
     expect(await screen.findByText('GOLDBEES.NS')).toBeInTheDocument()
+    expect(screen.getByText('Goldbees')).toBeInTheDocument()
     expect(screen.getByText('2')).toBeInTheDocument()
     expect(client.listLogoTab).toHaveBeenCalledWith('new')
   })
@@ -151,10 +156,30 @@ describe('LogosManager', () => {
     it('approves exactly the suggestion shown', async () => {
       render(<LogosManager />)
       fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
-      expect(await screen.findByText(/Suggested by user-7/)).toBeInTheDocument()
+      expect(await screen.findByText(/Suggested by priya/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
       await waitFor(() => expect(client.putLogo).toHaveBeenCalledWith('ZOMATO.NS', expect.any(FormData)))
       expect((client.putLogo.mock.calls[0][1] as FormData).get('media_id')).toBe('m9')
+    })
+
+    // Hidden accounts are included in the lookup, so a suggestion from one
+    // still shows a name; the list is fetched once and then cached.
+    it('shows the submitter\'s username and fetches the users list once', async () => {
+      render(<LogosManager />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
+      expect(await screen.findByText(/Suggested by priya/)).toBeInTheDocument()
+      expect(client.adminListUsers).toHaveBeenCalledWith(true)
+      fireEvent.click(screen.getByRole('tab', { name: 'Decided' }))
+      fireEvent.click(await screen.findByRole('tab', { name: 'Pending' }))
+      expect(await screen.findByText(/Suggested by priya/)).toBeInTheDocument()
+      expect(client.adminListUsers).toHaveBeenCalledTimes(1)
+    })
+
+    it('falls back to the user id when the users list cannot be loaded', async () => {
+      client.adminListUsers.mockRejectedValue(new Error('offline'))
+      render(<LogosManager />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
+      expect(await screen.findByText(/Suggested by user-7/)).toBeInTheDocument()
     })
 
     it('rejects with the pending state expected', async () => {

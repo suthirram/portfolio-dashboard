@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError, type Region, type User } from '../../lib/api/client'
+import { rememberUserNames } from './userNames'
 
 export type AdminSection = 'users' | 'admins'
 
@@ -18,7 +19,9 @@ export function useAdminUsers(section: AdminSection = 'users') {
     setLoading(true)
     setErr(null)
     try {
-      setUsers(section === 'admins' ? await api.adminListAdmins() : await api.adminListUsers(includeHidden))
+      const loaded = section === 'admins' ? await api.adminListAdmins() : await api.adminListUsers(includeHidden)
+      rememberUserNames(loaded)
+      setUsers(loaded)
     } catch (error) {
       setErr(error instanceof ApiError ? error.message : section === 'admins' ? 'Failed to load admins' : 'Failed to load users')
     } finally {

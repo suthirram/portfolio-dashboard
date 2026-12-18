@@ -2700,6 +2700,8 @@ export interface components {
         LogoNewSymbol: {
             symbol: string;
             holders: number;
+            /** @description Script name most holders gave the symbol; empty when none did */
+            name: string;
         };
         LogoListResponse: {
             /** @description Entries keyed by upper-case symbol; New symbols are omitted */
