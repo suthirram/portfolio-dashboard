@@ -31,13 +31,17 @@ db.portfolio_snapshots.insertMany([
   {user_id: tgt, date: day("2026-06-30"), regions: {EUR: {invested: 100, current: 40, source: "cron"}}, holdings: [line("A.SG", 4.2, "2026-12-02", 8), line("B.NS", 7, "2026-06-30", 2, "INR")]},
   {user_id: tgt, date: day("2026-07-01"), regions: {EUR: {invested: 100, current: 33.6, source: "cron"}}, holdings: [line("A.SG", 4.2, "2026-12-02", 8)]},
   {user_id: tgt, date: day("2026-06-01"), regions: {EUR: {invested: 100, current: 33.6, source: "cron"}}, holdings: [line("A.SG", 4.2, "2026-06-01", 8)]}
+]);
+db.portfolio_overall.insertMany([
+  {user_id: tgt, date: day("2026-06-30"), eur_inr: 100, stocks_current_inr: 3360},
+  {user_id: tgt, date: day("2026-07-01"), eur_inr: 100, stocks_current_inr: 3360}
 ]);' >/dev/null
 
 dry=$(run 'var REF="ref", TARGETS=["tgt"], APPLY=false')
 check "dry run reports a change" "1" "$(echo "$dry" | grep -c 'rows: 1,')"
 check "dry run writes nothing" "4.2" "$(query 'db.portfolio_snapshots.findOne({user_id: db.users.findOne({username:"tgt"})._id, date: ISODate("2026-06-30T00:00:00Z")}).holdings[0].close_price')"
 
-run 'var REF="ref", TARGETS=["tgt"], APPLY=true' >/dev/null
+applied=$(run 'var REF="ref", TARGETS=["tgt"], APPLY=true')
 row() { query "const r = db.portfolio_snapshots.findOne({user_id: db.users.findOne({username:\"$1\"})._id, date: ISODate(\"$2T00:00:00Z\")}); print($3)"; }
 check "close copied from reference" "5" "$(row tgt 2026-06-30 'r.holdings[0].close_price')"
 check "price_date copied" "2026-06-30" "$(row tgt 2026-06-30 'r.holdings[0].price_date')"
@@ -47,6 +51,10 @@ check "non-EUR line untouched" "7" "$(row tgt 2026-06-30 'r.holdings[1].close_pr
 check "zero reference close skipped" "4.2" "$(row tgt 2026-07-01 'r.holdings[0].close_price')"
 check "rows before FROM_DATE untouched" "4.2" "$(row tgt 2026-06-01 'r.holdings[0].close_price')"
 check "reference user untouched" "5" "$(row ref 2026-06-30 'r.holdings[0].close_price')"
+
+check "stale overall day reported" "1" "$(echo "$applied" | grep -c 'overallStale: 1')"
+check "next step names the overall rebuild" "1" "$(echo "$applied" | grep -c 'migrate overall --rebuild')"
+check "overall document not written" "3360" "$(query 'db.portfolio_overall.findOne({date: ISODate("2026-06-30T00:00:00Z")}).stocks_current_inr')"
 
 err=$(run 'var REF="ref", TARGETS=["ref"], APPLY=true' 2>&1)
 check "reference as target refused" "1" "$(echo "$err" | grep -c 'target is the reference user')"

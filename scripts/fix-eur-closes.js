@@ -7,6 +7,14 @@
 // non-EUR lines, manual buckets and the reference user are never written.
 // Days where the reference has no positive close are left as they are.
 //
+// This script writes portfolio_snapshots only. portfolio_overall (read by
+// GET /history/overall) keeps its own totals, so after APPLY=true run, per
+// reported user id:
+//   backend: go run . migrate overall --rebuild --user <id>
+// (it keeps the stored rates). The report's overallStale counts the days whose
+// stored INR total no longer matches the snapshot at the stored rate; it must
+// read 0 after the rebuild.
+//
 // Dry run by default. Take a mongodump of portfolio_snapshots first.
 //   mongosh "$MONGODB_URI/$DB" --quiet \
 //     --eval 'var REF="<reference username>", TARGETS=["<username>"], APPLY=false' \
@@ -29,7 +37,7 @@ db.portfolio_snapshots.find({ user_id: refUser, date: { $gte: FROM } }).forEach(
   });
 });
 
-const report = { rows: 0, linesChanged: 0, linesNoRef: {}, manualBucketSkipped: 0 };
+const report = { rows: 0, linesChanged: 0, linesNoRef: {}, manualBucketSkipped: 0, users: {} };
 for (const name of TARGETS) {
   const targetDoc = db.users.findOne({ username: name });
   if (!targetDoc) { throw new Error("target user not found: " + name); }
@@ -58,5 +66,21 @@ for (const name of TARGETS) {
     } else if (eur) report.manualBucketSkipped++;
     if (APPLY) db.portfolio_snapshots.updateOne({ _id: row._id }, { $set: set });
   });
+  report.users[name] = { userId: targetUser.str, overallStale: staleOverallDays(targetUser) };
 }
 printjson(report);
+if (APPLY) { print("next: migrate overall --rebuild --user <userId> for each user above, then overallStale must be 0"); }
+
+// Days (from FROM) whose portfolio_overall INR total differs from the snapshot's
+// INR + EUR bucket at the rate the overall document stores. Read-only.
+function staleOverallDays(userId) {
+  let stale = 0;
+  db.portfolio_overall.find({ user_id: userId, date: { $gte: FROM } }).forEach(overall => {
+    const snapshot = db.portfolio_snapshots.findOne({ user_id: userId, date: overall.date });
+    if (!snapshot || !overall.eur_inr) return;
+    const buckets = snapshot.regions || {};
+    const expected = round2(((buckets.INR || {}).current || 0) + ((buckets.EUR || {}).current || 0) * overall.eur_inr);
+    if (Math.abs(expected - overall.stocks_current_inr) > 0.02) stale++;
+  });
+  return stale;
+}
