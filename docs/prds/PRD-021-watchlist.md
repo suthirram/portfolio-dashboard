@@ -37,7 +37,7 @@ A **Watchlist** page where every user keeps a private list of symbols. Each row 
 
 10. **Symbol history is shared, not per user.** Daily prices of watched symbols are stored once per (symbol, trading day) in their own collection, whoever watches them. User snapshots (`portfolio_snapshots`), `healSnapshots` and `RecomputeFrom` are **not changed**: a held symbol's history stays where it is today. Held-only symbols (not watched) get no row in the new store.
 11. **Kept forever.** No expiry. The first time any user watches a symbol, the past year of daily prices is loaded once; later watchers reuse it. After that the daily `snapshot` job appends one row per watched symbol per trading day.
-12. **52-week range from our own data when we have it.** When our stored history covers the trailing year (enough daily rows and a recent last row), the 52-week high/low is computed from it plus today's live range; otherwise Yahoo's figure is used. A symbol nobody watched for a while has a gap: the next watch or daily run repairs it from Yahoo, and until then Yahoo's figure is shown, never a partial local one.
+12. **52-week range from our own data when we have it.** When our stored history covers the trailing year (enough daily rows and a recent last row), the 52-week high/low is computed from it plus today's live range; otherwise Yahoo's figure is used. A symbol nobody watched for a while has a gap: the next watch or daily run repairs it from Yahoo. If a repair fails, the symbol stays marked as needing repair until one succeeds (new daily rows never hide the gap), and meanwhile Yahoo's figure is shown, never a partial local one.
 
 ## 5. Out of scope
 
