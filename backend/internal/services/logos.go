@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,14 +21,15 @@ type LogoService struct {
 	companies *persistence.CompanyStore
 	media     *persistence.MediaStore
 	holdings  *persistence.HoldingStore
+	watchlist *persistence.WatchlistStore
 	runner    txRunner
 	logger    *zap.Logger
 	now       func() time.Time
 }
 
 // NewLogoService wires a LogoService.
-func NewLogoService(companies *persistence.CompanyStore, media *persistence.MediaStore, holdings *persistence.HoldingStore, runner txRunner, logger *zap.Logger) *LogoService {
-	return &LogoService{companies: companies, media: media, holdings: holdings, runner: runner, logger: logger,
+func NewLogoService(companies *persistence.CompanyStore, media *persistence.MediaStore, holdings *persistence.HoldingStore, watchlist *persistence.WatchlistStore, runner txRunner, logger *zap.Logger) *LogoService {
+	return &LogoService{companies: companies, media: media, holdings: holdings, watchlist: watchlist, runner: runner, logger: logger,
 		now: func() time.Time { return time.Now().UTC() }}
 }
 
@@ -266,6 +268,13 @@ func (s *LogoService) newCompanyName(ctx context.Context, symbol string) (string
 	if err != nil {
 		return "", err
 	}
+	if strings.TrimSpace(holderName) == "" {
+		// Nobody holds it: a watched symbol is named by its watchlist entry.
+		holderName, err = s.watchlist.SymbolName(ctx, symbol)
+		if err != nil {
+			return "", err
+		}
+	}
 	return suggestedName(holderName, symbol), nil
 }
 
@@ -500,6 +509,11 @@ func (s *LogoService) List(ctx context.Context, caller *domain.User, display dom
 	if err != nil {
 		return LogoListing{}, err
 	}
+	watched, err := s.watchlist.WatchedSymbols(ctx)
+	if err != nil {
+		return LogoListing{}, err
+	}
+	held = mergeSymbolCounts(held, watched)
 	symbols := make([]string, 0, len(held))
 	for _, count := range held {
 		symbols = append(symbols, count.Symbol)
@@ -509,6 +523,34 @@ func (s *LogoService) List(ctx context.Context, caller *domain.User, display dom
 		return LogoListing{}, err
 	}
 	return LogoListing{NewSymbols: newSymbols(held, linked)}, nil
+}
+
+// mergeSymbolCounts is the union of held and watched symbols, sorted by
+// symbol: a symbol in both appears once with its counts added, named by its
+// holders when they typed a name, else by the watchlist entry.
+func mergeSymbolCounts(held, watched []persistence.SymbolCount) []persistence.SymbolCount {
+	merged := make(map[string]persistence.SymbolCount, len(held)+len(watched))
+	for _, count := range held {
+		merged[count.Symbol] = count
+	}
+	for _, count := range watched {
+		existing, ok := merged[count.Symbol]
+		if !ok {
+			merged[count.Symbol] = count
+			continue
+		}
+		existing.Holders += count.Holders
+		if strings.TrimSpace(existing.Name) == "" {
+			existing.Name = count.Name
+		}
+		merged[count.Symbol] = existing
+	}
+	out := make([]persistence.SymbolCount, 0, len(merged))
+	for _, count := range merged {
+		out = append(out, count)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Symbol < out[j].Symbol })
+	return out
 }
 
 // newSymbols keeps the held symbols whose company (if any) has no logo

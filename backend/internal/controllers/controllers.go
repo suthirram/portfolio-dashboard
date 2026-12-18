@@ -101,7 +101,7 @@ func newWithDeps(store *persistence.Store, priceService services.PriceFetcher, p
 		dividends:    services.NewDividendsService(store.Transactions, store.Holdings, store, logger),
 		tradeImport:  services.NewTradeImportService(store.Transactions, store.Holdings, store, recomputer, logger),
 		recap:        services.NewRecapService(store, logger),
-		logos:        services.NewLogoService(store.Companies, store.Media, store.Holdings, store, logger),
+		logos:        services.NewLogoService(store.Companies, store.Media, store.Holdings, store.Watchlist, store, logger),
 		watchlist:    watchlist,
 		logger:       logger,
 		cookieSecure: cookieSecure,
