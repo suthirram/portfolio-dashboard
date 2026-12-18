@@ -1,6 +1,8 @@
 package httpserver
 
 import (
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -9,7 +11,28 @@ import (
 	"go.uber.org/zap/zapcore"
 
 	"portfolio-dashboard/internal/logging"
+	"portfolio-dashboard/internal/services"
 )
+
+// LogoBodyLimit caps the whole body of PUT /api/logos/{symbol} at
+// services.LogoMaxRequestBytes (DD-020 §4). A declared length over the cap is
+// refused outright; otherwise the body is wrapped so reading past the cap
+// fails, which the handler reports as "image larger than 2 MB". Without it an
+// oversized upload would be streamed in full before being rejected.
+func LogoBodyLimit() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			request := c.Request()
+			if request.Method == http.MethodPut && strings.HasPrefix(request.URL.Path, "/api/logos/") {
+				if request.ContentLength > services.LogoMaxRequestBytes {
+					return echo.NewHTTPError(http.StatusRequestEntityTooLarge, services.ErrLogoTooLarge.Error())
+				}
+				request.Body = http.MaxBytesReader(c.Response(), request.Body, services.LogoMaxRequestBytes)
+			}
+			return next(c)
+		}
+	}
+}
 
 // RequestLogger emits one structured log line per HTTP request and stashes a
 // request-scoped logger (carrying request_id) on the request context so

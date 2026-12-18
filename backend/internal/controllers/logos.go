@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"mime/multipart"
+	"net/http"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -34,12 +35,28 @@ type logoUpload struct {
 	approve  *string // media_id: the pending image the super admin approves
 }
 
-// logoTextPartLimit caps a text part (name, one symbol).
-const logoTextPartLimit = 256
+const (
+	// logoTextPartLimit caps a text part (name, one symbol).
+	logoTextPartLimit = 256
+	// logoMaxSymbolParts caps the symbols a company can be linked to in one
+	// request, so repeated parts can't grow the list without bound.
+	logoMaxSymbolParts = 50
+)
+
+// logoReadError maps a failed body read: hitting the request-size cap
+// (httpserver.LogoBodyLimit) is "too large", anything else a bad request.
+func logoReadError(err error) error {
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		return services.ErrLogoTooLarge
+	}
+	return services.ErrLogoInvalid
+}
 
 // readLogoUpload reads the parts PUT /logos/{symbol} accepts. The image is
-// read through a limit one byte past the cap, so an oversized upload is
-// detected without buffering it whole.
+// read through a limit one byte past the cap and an oversized one is refused
+// at once, without draining the rest of the part, so a caller can't make the
+// server process more than the cap.
 func readLogoUpload(reader *multipart.Reader) (logoUpload, error) {
 	var upload logoUpload
 	for {
@@ -48,21 +65,24 @@ func readLogoUpload(reader *multipart.Reader) (logoUpload, error) {
 			return upload, nil
 		}
 		if err != nil {
-			return upload, services.ErrLogoInvalid
+			return upload, logoReadError(err)
 		}
 		switch part.FormName() {
 		case "image":
 			data, err := io.ReadAll(io.LimitReader(part, services.LogoMaxUploadBytes+1))
 			if err != nil {
-				return upload, services.ErrLogoInvalid
+				return upload, logoReadError(err)
+			}
+			if len(data) > services.LogoMaxUploadBytes {
+				return upload, services.ErrLogoTooLarge
 			}
 			upload.image, upload.hasImage = data, true
 		case "name", "symbols", "media_id":
 			value, err := io.ReadAll(io.LimitReader(part, logoTextPartLimit+1))
 			if err != nil {
-				return upload, services.ErrLogoInvalid
+				return upload, logoReadError(err)
 			}
-			if len(value) > logoTextPartLimit {
+			if len(value) > logoTextPartLimit || len(upload.symbols) >= logoMaxSymbolParts {
 				return upload, services.ErrLogoInvalid
 			}
 			text := string(value)

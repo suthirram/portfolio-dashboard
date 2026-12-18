@@ -59,6 +59,7 @@ func New(cfg config.Config, logger *zap.Logger, db *mongo.Database, h *controlle
 		MaxAge:           300,
 	}))
 	e.Use(CSRFCheck())
+	e.Use(LogoBodyLimit())
 	e.Use(AuthGate(persistence.New(db), logger, cfg.CookieSecure))
 
 	e.GET("/api/healthz", healthHandler(db))
