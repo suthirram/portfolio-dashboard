@@ -31,15 +31,25 @@ func sortedDays(closes map[string]float64) []string {
 // fx_date, not flagged). No close on or before date is unknown and flagged.
 // Shared by the past-day snapshot run and the backfill (PD-059).
 func rateOn(days []string, closes map[string]float64, date string) domain.FxRate {
-	index := sort.SearchStrings(days, date)
-	if index < len(days) && days[index] == date {
-		rate := closes[date]
-		return domain.FxRate{EurInr: &rate, FxDate: date}
-	}
-	if index == 0 {
+	rate, day, ok := closeOn(days, closes, date)
+	if !ok {
 		return domain.FxRate{Carried: true}
 	}
+	return domain.FxRate{EurInr: &rate, FxDate: day}
+}
+
+// closeOn is the close on date from a close series, else the last close
+// before it, with the trading day that close belongs to. ok is false when the
+// series has no close on or before date. Shared by rateOn and the history
+// backfill, which prices stocks from the same kind of series.
+func closeOn(days []string, closes map[string]float64, date string) (value float64, day string, ok bool) {
+	index := sort.SearchStrings(days, date)
+	if index < len(days) && days[index] == date {
+		return closes[date], date, true
+	}
+	if index == 0 {
+		return 0, "", false
+	}
 	previous := days[index-1]
-	rate := closes[previous]
-	return domain.FxRate{EurInr: &rate, FxDate: previous}
+	return closes[previous], previous, true
 }
