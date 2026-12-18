@@ -2696,6 +2696,11 @@ export interface components {
             fifty_two_week_high?: number;
             /** Format: double */
             fifty_two_week_low?: number;
+            /**
+             * Format: double
+             * @description Trailing P/E from Yahoo; absent for funds, ETFs, loss-makers or when Yahoo could not be asked
+             */
+            pe?: number;
             /** @description True when the live price lookup failed; market fields are then absent */
             price_error?: boolean;
             /**

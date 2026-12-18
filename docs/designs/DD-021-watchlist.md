@@ -29,7 +29,7 @@
 | Need | Endpoint | Auth | Result |
 |---|---|---|---|
 | Price, previous close, day high/low, 52-week high/low, volume, long name | `GET /v8/finance/chart/{symbol}?range=1d&interval=1d` → `chart.result[0].meta` | none | Verified for `TCS.NS`: `regularMarketPrice 2540`, `regularMarketDayHigh 2540`, `regularMarketDayLow 2468.3`, `fiftyTwoWeekHigh 3350`, `fiftyTwoWeekLow 1976.8`. `price.go` decodes the same response and discards these fields. |
-| P/E | `GET /v10/finance/quoteSummary/{symbol}?modules=summaryDetail&crumb=…` | cookie (`fc.yahoo.com`) + crumb (`/v1/test/getcrumb`) | Crumb fetch verified (18 chars). The value probe was cut off by Yahoo's `429 Too Many Requests` — **the JSON shape of `summaryDetail.trailingPE` is unverified; PD-065 task 6 captures a fixture before the field is coded.** |
+| P/E | `GET /v10/finance/quoteSummary/{symbol}?modules=summaryDetail&crumb=…` | cookie (`fc.yahoo.com`) + crumb (`/v1/test/getcrumb`) | **Verified live 2026-12-18** through the app's own session: an equity carries `summaryDetail.trailingPE = {"raw": 17.80457, "fmt": "17.80"}` (TCS.NS) and `{"raw": 37.641426, "fmt": "37.64"}` (AAPL); a fund (GOLDBEES.NS) has **no `trailingPE` key** (its `forwardPE` is `{}`). Captured responses are the fixtures in `backend/internal/services/testdata/`. Plain `curl` was still `429`-blocked from this IP at the time, the Go client was not, so Yahoo's limiter is sensitive to request pattern; the app's pause-on-429 handles it. |
 | Batch quote | `GET /v7/finance/quote?symbols=…` | — | `401 Unauthorized`: unusable. |
 
 Consequences:
@@ -211,7 +211,7 @@ No DB-availability or DB-error tests (only `ErrNoDocuments` → 404).
 | Risk | Mitigation |
 |---|---|
 | Yahoo `429` on a cold 50-row list | 6 h P/E cache shared across users, bounded concurrency, P/E degrades to `—`, price path unaffected |
-| `trailingPE` JSON shape unverified | task 6 records a fixture first; field coded against it |
+| `trailingPE` JSON shape | verified and fixture-tested (§1); a missing key, `{}` or a non-positive value is "no P/E" |
 | Yahoo changes chart `meta` | new fields are pointers; absent shows `—`, never breaks the row |
 | 1-year backfill of a 50-symbol list loads in one burst | one chart call per *new* symbol, shared across users, non-fatal, retried by the daily job; bounded pool |
 | Chart daily `high`/`low` arrays hold nulls (halts, holidays) | rows with a null close are skipped; a null high/low falls back to close |

@@ -83,7 +83,7 @@ func (f *fakeYahoo) handler(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		if r.URL.Query().Get("modules") != "assetProfile,quoteType" {
+		if modules := r.URL.Query().Get("modules"); modules != "assetProfile,quoteType" && modules != "summaryDetail" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
