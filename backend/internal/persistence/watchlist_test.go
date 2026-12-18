@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -157,6 +158,25 @@ func TestWatchlistSymbolName_EmptyWhenNobodyWatches(t *testing.T) {
 		name, err := New(mt.DB).Watchlist.SymbolName(context.Background(), "NOBODY")
 		if err != nil || name != "" {
 			t.Fatalf("SymbolName = %q, %v, want empty", name, err)
+		}
+	})
+}
+
+// A symbol never backfilled has no marker and no rows: both read as "none",
+// not as an error.
+func TestSymbolPrices_EmptyReadsAreNotErrors(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("none", func(mt *mtest.T) {
+		mt.AddMockResponses(
+			mtest.CreateCursorResponse(0, "portfolio.symbol_history", mtest.FirstBatch),
+			mtest.CreateCursorResponse(0, "portfolio.symbol_prices", mtest.FirstBatch),
+		)
+		store := New(mt.DB).SymbolPrices
+		if _, ok, err := store.CompleteThrough(context.Background(), "TCS.NS"); err != nil || ok {
+			t.Fatalf("CompleteThrough = ok %v err %v, want none", ok, err)
+		}
+		if _, _, ok, err := store.Window(context.Background(), "TCS.NS", time.Now()); err != nil || ok {
+			t.Fatalf("Window = ok %v err %v, want none", ok, err)
 		}
 	})
 }
