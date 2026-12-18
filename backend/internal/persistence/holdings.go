@@ -3,6 +3,7 @@ package persistence
 import (
 	"context"
 	"maps"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -272,6 +273,37 @@ func (s *HoldingStore) MoveAliases(ctx context.Context, userId, holdingId primit
 type SymbolCount struct {
 	Symbol  string `bson:"_id"`
 	Holders int    `bson:"holders"`
+	// Name is the script name most holders typed for the symbol (display
+	// only; lookup stays by symbol). Empty when no holder named it.
+	Name    string   `bson:"-"`
+	Scripts []string `bson:"scripts"`
+}
+
+// CommonScript picks the script name to show for a symbol several users
+// named differently: the most frequent one, compared case-insensitively
+// after trimming, ties broken alphabetically so the choice is stable. The
+// spelling returned is the first one seen for the winning name.
+func CommonScript(scripts []string) string {
+	counts := make(map[string]int)
+	spelling := make(map[string]string)
+	for _, script := range scripts {
+		trimmed := strings.TrimSpace(script)
+		if trimmed == "" {
+			continue
+		}
+		key := strings.ToLower(trimmed)
+		counts[key]++
+		if _, seen := spelling[key]; !seen {
+			spelling[key] = trimmed
+		}
+	}
+	best := ""
+	for key, count := range counts {
+		if best == "" || count > counts[best] || (count == counts[best] && key < best) {
+			best = key
+		}
+	}
+	return spelling[best]
 }
 
 // HeldSymbols lists every symbol any user holds, upper-cased, with its
@@ -282,9 +314,9 @@ func (s *HoldingStore) HeldSymbols(ctx context.Context) ([]SymbolCount, error) {
 	defer cancel()
 	pipeline := mongo.Pipeline{
 		{{Key: "$match", Value: bson.M{"symbol": bson.M{"$nin": bson.A{"", nil}}}}},
-		{{Key: "$group", Value: bson.M{"_id": bson.M{"$toUpper": bson.M{"$trim": bson.M{"input": "$symbol"}}}, "users": bson.M{"$addToSet": "$user_id"}}}},
+		{{Key: "$group", Value: bson.M{"_id": bson.M{"$toUpper": bson.M{"$trim": bson.M{"input": "$symbol"}}}, "users": bson.M{"$addToSet": "$user_id"}, "scripts": bson.M{"$push": "$script"}}}},
 		{{Key: "$match", Value: bson.M{"_id": bson.M{"$ne": ""}}}},
-		{{Key: "$project", Value: bson.M{"holders": bson.M{"$size": "$users"}}}},
+		{{Key: "$project", Value: bson.M{"holders": bson.M{"$size": "$users"}, "scripts": 1}}},
 		{{Key: "$sort", Value: bson.M{"_id": 1}}},
 	}
 	cursor, err := s.col.Aggregate(ctx, pipeline)
@@ -294,6 +326,10 @@ func (s *HoldingStore) HeldSymbols(ctx context.Context) ([]SymbolCount, error) {
 	var out []SymbolCount
 	if err := cursor.All(ctx, &out); err != nil {
 		return nil, err
+	}
+	for index := range out {
+		out[index].Name = CommonScript(out[index].Scripts)
+		out[index].Scripts = nil
 	}
 	return out, nil
 }

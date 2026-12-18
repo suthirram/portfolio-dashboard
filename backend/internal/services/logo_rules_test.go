@@ -122,6 +122,17 @@ func TestNewSymbols(t *testing.T) {
 	}
 }
 
+// A suggestion that creates a company names it after the suggester's own
+// script name, never the bare symbol unless they gave none.
+func TestSuggestedName(t *testing.T) {
+	if got := suggestedName("  Jio Platforms ", "JPL.NS"); got != "Jio Platforms" {
+		t.Errorf("suggestedName = %q, want the trimmed script name", got)
+	}
+	if got := suggestedName("   ", "JPL.NS"); got != "JPL.NS" {
+		t.Errorf("suggestedName with no script = %q, want the symbol", got)
+	}
+}
+
 func TestDroppedMedia(t *testing.T) {
 	oldLogo, pending, kept := primitive.NewObjectID(), primitive.NewObjectID(), primitive.NewObjectID()
 	before := domain.Company{MediaId: &oldLogo, Pending: &domain.PendingLogo{MediaId: pending}}

@@ -189,7 +189,7 @@ func (h *Controller) listLogoTab(ctx context.Context, caller *domain.User, displ
 	}
 	newSymbols := make([]api.LogoNewSymbol, 0, len(listing.NewSymbols))
 	for _, count := range listing.NewSymbols {
-		newSymbols = append(newSymbols, api.LogoNewSymbol{Symbol: count.Symbol, Holders: count.Holders})
+		newSymbols = append(newSymbols, api.LogoNewSymbol{Symbol: count.Symbol, Holders: count.Holders, Name: count.Name})
 	}
 	return api.ListLogos200JSONResponse{Body: api.LogoListResponse{Companies: &companies, NewSymbols: &newSymbols}}, nil
 }

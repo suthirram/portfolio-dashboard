@@ -1642,12 +1642,15 @@ components:
           format: date-time
     LogoNewSymbol:
       type: object
-      required: [symbol, holders]
+      required: [symbol, holders, name]
       properties:
         symbol:
           type: string
         holders:
           type: integer
+        name:
+          type: string
+          description: Script name most holders gave the symbol; empty when none did
     LogoListResponse:
       type: object
       properties:
