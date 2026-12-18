@@ -174,19 +174,24 @@ func (s *SymbolHistoryService) appendOne(ctx context.Context, symbol string) err
 		return err
 	}
 	split := splitSuspected(closesByDate(stored), closesByDate(fetched))
+	if split {
+		// Flag the repair BEFORE any stored candle is overwritten: if the job
+		// dies after the upsert, the old marker would otherwise survive, the
+		// overlap would match on the next run and no split would be seen, so
+		// older rows would stay on the pre-split scale for good.
+		if err := s.store.UnsetCompleteThrough(ctx, symbol); err != nil {
+			return err
+		}
+	}
 	// Every candle, not only the latest: a session an earlier run missed is
 	// filled by this window.
 	if err := s.store.Upsert(ctx, fetched); err != nil {
 		return err
 	}
-	if split {
-		// Stored rows keep the old scale; flag the symbol so the repair below
-		// overwrites them with the adjusted series.
-		if err := s.store.UnsetCompleteThrough(ctx, symbol); err != nil {
+	if !split {
+		if err := s.advance(ctx, symbol, fetched); err != nil {
 			return err
 		}
-	} else if err := s.advance(ctx, symbol, fetched); err != nil {
-		return err
 	}
 	s.EnsureBackfill(ctx, symbol)
 	return nil

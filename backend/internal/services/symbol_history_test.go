@@ -459,3 +459,31 @@ func (r *recordingBackfiller) EnsureBackfill(_ context.Context, symbol string) {
 }
 
 func newUserId() primitive.ObjectID { return primitive.NewObjectID() }
+
+// failingUpsertStore fails every Upsert, like a job interrupted mid-run.
+type failingUpsertStore struct{ *memorySymbolStore }
+
+func (failingUpsertStore) Upsert(context.Context, []domain.SymbolPrice) error {
+	return errors.New("interrupted")
+}
+
+// The split flag is persisted before any candle is overwritten: if the upsert
+// then fails, the symbol is still marked for repair, so the next run repairs
+// it instead of seeing matching closes and skipping.
+func TestAppendToday_SplitFlagSurvivesAnInterruptedUpsert(t *testing.T) {
+	adjusted := []domain.SymbolPrice{candle("TCS.NS", "2026-12-17", 100), candle("TCS.NS", "2026-12-18", 101)}
+	charts := &scriptedCharts{data: map[string][]domain.SymbolPrice{"TCS.NS|1mo": adjusted}}
+	memory := newMemorySymbolStore()
+	memory.marker["TCS.NS"] = dayOf("2026-12-17")
+	memory.rows["TCS.NS|2026-12-17"] = candle("TCS.NS", "2026-12-17", 200)
+	service := NewSymbolHistoryService(failingUpsertStore{memory}, charts, watchedList{"TCS.NS"}, zap.NewNop())
+	service.now = func() time.Time { return dayOf("2026-12-18") }
+
+	report, err := service.AppendToday(context.Background(), false)
+	if err != nil || report.Failed != 1 {
+		t.Fatalf("report = %+v err %v, want the symbol counted as failed", report, err)
+	}
+	if _, ok := memory.marker["TCS.NS"]; ok {
+		t.Error("complete_through still set after a failed split upsert: the next run would skip the repair")
+	}
+}
