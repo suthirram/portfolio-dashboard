@@ -1151,6 +1151,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's watchlist with live market data
+         * @description Private to the caller. Each row carries live market fields in the symbol's listing currency; a symbol the caller also holds adds quantity, average cost and unrealised P&L in the holding's currency.
+         */
+        get: operations["listWatchlist"];
+        put?: never;
+        /** Add a symbol to the caller's watchlist (hard cap of 50) */
+        post: operations["addWatchlistSymbol"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/watchlist/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Yahoo Finance ticker (e.g. TCS.NS, AAPL) */
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a symbol from the caller's watchlist */
+        delete: operations["removeWatchlistSymbol"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users/{id}/holdings": {
         parameters: {
             query?: never;
@@ -2635,6 +2676,67 @@ export interface components {
              */
             xirr?: number | null;
         };
+        WatchlistItem: {
+            symbol: string;
+            /** @description Yahoo long name at add time (the symbol when Yahoo has none) */
+            name: string;
+            /** @description Listing currency of every market field below */
+            currency?: string;
+            /** Format: double */
+            price?: number;
+            /** Format: double */
+            previous_close?: number;
+            /** Format: double */
+            day_change_pct?: number;
+            /** Format: double */
+            day_high?: number;
+            /** Format: double */
+            day_low?: number;
+            /** Format: double */
+            fifty_two_week_high?: number;
+            /** Format: double */
+            fifty_two_week_low?: number;
+            /** @description True when the live price lookup failed; market fields are then absent */
+            price_error?: boolean;
+            /**
+             * Format: double
+             * @description Raw listing price when the symbol was added; absent on older entries
+             */
+            added_price?: number;
+            added_currency?: string;
+            /**
+             * Format: double
+             * @description Raw price now vs added_price, both in the listing currency; absent when unknown
+             */
+            change_since_added_pct?: number;
+            /** @description True when the caller holds a positive quantity of the symbol */
+            held: boolean;
+            /** Format: double */
+            quantity?: number;
+            /**
+             * Format: double
+             * @description Quantity-weighted average cost, in holding_currency
+             */
+            avg_cost_price?: number;
+            holding_currency?: string;
+            /**
+             * Format: double
+             * @description Absent for a zero-cost position
+             */
+            unrealised_pnl_pct?: number;
+        };
+        WatchlistList: {
+            items: components["schemas"]["WatchlistItem"][];
+            /** @description The hard cap on one user's watchlist */
+            limit: number;
+        };
+        AddWatchlistRequest: {
+            /**
+             * @description Yahoo Finance ticker; trimmed and upper-cased
+             * @example TCS.NS
+             */
+            symbol: string;
+        };
         HoldingPerf: {
             script?: string;
             symbol?: string;
@@ -2725,6 +2827,12 @@ export interface components {
             name?: string;
             /** @description Super admin; the company's full symbol list */
             symbols?: string[];
+            /**
+             * @description With symbols: the list the caller saw. The server answers 409
+             *     when the company's symbols differ, so a stale tab never
+             *     overwrites another link.
+             */
+            expect_symbols?: string[];
         };
     };
     responses: {
@@ -4577,6 +4685,77 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             503: components["responses"]["GoldUnavailable"];
+        };
+    };
+    listWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's watchlist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    addWatchlistSymbol: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddWatchlistRequest"];
+            };
+        };
+        responses: {
+            /** @description Added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    removeWatchlistSymbol: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Yahoo Finance ticker (e.g. TCS.NS, AAPL) */
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed; its place in the list is free again */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     adminListUserHoldings: {
