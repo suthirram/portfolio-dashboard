@@ -86,11 +86,20 @@ describe('LogoField', () => {
 
   it('shows the server message inline when the upload is refused', async () => {
     const { ApiError } = await import('../../lib/api/client')
-    client.putLogo.mockRejectedValue(new ApiError(415, 'unsupported image type'))
+    client.putLogo.mockRejectedValue(new ApiError(413, 'image too large'))
+    renderField()
+    const file = new File(['png'], 'logo.png', { type: 'image/png' })
+    fireEvent.change(screen.getByLabelText('Logo image'), { target: { files: [file] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Upload' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('image too large')
+  })
+
+  it('refuses a non-PNG/JPEG/WebP file before staging it', () => {
     renderField()
     const file = new File(['svg'], 'logo.svg', { type: 'image/svg+xml' })
     fireEvent.change(screen.getByLabelText('Logo image'), { target: { files: [file] } })
-    fireEvent.click(await screen.findByRole('button', { name: 'Upload' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('unsupported image type')
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a PNG, JPEG or WebP image')
+    expect(screen.queryByAltText('Logo preview')).not.toBeInTheDocument()
+    expect(client.putLogo).not.toHaveBeenCalled()
   })
 })

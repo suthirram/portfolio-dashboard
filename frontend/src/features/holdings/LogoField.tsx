@@ -3,6 +3,8 @@ import { api, ApiError } from '../../lib/api/client'
 import { StockTile } from '../../components/StockIcon'
 import { useLogo, useLogoRefresh } from '../../lib/logos/LogoMapContext'
 
+const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+
 // LogoField is the optional logo section of the holding Edit dialog (DD-020
 // §6.3). It never touches the holding's own Save: every action is its own
 // /api/logos call, and a failure shows here without blocking the dialog. A
@@ -40,14 +42,23 @@ export default function LogoField({ symbol }: { symbol: string }) {
   useEffect(() => {
     if (!staged) { setPreviewUrl(null); return }
     const url = URL.createObjectURL(staged)
-    setPreviewUrl(url)
+    // Only a blob: URL we just minted is ever shown, never a value read back
+    // from the DOM.
+    setPreviewUrl(url.startsWith('blob:') ? url : null)
     return () => URL.revokeObjectURL(url)
   }, [staged])
 
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
-    if (file) setStaged(file)
+    if (!file) return
+    // The picker's accept list is only a hint; the server still decides.
+    if (!LOGO_TYPES.includes(file.type)) {
+      setError('Choose a PNG, JPEG or WebP image')
+      return
+    }
+    setError(null)
+    setStaged(file)
   }
 
   const upload = () => {
@@ -94,7 +105,7 @@ export default function LogoField({ symbol }: { symbol: string }) {
 
   return (
     <div style={{ marginTop: 14 }}>
-      <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={onFile} aria-label="Logo image" />
+      <input ref={fileInput} type="file" accept={LOGO_TYPES.join(',')} hidden onChange={onFile} aria-label="Logo image" />
       <div style={{ color: 'var(--text-secondary)', fontSize: 11, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 5 }}>
         Logo (optional)
       </div>
