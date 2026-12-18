@@ -1,0 +1,156 @@
+# DD-021: Watchlist — Design Document
+
+* **Status**: Draft v1
+* **Implements**: [PRD-021](../prds/PRD-021-watchlist.md)
+* **Rollout plan**: [PD-065](../plans/PD-065-watchlist.md)
+
+## 0. Decisions at a glance
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | New Mongo collection `watchlist`, one document per (user, symbol) | a watch entry is not a holding; keeps it out of every portfolio computation (PRD §4.2) |
+| D2 | Three endpoints: `GET /watchlist`, `POST /watchlist`, `DELETE /watchlist/{symbol}` | no PUT: nothing on an entry is editable |
+| D3 | Market fields come from the **chart `meta`** the app already fetches | verified live 2026-12-18: `regularMarketPrice`, `regularMarketDayHigh/Low`, `fiftyTwoWeekHigh/Low`, no auth |
+| D4 | P/E comes from `quoteSummary` `summaryDetail.trailingPE` through the existing crumb session | `v7/finance/quote` returns 401; quoteSummary needs cookie + crumb, which `CompanyProfileService` already owns |
+| D5 | P/E has its own long TTL cache (6 h), separate from the 5-min price cache | P/E barely moves intraday; quoteSummary is one call per symbol and Yahoo rate-limits (429 hit while probing) |
+| D6 | `held` is computed server-side by joining the user's holdings (`stocks_owned > 0`) | one source of truth for tabs and held figures |
+| D7 | Tabs are client-side filters over `GET /watchlist` | one list ≤ 50 rows; no extra endpoint |
+| D8 | Logos: the Logos **New** tab lists `HeldSymbols ∪ WatchedSymbols` | "added automatically to admin" without creating company state |
+| D9 | Cap 50, enforced in the service before insert | owner decision; protects Yahoo rate limits |
+| D10 | Backend PRs first (3), then one frontend PR | repo rule: FE and BE never in one PR |
+
+## 1. Yahoo investigation (2026-12-18)
+
+| Need | Endpoint | Auth | Result |
+|---|---|---|---|
+| Price, previous close, day high/low, 52-week high/low, volume, long name | `GET /v8/finance/chart/{symbol}?range=1d&interval=1d` → `chart.result[0].meta` | none | Verified for `TCS.NS`: `regularMarketPrice 2540`, `regularMarketDayHigh 2540`, `regularMarketDayLow 2468.3`, `fiftyTwoWeekHigh 3350`, `fiftyTwoWeekLow 1976.8`. `price.go` decodes the same response and discards these fields. |
+| P/E | `GET /v10/finance/quoteSummary/{symbol}?modules=summaryDetail&crumb=…` | cookie (`fc.yahoo.com`) + crumb (`/v1/test/getcrumb`) | Crumb fetch verified (18 chars). The value probe was cut off by Yahoo's `429 Too Many Requests` — **the JSON shape of `summaryDetail.trailingPE` is unverified; PD-065 task 6 captures a fixture before the field is coded.** |
+| Batch quote | `GET /v7/finance/quote?symbols=…` | — | `401 Unauthorized`: unusable. |
+
+Consequences:
+
+* One chart call already yields every market field except P/E; extending `Quote` is additive and costs no extra request.
+* P/E exists only for equities. Funds, ETFs and mutual funds return no `trailingPE`; the field is optional end to end (`null` in the API, `—` in the UI).
+* quoteSummary is the scarce resource: ≤ 50 calls per user per 6 h worst case, reused across users because the cache is keyed on symbol, not user. Concurrency to Yahoo is capped (5 in flight) when a list loads cold.
+
+## 2. Data model
+
+```go
+// internal/domain/watchlist.go
+type WatchlistEntry struct {
+ Id        primitive.ObjectID `bson:"_id,omitempty"`
+ UserId    primitive.ObjectID `bson:"user_id"`
+ Symbol    string             `bson:"symbol"`     // NormalizeSymbol: trimmed, upper-case
+ Name      string             `bson:"name"`       // Yahoo longName at add time; names the Logos New row
+ CreatedAt time.Time          `bson:"created_at"`
+}
+
+const WatchlistLimit = 50
+```
+
+Indexes (`internal/db/mongo.go`): unique `{user_id: 1, symbol: 1}` (duplicate → `ErrDuplicate` → 409) and `{symbol: 1}` for the Logos union.
+
+`name` is stored so the Logos page can name a New row without a Yahoo call and without a holder: `LogoService.newCompanyName` falls back to the watchlist name when no holding has the symbol.
+
+## 3. Persistence
+
+`internal/persistence/watchlist.go` — `WatchlistStore`, bundled into `persistence.Store` like the others. Owner-scoped by construction (`scopedFilter`).
+
+| Method | Behaviour |
+|---|---|
+| `ListByUser(ctx, userId)` | entries, oldest first |
+| `Count(ctx, userId)` | for the cap |
+| `Insert(ctx, entry)` | `ErrDuplicate` on the unique index |
+| `Delete(ctx, userId, symbol)` | `ErrNotFound` when absent (→ 404) |
+| `WatchedSymbols(ctx)` | **unscoped**, `[]SymbolCount{Symbol, Holders(=watchers), Name}`; only the super admin's Logos page calls it, after its role check (same exception as `HoldingStore.HeldSymbols`) |
+
+The cap is checked with `Count` then `Insert`. Two concurrent adds could land at 51; accepted — the cap protects Yahoo load, not integrity, and a single user racing themselves is not a threat model worth a transaction.
+
+## 4. Services
+
+### 4.1 `WatchlistService` (`internal/services/watchlist.go`)
+
+* `List(ctx, currentUserId)`: entries → for each, `GetQuote` (reuses the 5-min cache) and `Valuation` (6 h cache), fanned out with a bounded worker pool; joins `HoldingStore.ListByUser` to fill held fields. A per-row failure sets `price_error` on that row only (PRD §4.7).
+* `Add(ctx, currentUserId, symbol)`: normalise (`NormalizeProfileSymbol` — reused, not copied) → cap check → `GetQuote` (refuses unpriceable symbols → 400) → `Insert` with `Name = quote.LongName`.
+* `Remove(ctx, currentUserId, symbol)`.
+* Every method opens a span (`tracer.Start` + `defer endSpan(span, &retErr)`) and binds `logger := s.log(ctx)`.
+
+### 4.2 Held figures
+
+`heldPosition(holdings []domain.Holding, symbol string)` is a pure function: sums `stocks_owned` over holdings whose normalised symbol matches and `stocks_owned > 0`, returns quantity and quantity-weighted average cost. Unrealised % = `(price − avg) / avg × 100`, where `price` comes from the existing `holdingQuote` (so a USD quote on a EUR holding converts exactly like the dashboard). Holdings of one symbol in different currencies are not mixed: the first holding's currency wins and others in another currency are skipped (documented edge; real portfolios hold one listing per currency).
+
+### 4.3 Quote and valuation
+
+* `Quote` gains `DayHigh`, `DayLow`, `FiftyTwoWeekHigh`, `FiftyTwoWeekLow *float64` (pointers: absent ≠ 0). `fetch` fills them from `meta`; `cachedPrice` carries them. Existing consumers ignore the new fields, so `/prices` and `/summary` are unchanged.
+* `CompanyProfileService.LookupValuation(ctx, symbol) (Valuation, error)`: reuses `currentSession`/`get` (cookie + crumb, drop-on-reject), requests `modules=summaryDetail`, extracts `trailingPE.raw`. Own cache, TTL 6 h; negative results (no P/E) are cached too so a fund is not re-queried on every load. A 429/401 returns an "unavailable" valuation (P/E blank) without poisoning the session.
+
+### 4.4 Logos integration
+
+`LogoService` gains a `watched` dependency (`WatchedSymbols`). `List(DisplayNew)` merges `HeldSymbols()` and `WatchedSymbols()` by symbol (holders summed, name from holders first, else watchlist) before `newSymbols` filters out settled companies. `newCompanyName` falls back to the watchlist name when `SymbolName` is empty. `requireHeld` is unchanged (PRD §5).
+
+## 5. API
+
+New path file `api/specs/watchlist/watchlist.yaml`, registered in `openapi.yaml`; components inline in `portfolio-api.yaml`.
+
+| Operation | Success | Errors |
+|---|---|---|
+| `GET /watchlist` | `200 {items: WatchlistItem[], limit: 50}` | `401` |
+| `POST /watchlist` `{symbol}` | `201 WatchlistItem` | `400` invalid/unpriceable symbol or list full, `409` already watched |
+| `DELETE /watchlist/{symbol}` | `204` | `404` not on the list |
+
+```yaml
+WatchlistItem:
+  type: object
+  required: [symbol, name, held]
+  properties:
+    symbol: {type: string}
+    name: {type: string}
+    currency: {type: string}
+    price: {type: number, nullable: true}
+    previous_close: {type: number, nullable: true}
+    day_change_pct: {type: number, nullable: true}
+    day_high: {type: number, nullable: true}
+    day_low: {type: number, nullable: true}
+    fifty_two_week_high: {type: number, nullable: true}
+    fifty_two_week_low: {type: number, nullable: true}
+    pe: {type: number, nullable: true}
+    price_error: {type: boolean}
+    held: {type: boolean}
+    quantity: {type: number, nullable: true}
+    avg_cost_price: {type: number, nullable: true}
+    holding_currency: {type: string, nullable: true}
+    unrealised_pnl_pct: {type: number, nullable: true}
+```
+
+State-changing calls need the `X-Requested-With` header like every other route (existing `CSRFCheck`). No new auth rule: the route is session-gated, and the handler takes the caller's id from context, so there is no `:id` of another user to enumerate.
+
+## 6. Frontend
+
+* Route `/watchlist` in the `ui2` shell; nav item next to Transactions. Page: `ui2/watchlist/WatchlistPage.tsx` (+ `WatchlistTable.tsx`, `AddSymbolForm.tsx`).
+* Tabs **All / Holdings / Nil** with counts; `?tab=` in the URL via the router's search params. Filter is a pure function `filterByTab(items, tab)` tested directly.
+* Add form: ticker input + **Test** (reuses the holding form's `/api/market/price` call) + **Add**. Surfaces `409`/`400` messages inline.
+* Columns: logo tile (`StockIcon`), symbol/name, price, day change %, day range, 52-week range, P/E, avg cost, P&L % (blank for Nil rows), remove action. Range cells render a small bar marking where the price sits between low and high.
+* Data hook `useWatchlist` fetches `GET /watchlist`, refetches on add/remove, and reuses the app's price-refresh cadence.
+* Types come from `schema.gen.ts` (`npm run gen:api`); naming follows `id-length` (`npm run lint:changed`).
+
+## 7. Testing (behaviour only)
+
+| Layer | Tests |
+|---|---|
+| Pure | `heldPosition` (sum, weighted avg, zero-quantity excluded, case-insensitive match); `filterByTab`; range-position math |
+| Service (mocked price/profile fetchers, mtest) | add normalises and refuses duplicate (409), cap (400), unpriceable symbol (400); list never returns another user's rows; remove absent → `ErrNotFound`; one failing quote does not fail the list |
+| Handlers | status codes 200/201/204/400/401/404/409; CSRF header required on POST/DELETE |
+| Valuation | fixture-based parse of `trailingPE` incl. `{}` (fund, no P/E); 429 → blank, session kept |
+| Logos | `List(New)` includes a watched-only symbol; a decided symbol is excluded; name falls back to the watchlist name |
+| Frontend | tabs filter and show counts; Nil row has blank avg/P&L; add error messages; remove calls DELETE |
+
+No DB-availability or DB-error tests (only `ErrNoDocuments` → 404).
+
+## 8. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Yahoo `429` on a cold 50-row list | 6 h P/E cache shared across users, bounded concurrency, P/E degrades to `—`, price path unaffected |
+| `trailingPE` JSON shape unverified | task 6 records a fixture first; field coded against it |
+| Yahoo changes chart `meta` | new fields are pointers; absent shows `—`, never breaks the row |
+| Watch entries leak into portfolio numbers | separate collection; no service that sums holdings reads it (test asserts `/summary` unchanged) |
