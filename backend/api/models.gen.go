@@ -372,6 +372,30 @@ func (e InvestmentDeltaColumnColumn) Valid() bool {
 	}
 }
 
+// Defines values for LogoState.
+const (
+	Decided LogoState = "decided"
+	New     LogoState = "new"
+	Pending LogoState = "pending"
+	Removed LogoState = "removed"
+)
+
+// Valid indicates whether the value is a known member of the LogoState enum.
+func (e LogoState) Valid() bool {
+	switch e {
+	case Decided:
+		return true
+	case New:
+		return true
+	case Pending:
+		return true
+	case Removed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProfileLookupLookupStatus.
 const (
 	ProfileLookupStatusFound       ProfileLookupLookupStatus = "found"
@@ -1369,6 +1393,84 @@ type InvestmentDeltaMonth struct {
 type LoginRequest struct {
 	Password string `json:"password"`
 	Username string `json:"username"`
+}
+
+// LogoCompany defines model for LogoCompany.
+type LogoCompany struct {
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+	Id        string     `json:"id"`
+	MediaId   *string    `json:"media_id,omitempty"`
+	Name      string     `json:"name"`
+
+	// Pending A user's suggestion awaiting super-admin review
+	Pending *LogoPending `json:"pending,omitempty"`
+
+	// State Display state of a symbol's logo (DD-020 §1.1)
+	State   LogoState `json:"state"`
+	Symbols []string  `json:"symbols"`
+}
+
+// LogoEntry defines model for LogoEntry.
+type LogoEntry struct {
+	// MediaId Image id the viewer may load; decided, or pending when mine
+	MediaId *string `json:"media_id,omitempty"`
+
+	// Mine The pending suggestion is the viewer's own
+	Mine *bool `json:"mine,omitempty"`
+
+	// State Display state of a symbol's logo (DD-020 §1.1)
+	State LogoState `json:"state"`
+}
+
+// LogoListResponse defines model for LogoListResponse.
+type LogoListResponse struct {
+	// Companies ?state=pending|decided|removed (super admin)
+	Companies *[]LogoCompany `json:"companies,omitempty"`
+
+	// Logos Entries keyed by upper-case symbol; New symbols are omitted
+	Logos *map[string]LogoEntry `json:"logos,omitempty"`
+
+	// NewSymbols ?state=new (super admin)
+	NewSymbols *[]LogoNewSymbol `json:"new_symbols,omitempty"`
+}
+
+// LogoNewSymbol defines model for LogoNewSymbol.
+type LogoNewSymbol struct {
+	Holders int `json:"holders"`
+
+	// Name Script name most holders gave the symbol; empty when none did
+	Name   string `json:"name"`
+	Symbol string `json:"symbol"`
+}
+
+// LogoPending A user's suggestion awaiting super-admin review
+type LogoPending struct {
+	MediaId     string    `json:"media_id"`
+	SubmittedAt time.Time `json:"submitted_at"`
+	SubmittedBy string    `json:"submitted_by"`
+}
+
+// LogoState Display state of a symbol's logo (DD-020 §1.1)
+type LogoState string
+
+// LogoUpdate defines model for LogoUpdate.
+type LogoUpdate struct {
+	// ExpectSymbols With symbols: the list the caller saw. The server answers 409
+	// when the company's symbols differ, so a stale tab never
+	// overwrites another link.
+	ExpectSymbols *[]string `json:"expect_symbols,omitempty"`
+
+	// Image PNG, JPEG or WebP, at most 2 MB
+	Image *openapi_types.File `json:"image,omitempty"`
+
+	// MediaId Super admin; approve this pending image (the one reviewed). Not with image.
+	MediaId *string `json:"media_id,omitempty"`
+
+	// Name Super admin; rename the company
+	Name *string `json:"name,omitempty"`
+
+	// Symbols Super admin; the company's full symbol list
+	Symbols *[]string `json:"symbols,omitempty"`
 }
 
 // OnboardingRequest defines model for OnboardingRequest.

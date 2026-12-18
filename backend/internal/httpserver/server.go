@@ -55,10 +55,14 @@ func New(cfg config.Config, logger *zap.Logger, db *mongo.Database, h *controlle
 		AllowOrigins:     origins,
 		AllowCredentials: true,
 		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodOptions},
-		AllowHeaders:     []string{echo.HeaderAccept, echo.HeaderAuthorization, echo.HeaderContentType, "X-CSRF-Token", "X-Requested-With"},
-		MaxAge:           300,
+		AllowHeaders:     []string{echo.HeaderAccept, echo.HeaderAuthorization, echo.HeaderContentType, "If-None-Match", "X-CSRF-Token", "X-Requested-With"},
+		// A cross-origin client can only read ETag (the logo map's 304
+		// revalidation) when it is exposed.
+		ExposeHeaders: []string{"ETag"},
+		MaxAge:        300,
 	}))
 	e.Use(CSRFCheck())
+	e.Use(LogoBodyLimit())
 	e.Use(AuthGate(persistence.New(db), logger, cfg.CookieSecure))
 
 	e.GET("/api/healthz", healthHandler(db))
@@ -72,7 +76,7 @@ func New(cfg config.Config, logger *zap.Logger, db *mongo.Database, h *controlle
 		"holdings/holdings.yaml", "market/market.yaml",
 		"auth/auth.yaml", "admin/admin.yaml",
 		"history/history.yaml", "gold/gold.yaml",
-		"recap/recap.yaml",
+		"recap/recap.yaml", "logos/logos.yaml",
 	} {
 		e.File("/api/specs/"+rel, "api/specs/"+rel)
 	}

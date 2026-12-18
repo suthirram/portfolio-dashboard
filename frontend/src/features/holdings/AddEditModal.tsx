@@ -4,7 +4,8 @@ import type { ChangeEvent, CSSProperties, FormEvent } from 'react'
 import { api, ApiError } from '../../lib/api/client'
 import type { Currency, Exchange, Holding, HoldingInput, HoldingType, HoldingWithPrice } from '../../types'
 import ClassificationReview from './ClassificationReview'
-import ProfilePreview, { previewSymbolKey } from './ProfilePreview'
+import LogoField from './LogoField'
+import ProfilePreview,{ previewSymbolKey } from './ProfilePreview'
 import { classificationBucket } from './classification'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 import { CheckIcon } from '../../components/Icon'
@@ -305,6 +306,8 @@ export default function AddEditModal({ holding, onClose, onSaved, userId, ownerH
               </div>
             )}
           </div>
+
+          {isEdit && !userId && holding?.symbol && <LogoField symbol={holding.symbol} />}
 
           {err && <div style={{ color: 'var(--red)', fontSize: 12, marginTop: 10 }}>{err}</div>}
 

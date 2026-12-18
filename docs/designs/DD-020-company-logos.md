@@ -100,11 +100,11 @@ Unchanged. Two new read methods on `HoldingStore`:
 
 ## 2. State machine
 
-Every write is one atomic `findOneAndUpdate` whose filter includes the expected state (and, where relevant, the expected media id), so races resolve in Mongo, not in Go.
+`LogoService.Put` is the single PUT write path (image, rename, symbols, approve) and `Delete` the single DELETE path. Each reads the company and decides **inside one Mongo transaction** (`Store.InTransaction`); a concurrent change conflicts and the transaction re-runs with fresh state, so races resolve in Mongo, not in Go. Every refusal happens before any write. `DELETE ?expect=<state>` answers `409` (`ErrLogoChanged`) without writing when the company is no longer in that state; the Logos page always sends it.
 
 | Request | Caller | From | To | Else |
 |---|---|---|---|---|
-| `PUT image` | user / admin | New (no company → create one, `name = symbol`) | Pending (`pending.submitted_by = me`) | must hold the symbol, else `403` |
+| `PUT image` | user / admin | New (no company → create one, named by the name most holders typed for the symbol, else the symbol) | Pending (`pending.submitted_by = me`) | must hold the symbol, else `403` |
 | `PUT image` | user / admin | Pending, own | Pending (new `pending.media_id`) | — |
 | `PUT image` | user / admin | Pending, other's | — | `409 awaiting review` |
 | `PUT image` | user / admin | Decided / Removed | — | `403` |
@@ -178,7 +178,7 @@ GET    /api/media/{id}                image/png
 
 ### 3.2 `GET /api/logos?state=…` — super-admin tabs
 
-`new` → `[{symbol, holders}]` from `HeldSymbols` minus linked companies that are not `none`. `pending | decided | removed` → `[{id, name, symbols, media_id, pending: {media_id, submitted_by, submitted_at}, decided_at}]`. JSON is snake_case like the rest of the API. Non–super admin → `403`.
+`new` → `[{symbol, holders, name}]` from `HeldSymbols` minus linked companies that are not `none`; `name` is the script name most users typed for the symbol (each user counts once per name, case-insensitive, ties alphabetical; empty when none did). A suggestion that creates a company is named by the same rule (`HoldingStore.SymbolName`). `pending | decided | removed` → `[{id, name, symbols, media_id, pending: {media_id, submitted_by, submitted_at}, decided_at}]`. JSON is snake_case like the rest of the API. Non–super admin → `403`.
 
 ### 3.3 `PUT /api/logos/{symbol}` — multipart parts
 
@@ -188,6 +188,7 @@ GET    /api/media/{id}                image/png
 | `media_id` | super admin | approve this pending image |
 | `name` | super admin | rename the company |
 | `symbols` (repeated) | super admin | replace the full symbol list (uppercased, ≥ 1) |
+| `expect_symbols` (repeated) | super admin | with `symbols`: the list the caller saw; a company whose list differs → `409`, so a stale tab never overwrites another link |
 
 `image` and `media_id` are mutually exclusive (`400`). A user sending anything but `image` gets `403`. Response: the symbol's entry (§3.1 shape) plus, for the super admin, the company.
 
@@ -272,7 +273,7 @@ Used in four places:
 
 | Entry | Shows |
 |---|---|
-| absent (New) | "Logo (optional)" + choose image; preview before upload |
+| absent (New) | "Logo (optional)" + choose image. The chosen file is only staged: a preview with **Upload** / **Cancel** appears, and nothing is sent until Upload, so cancelling the edit leaves no suggestion behind |
 | pending, mine | image + "Awaiting review" + Replace / Withdraw |
 | pending, not mine | "A logo for this company is awaiting review." |
 | decided | logo, read-only |
@@ -282,14 +283,16 @@ The logo uploads on its own button, independent of the holding Save, so it never
 
 ### 6.4 Logos page
 
-`ui2/admin/Ui2AdminLogos.tsx` at `/admin/logos` (`RequireSuperAdmin`); `Ui2AdminTabs` gains **Logos** for the super admin. Inner tabs **New / Pending / Decided / Removed** call `GET /api/logos?state=…`.
+`features/admin/AdminLogos.tsx` at `/admin/logos` (`RequireSuperAdmin`) hosts `features/logos/LogosManager.tsx`, shared by both UIs; both admin navs gain **Logos** for the super admin. Inner tabs **New / Pending / Decided / Removed** call `GET /api/logos?state=…`. The page runs one write at a time, loads latest-request-wins (quiet reloads after a write), clears rows on tab switch, keeps an edit form open when the server refuses it, and offers **Link to company** on New symbols. New rows show the company name over the symbol; Pending rows show "Suggested by" the submitter's username, resolved from the shared `features/admin/userNames.ts` cache (filled by `useAdminUsers`, else one `GET /admin/users?include_hidden=1`; the id shows if that fails). In the holding Edit dialog (own portfolio only), `features/holdings/LogoField.tsx` lets a user suggest, replace or withdraw their own suggestion; it never blocks the holding's Save.
 
 | Tab | Row | Actions |
 |---|---|---|
-| New | symbol, holders, letter tile | Upload logo · Link to company |
-| Pending | suggestion vs letters, submitter, date | Approve · Replace · Reject |
-| Decided | logo, name, symbols | Edit (name / symbols / logo) · Remove logo |
-| Removed | letters, name, symbols | Add logo · Delete company |
+| New | company (letter tile + name), symbol, holders | Upload logo · Link to company |
+| Pending | suggestion vs letters, company, submitter, date | Approve · Replace · Reject |
+| Decided | logo, company, symbols (× unlinks one when there are several) | Change logo · Remove logo |
+| Removed | letters, company, symbols (× as above) | Add logo · Delete company |
+
+Name and symbols are read-only on the page: the name is derived from the holders' script names, and symbols are added only by **Link to company** on New (or removed with ×). The API's `PUT name / symbols` stays for those two uses; the page has no free-text rename or symbol editor.
 
 ## 7. Edge cases
 

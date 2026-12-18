@@ -7,7 +7,7 @@ import type { XirrIndex } from '../../features/holdings/stockXirr'
 import { formatRate } from '../../lib/rate'
 import { formatDate } from '../../lib/formDates'
 import { money, signTone, signedMoney, signedPercent, tone } from './Ui2SummaryCards'
-import { stockIconStyle } from './holdingIcon'
+import { StockIcon } from '../../components/StockIcon'
 
 const HEADERS = ['HOLDING', 'SHARES', 'AVG COST', 'SHARE PRICE', 'VALUE', 'TODAY', 'UNREALISED']
 
@@ -104,7 +104,6 @@ export function Ui2Holdings({ rows, select, xirr }: { rows: HoldingWithPrice[]; 
             const unrealisedPct = unrealised != null && cost ? (unrealised / cost) * 100 : null
             const selectRow = () => { if (holding.id) select(holding.id) }
             const sym = holding.symbol ?? ''
-            const icon = sym.split('.')[0].slice(0, 4)
             return (
               <tr key={holding.id} className="u2-holding-row" onClick={event => {
                 if ((event.target as HTMLElement).closest('button')) return
@@ -113,9 +112,7 @@ export function Ui2Holdings({ rows, select, xirr }: { rows: HoldingWithPrice[]; 
               }}>
                 <td>
                   <div className="u2-holding">
-                    <div className="u2-stock-icon" style={stockIconStyle(sym)} aria-hidden="true">
-                      {icon}
-                    </div>
+                    <StockIcon symbol={sym} />
                     <div>
                       <button type="button" className="u2-holding-name" disabled={!holding.id} onClick={selectRow}>
                         {holding.script}

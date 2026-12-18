@@ -1399,6 +1399,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/logos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The viewer's symbol → logo map
+         * @description Entries for the given symbols, or for every symbol the caller holds.
+         *     Revalidate with If-None-Match; an unchanged map answers 304.
+         */
+        get: operations["listLogos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/logos/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Upload a logo for a symbol (role and state decide the effect) */
+        put: operations["putLogo"];
+        post?: never;
+        /**
+         * Step the symbol's logo down one level (role and state decide)
+         * @description Super admin: Decided → Removed (letters, locked); Removed or New →
+         *     the company is deleted and its symbols become unknown.
+         */
+        delete: operations["deleteLogo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Image bytes (immutable, cached forever) */
+        get: operations["getMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users/{id}/dividends": {
         parameters: {
             query?: never;
@@ -1468,7 +1530,7 @@ export interface components {
          * @description Deployment-wide app font choice.
          * @enum {string}
          */
-        BrandingFont: "roboto" | "jetbrains_mono" | "dm_sans" | "manrope" | "inter" | "source_sans_3" | "lato" | "nunito_sans" | "ibm_plex_sans" | "open_sans" | "poppins" | "work_sans";
+        BrandingFont: "roboto" | "jetbrains_mono" | "dm_sans" | "manrope" | "inter" | "source_sans_3" | "lato" | "nunito_sans" | "ibm_plex_sans" | "open_sans" | "poppins" | "work_sans" | "courier_new";
         BrandingFontOption: {
             id: components["schemas"]["BrandingFont"];
             /** @description Human-readable font name. */
@@ -2605,6 +2667,64 @@ export interface components {
             by_currency?: {
                 [key: string]: components["schemas"]["CurrencyRecap"];
             };
+        };
+        /**
+         * @description Display state of a symbol's logo (DD-020 §1.1)
+         * @enum {string}
+         */
+        LogoState: "new" | "pending" | "decided" | "removed";
+        LogoEntry: {
+            state: components["schemas"]["LogoState"];
+            /** @description Image id the viewer may load; decided, or pending when mine */
+            media_id?: string;
+            /** @description The pending suggestion is the viewer's own */
+            mine?: boolean;
+        };
+        /** @description A user's suggestion awaiting super-admin review */
+        LogoPending: {
+            media_id: string;
+            submitted_by: string;
+            /** Format: date-time */
+            submitted_at: string;
+        };
+        LogoCompany: {
+            id: string;
+            name: string;
+            symbols: string[];
+            state: components["schemas"]["LogoState"];
+            media_id?: string;
+            /** Format: date-time */
+            decided_at?: string;
+            pending?: components["schemas"]["LogoPending"];
+        };
+        LogoNewSymbol: {
+            symbol: string;
+            holders: number;
+            /** @description Script name most holders gave the symbol; empty when none did */
+            name: string;
+        };
+        LogoListResponse: {
+            /** @description Entries keyed by upper-case symbol; New symbols are omitted */
+            logos?: {
+                [key: string]: components["schemas"]["LogoEntry"];
+            };
+            /** @description ?state=pending|decided|removed (super admin) */
+            companies?: components["schemas"]["LogoCompany"][];
+            /** @description ?state=new (super admin) */
+            new_symbols?: components["schemas"]["LogoNewSymbol"][];
+        };
+        LogoUpdate: {
+            /**
+             * Format: binary
+             * @description PNG, JPEG or WebP, at most 2 MB
+             */
+            image?: string;
+            /** @description Super admin; approve this pending image (the one reviewed). Not with image. */
+            media_id?: string;
+            /** @description Super admin; rename the company */
+            name?: string;
+            /** @description Super admin; the company's full symbol list */
+            symbols?: string[];
         };
     };
     responses: {
@@ -4917,6 +5037,146 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    listLogos: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated symbols; default is every symbol the caller holds */
+                symbols?: string;
+                /** @description Super admin; one Logos-page tab instead of the map */
+                state?: components["schemas"]["LogoState"];
+            };
+            header?: {
+                "If-None-Match"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Logo entries */
+            200: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoListResponse"];
+                };
+            };
+            /** @description Unchanged since If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["LogoUpdate"];
+            };
+        };
+        responses: {
+            /** @description The symbol's entry after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            /** @description Image larger than 2 MB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a PNG, JPEG or WebP image */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteLogo: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The state the caller saw. When the company is no longer in it (a
+                 *     stale view, a second tab, a double click), the server answers 409
+                 *     instead of stepping the company down again.
+                 */
+                expect?: components["schemas"]["LogoState"];
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The symbol's entry after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoEntry"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PNG image */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     adminListUserDividends: {

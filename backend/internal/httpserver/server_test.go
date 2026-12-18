@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.mongodb.org/mongo-driver/mongo/integration/mtest"
 	"go.uber.org/zap"
 
 	"github.com/labstack/echo/v4"
@@ -157,4 +158,30 @@ func TestErrorHandler_UsesRequestScopedLoggerWithRequestID(t *testing.T) {
 		}
 	}
 	t.Fatalf("'unhandled error' line not found; got:\n%s", buf.String())
+}
+
+// A cross-origin client can revalidate the logo map only if the preflight
+// allows If-None-Match and ETag is exposed on the response.
+func TestCORSLetsClientRevalidateWithETag(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("preflight", func(mt *mtest.T) {
+		request := httptest.NewRequest(http.MethodOptions, "/api/logos", nil)
+		request.Header.Set("Origin", "http://localhost:3000")
+		request.Header.Set("Access-Control-Request-Method", http.MethodGet)
+		request.Header.Set("Access-Control-Request-Headers", "If-None-Match")
+		recorder := httptest.NewRecorder()
+		newTestServer(mt).ServeHTTP(recorder, request)
+		if allowed := recorder.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(allowed, "If-None-Match") {
+			t.Errorf("Access-Control-Allow-Headers = %q, want If-None-Match", allowed)
+		}
+	})
+	mt.Run("response", func(mt *mtest.T) {
+		request := httptest.NewRequest(http.MethodGet, "/api/healthz", nil)
+		request.Header.Set("Origin", "http://localhost:3000")
+		recorder := httptest.NewRecorder()
+		newTestServer(mt).ServeHTTP(recorder, request)
+		if exposed := recorder.Header().Get("Access-Control-Expose-Headers"); !strings.Contains(exposed, "ETag") {
+			t.Errorf("Access-Control-Expose-Headers = %q, want ETag", exposed)
+		}
+	})
 }

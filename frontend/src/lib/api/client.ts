@@ -66,6 +66,11 @@ export type OverallHistory = Schemas['OverallHistory']
 export type FxDates = Schemas['FxDates']
 export type RecapResponse = Schemas['RecapResponse']
 export type CurrencyRecap = Schemas['CurrencyRecap']
+export type LogoEntry = Schemas['LogoEntry']
+export type LogoListResponse = Schemas['LogoListResponse']
+export type LogoState = Schemas['LogoState']
+export type LogoCompany = Schemas['LogoCompany']
+export type LogoNewSymbol = Schemas['LogoNewSymbol']
 
 const BASE = import.meta.env.VITE_API_URL
   ? `${import.meta.env.VITE_API_URL}/api`
@@ -85,13 +90,20 @@ export class ApiError extends Error {
   }
 }
 
+// request sends JSON, or a FormData body as multipart (logo uploads): the
+// browser then sets the multipart Content-Type with its boundary.
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const multipart = body instanceof FormData
+  const headers: Record<string, string> = multipart ? {} : { 'Content-Type': 'application/json' }
   if (method !== 'GET' && method !== 'HEAD') headers[CSRF_HEADER] = CSRF_VALUE
   const opts: RequestInit = { method, headers, credentials: 'include' }
-  if (body !== undefined) opts.body = JSON.stringify(body)
+  if (body !== undefined) opts.body = multipart ? body : JSON.stringify(body)
+  return parseResponse<T>(await fetch(`${BASE}${path}`, opts))
+}
 
-  const res = await fetch(`${BASE}${path}`, opts)
+// parseResponse decodes a JSON body and turns a non-2xx status into an
+// ApiError carrying the server's {"error": "..."} message.
+async function parseResponse<T>(res: Response): Promise<T> {
   const text = await res.text()
   let data: unknown = null
   if (text) {
@@ -227,6 +239,14 @@ export const api = {
     request<void>('PUT', `/admin/users/${id}/ui-mode`, body),
   adminUpdateBranding:  (body: BrandingUpdateRequest) => request<BrandingSettings>('PUT', '/admin/branding', body),
 
+  // Company logos (DD-020). One resource; the backend decides by role and state.
+  listLogoTab:          (state: LogoState) => request<LogoListResponse>('GET', `/logos?state=${state}`),
+  putLogo:              (symbol: string, form: FormData) => request<LogoEntry>('PUT', `/logos/${encodeURIComponent(symbol)}`, form),
+  // expect is the state the admin saw; the server refuses (409) when the
+  // company has moved on, so a stale view can't step it down twice.
+  deleteLogo:           (symbol: string, expect?: LogoState) =>
+    request<LogoEntry>('DELETE', `/logos/${encodeURIComponent(symbol)}${expect ? `?expect=${expect}` : ''}`),
+
   listGoldTransactions:  () => request<GoldTransaction[]>('GET', '/gold/transactions'),
   createGoldTransaction: (body: GoldTransactionInput) => request<GoldTransaction>('POST', '/gold/transactions', body),
   updateGoldTransaction: (id: number, body: GoldTransactionInput) => request<GoldTransaction>('PUT', `/gold/transactions/${id}`, body),
@@ -247,6 +267,28 @@ export const api = {
   getRecap: (year: number, userId?: string) =>
     request<RecapResponse>('GET', `/recap/${year}${userId ? `?userId=${userId}` : ''}`),
 }
+
+// getLogoMap revalidates the viewer's logo map (DD-020 §3.1). Resolves to
+// null on 304 so the caller keeps its cached map.
+export async function getLogoMap(etag: string | null): Promise<{ logos: Record<string, LogoEntry>; etag: string | null } | null> {
+  const headers: Record<string, string> = {}
+  if (etag) headers['If-None-Match'] = etag
+  const res = await fetch(`${BASE}/logos`, { headers, credentials: 'include' })
+  if (res.status === 304) return null
+  if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`)
+  const body = await res.json() as LogoListResponse
+  return { logos: body.logos ?? {}, etag: res.headers.get('ETag') }
+}
+
+// getLogos reads the viewer's entries for symbols they may not hold (an
+// admin's act-as views). The server applies the viewer's own visibility.
+export async function getLogos(symbols: string[]): Promise<Record<string, LogoEntry>> {
+  const body = await request<LogoListResponse>('GET', `/logos?symbols=${encodeURIComponent(symbols.join(','))}`)
+  return body.logos ?? {}
+}
+
+// mediaUrl is where an image id is served (cached forever; ADR-0005).
+export const mediaUrl = (mediaId: string) => `${BASE}/media/${encodeURIComponent(mediaId)}`
 
 // ---- History types ----
 // Shape mirrors backend/internal/services/history.go. When the strict-server migration in PD-042 §3.6 happens, replace these with

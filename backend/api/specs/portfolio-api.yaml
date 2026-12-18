@@ -1590,6 +1590,112 @@ components:
         to_date: { type: number, format: double }
         on_day: { type: number, format: double }
 
+    # Company logos (PRD-020 / DD-020 §3).
+    LogoState:
+      type: string
+      enum: [new, pending, decided, removed]
+      description: Display state of a symbol's logo (DD-020 §1.1)
+    LogoEntry:
+      type: object
+      required: [state]
+      properties:
+        state:
+          $ref: "#/components/schemas/LogoState"
+        media_id:
+          type: string
+          description: Image id the viewer may load; decided, or pending when mine
+        mine:
+          type: boolean
+          description: The pending suggestion is the viewer's own
+    LogoCompany:
+      type: object
+      required: [id, name, symbols, state]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        symbols:
+          type: array
+          items:
+            type: string
+        state:
+          $ref: "#/components/schemas/LogoState"
+        media_id:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+        pending:
+          $ref: "#/components/schemas/LogoPending"
+    LogoPending:
+      type: object
+      description: A user's suggestion awaiting super-admin review
+      required: [media_id, submitted_by, submitted_at]
+      properties:
+        media_id:
+          type: string
+        submitted_by:
+          type: string
+        submitted_at:
+          type: string
+          format: date-time
+    LogoNewSymbol:
+      type: object
+      required: [symbol, holders, name]
+      properties:
+        symbol:
+          type: string
+        holders:
+          type: integer
+        name:
+          type: string
+          description: Script name most holders gave the symbol; empty when none did
+    LogoListResponse:
+      type: object
+      properties:
+        logos:
+          type: object
+          description: Entries keyed by upper-case symbol; New symbols are omitted
+          additionalProperties:
+            $ref: "#/components/schemas/LogoEntry"
+        companies:
+          type: array
+          description: "?state=pending|decided|removed (super admin)"
+          items:
+            $ref: "#/components/schemas/LogoCompany"
+        new_symbols:
+          type: array
+          description: "?state=new (super admin)"
+          items:
+            $ref: "#/components/schemas/LogoNewSymbol"
+    LogoUpdate:
+      type: object
+      properties:
+        image:
+          type: string
+          format: binary
+          description: PNG, JPEG or WebP, at most 2 MB
+        media_id:
+          type: string
+          description: Super admin; approve this pending image (the one reviewed). Not with image.
+        name:
+          type: string
+          description: Super admin; rename the company
+        symbols:
+          type: array
+          description: Super admin; the company's full symbol list
+          items:
+            type: string
+        expect_symbols:
+          type: array
+          description: |
+            With symbols: the list the caller saw. The server answers 409
+            when the company's symbols differ, so a stale tab never
+            overwrites another link.
+          items:
+            type: string
+
   responses:
     BadRequest:
       description: Bad request

@@ -42,6 +42,17 @@ wins. Later tasks build on the shipped version.
 | 2026-12-17 | 6 | `TestGetMedia_UnreferencedNotFound` added; `TestPutLogo_UserForbidden` also covers a region admin | authz coverage | #471 |
 | 2026-12-17 | 7, 8 | `getLogos(symbols)` added; `LogoMapProvider` takes `register(symbol)` from `useLogo` and fetches symbols the held map doesn't cover in one batch; `revalidateHeld` (navigation, focus) is separate from `refresh` (after writes); `LogoMapContext.test.tsx` added; test providers pass `register` | admin act-as views showed letters for symbols the admin doesn't hold (Codex review) | #472 |
 | 2026-12-17 | 9 | `SectorTables.test.tsx` / `SectorNavigation.test.tsx` text queries ignore `[aria-hidden="true"]` | a test ticker's tile letters equal its script name | #472 |
+| 2026-12-18 | 10–18 | `LogoService.Put` is the single PUT write path (image, rename, symbols, approve); `Upload`/`EditCompany` are gone; all refusals happen before any write, in one transaction | one place decides role × state; no partial writes | #478 |
+| 2026-12-18 | 10–18 | `Put` and `Delete` read and decide inside the transaction | a concurrent upload must turn "delete company" back into "remove logo" | #478 |
+| 2026-12-18 | 18 | `DELETE ?expect=<state>` → `409 ErrLogoChanged` when the state differs; the Logos page always sends it | a double click or stale tab must not step a company down twice | #481 (Codex review on #480) |
+| 2026-12-18 | 15–17 | Logos page: in-flight guard, latest-request-wins loading, quiet reloads, edit form kept on error, **Link to company**, rows cleared on tab switch | stale or racing responses showed the wrong tab; a refused save lost the typed text | #480 |
+| 2026-12-18 | 15 | `request()` takes `FormData`; `requestForm` removed; `LogoPending` is a named schema | one request path (reuse) | #477 / #481 |
+| 2026-12-18 | 10–18 | Suggestions require holding the symbol (`requireHeld`), checked in the transaction; held symbols are trimmed and upper-cased; text parts over 256 bytes are rejected, not truncated | block suggestions for symbols the user doesn't hold; silent truncation corrupts names | #478 (Codex review) |
+| 2026-12-18 | 19–21 | Slice 6 ships `LogoField` (Edit dialog, own portfolio only) and the **Pending** tab (Approve sends `media_id`; Reject sends `expect=pending`) | final shape of the suggest and review UI | slice 6 PR |
+| 2026-12-18 | 19–21 | A refused write on the Logos page (e.g. a stale-approval 409) reloads the shown tab before showing the message | the row kept a stale `media_id`, so a retry repeated the refused approve (Codex review on #483) | #483 |
+| 2026-12-18 | post-22 | `LogoNewSymbol.name` and company names: New rows show the name most users typed for the symbol (each user once per name, ties alphabetical); a suggestion creates its company with the same name via `HoldingStore.SymbolName`, not the bare symbol | the Logos page showed only tickers (`JPL.NS`) | #485 (Codex review: count holders, not holdings) |
+| 2026-12-18 | post-22 | Pending rows show the submitter's username from a shared `userNames` cache (filled by `useAdminUsers`, one `include_hidden` fetch on a miss) | a raw user id told the super admin nothing | #486, re-landed on the feature branch (it merged into the already-merged #485 branch and was stranded) |
+| 2026-12-18 | 9–18 | Slices 2–5 were stranded on stacked branches and re-landed as #477, #478, #480, #481 | children merged into parent branches after the parents had merged | #477, #478, #480, #481 |
 
 ## Rules this plan follows
 
@@ -4526,14 +4537,17 @@ Run against the dev stack (`make dev-db`, `make backend`, `make frontend`) with 
 
 ## Done
 
-* [ ] Docs PR merged; feature branch cut
-* [ ] Slice 1: store, upload pipeline, map + ETag, media
-* [ ] Slice 2: `StockIcon` in UI_2.0 and glass
-* [ ] Slice 3: company edit, stepped delete, tabs
-* [ ] Slice 4: Logos page
-* [ ] Slice 5: suggestions, approve, reject, withdraw
-* [ ] Slice 6: Edit dialog `LogoField`, Pending tab
-* [ ] Task 22 scenarios pass in both UIs; feature branch merged to `main`
+* [x] Docs PR merged; feature branch cut
+* [x] Slice 1: store, upload pipeline, map + ETag, media
+* [x] Slice 2: `StockIcon` in UI_2.0 and glass
+* [x] Slice 3: company edit, stepped delete, tabs
+* [x] Slice 4: Logos page
+* [x] Slice 5: suggestions, approve, reject, withdraw
+* [x] Slice 6: Edit dialog `LogoField`, Pending tab
+* [x] Task 22 scenarios pass in both UIs (2026-12-18)
+* [ ] Feature branch merged to `main`
 * [ ] Prod deploy: indexes are created by `serve` on boot (`EnsureIndexes`); no migration needed
 
-**Next:** auto-fetch (PRD-020 §8; adds the `auto` state below `pending`), the act-as logo map (DD-020 §10), and the `/admin/*` vs role-in-service authz discussion.
+The numbered step checkboxes in the tasks above are the original implementation script and were not ticked one by one; this Done list is the completion record.
+
+**Next:** auto-fetch (PRD-020 §8; adds the `auto` state below `pending`), the `/admin/*` vs role-in-service authz discussion, and review of the stale-approval 409 behaviour after merge. The act-as logo map shipped in #477 (`docs/cookbook/act-as-logo-refresh.md`).

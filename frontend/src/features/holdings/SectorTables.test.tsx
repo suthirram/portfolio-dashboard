@@ -5,6 +5,10 @@ import type { HoldingWithPrice } from '../../types'
 import { indexXirr } from './stockXirr'
 import { sectorColorsByCurrency } from './sectorColors'
 
+// Script-name queries skip the decorative (aria-hidden) stock tile, whose
+// ticker letters can equal a short script name.
+const scriptText = { ignore: 'script, style, [aria-hidden="true"]' }
+
 const holding = (id: string, sector: string, cost: number, value: number): HoldingWithPrice => ({
   id, symbol: id, script: id, currency: 'INR', type: 'stock', stocks_owned: 2,
   current_price: value / 2, previous_close_price: cost / 2, cost_price: cost, current_value: value,
@@ -72,14 +76,14 @@ describe('sector tables', () => {
       loading={false} onEdit={vi.fn()} onDelete={vi.fn()} searchActive />)
     expect(screen.getByText('VISIBLE TOTAL')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'By sector' }))
-    expect(screen.queryByText('NIL')).not.toBeInTheDocument()
+    expect(screen.queryByText('NIL', scriptText)).not.toBeInTheDocument()
     const cells = document.querySelectorAll('tfoot td')
     expect(cells[0]).toHaveTextContent('visible selection')
     expect(cells[6]).toHaveTextContent('—')
     expect(cells[7]).not.toHaveTextContent(/NaN|Infinity/)
     fireEvent.click(screen.getByRole('button', { name: /^Nil/ }))
-    expect(screen.getByText('NIL')).toBeInTheDocument()
-    expect(screen.queryByText('ACTIVE')).not.toBeInTheDocument()
+    expect(screen.getByText('NIL', scriptText)).toBeInTheDocument()
+    expect(screen.queryByText('ACTIVE', scriptText)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^All/ }))
     expect(screen.getAllByRole('table')).toHaveLength(2)
   })
