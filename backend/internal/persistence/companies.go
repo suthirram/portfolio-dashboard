@@ -160,17 +160,51 @@ func (s *CompanyStore) UpdateDetails(ctx context.Context, id primitive.ObjectID,
 // deleted. A company with a suggestion or a decision keeps its symbols, so
 // linking one of them is still refused by the unique index.
 func (s *CompanyStore) ReleaseSymbols(ctx context.Context, symbols []string, keep primitive.ObjectID) error {
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
-	defer cancel()
-	open := bson.M{"state": domain.LogoNone}
-	if _, err := s.col.UpdateMany(ctx,
-		bson.M{"state": domain.LogoNone, "_id": bson.M{"$ne": keep}, "symbols": bson.M{"$in": symbols}},
-		bson.M{"$pull": bson.M{"symbols": bson.M{"$in": symbols}}}); err != nil {
+	// The open companies are read with a constant filter and the change is
+	// worked out here, so no caller-supplied symbol ever sits in a query
+	// filter: writes go by _id with the state guard, so a company that gained
+	// a suggestion or decision since the read is left alone.
+	open, err := s.ByDisplay(ctx, domain.DisplayNew)
+	if err != nil {
 		return err
 	}
-	open["symbols"] = bson.M{"$size": 0}
-	_, err := s.col.DeleteMany(ctx, open)
-	return err
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	for index := range open {
+		company := open[index]
+		if company.Id == keep {
+			continue
+		}
+		remaining, changed := withoutSymbols(company.Symbols, symbols)
+		if !changed {
+			continue
+		}
+		guard := bson.M{"_id": company.Id, "state": domain.LogoNone}
+		if len(remaining) == 0 {
+			_, err = s.col.DeleteOne(ctx, guard)
+		} else {
+			_, err = s.col.UpdateOne(ctx, guard, bson.M{"$set": bson.M{"symbols": remaining}})
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// withoutSymbols returns have minus drop, and whether anything was removed.
+func withoutSymbols(have, drop []string) ([]string, bool) {
+	dropped := make(map[string]bool, len(drop))
+	for _, symbol := range drop {
+		dropped[symbol] = true
+	}
+	remaining := make([]string, 0, len(have))
+	for _, symbol := range have {
+		if !dropped[symbol] {
+			remaining = append(remaining, symbol)
+		}
+	}
+	return remaining, len(remaining) != len(have)
 }
 
 // Delete removes company id; its symbols become unknown (New).

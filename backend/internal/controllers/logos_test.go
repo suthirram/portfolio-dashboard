@@ -242,8 +242,7 @@ func TestPutLogo_SymbolTaken409(t *testing.T) {
 			{Key: "symbols", Value: bson.A{"JPL.NS"}}, {Key: "state", Value: "none"}}
 		mt.AddMockResponses(
 			mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company),
-			mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 0}, bson.E{Key: "nModified", Value: 0}),
-			mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 0}),
+			mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch),
 			mtest.CreateCommandErrorResponse(mtest.CommandError{Code: 11000, Message: "E11000 duplicate key error"}),
 		)
 		var body bytes.Buffer
