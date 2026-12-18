@@ -136,7 +136,7 @@ func (s *SymbolHistoryService) backfill(ctx context.Context, symbol string) erro
 	if err := s.store.Upsert(ctx, prices); err != nil {
 		return err
 	}
-	cutoff, hasGap, err := s.gapCutoff(ctx, symbol, history.Skipped)
+	cutoff, hasGap, err := s.gapCutoff(ctx, symbol, history.Skipped, false)
 	if err != nil {
 		return err
 	}
@@ -154,11 +154,24 @@ func (s *SymbolHistoryService) backfill(ctx context.Context, symbol string) erro
 	return s.store.SetCompleteThrough(ctx, symbol, through)
 }
 
-// gapCutoff is the earliest skipped day for which no valid candle is stored;
-// ok is false when every skipped day is covered (or there are none).
-func (s *SymbolHistoryService) gapCutoff(ctx context.Context, symbol string, skipped []time.Time) (time.Time, bool, error) {
+// gapCutoff is the earliest skipped day that is not covered; ok is false when
+// every skipped day is covered (or there are none). A stored row covers a
+// skipped day only when trustStored is set: the daily advance may trust rows
+// already stored under a valid marker, but a repair (backfill) may not, since
+// during a split or currency repair a stored row can still be on the old
+// scale and existing says nothing about its scale.
+func (s *SymbolHistoryService) gapCutoff(ctx context.Context, symbol string, skipped []time.Time, trustStored bool) (time.Time, bool, error) {
 	if len(skipped) == 0 {
 		return time.Time{}, false, nil
+	}
+	if !trustStored {
+		earliest := skipped[0]
+		for _, date := range skipped {
+			if date.Before(earliest) {
+				earliest = date
+			}
+		}
+		return earliest, true, nil
 	}
 	first, last := skipped[0], skipped[0]
 	for _, date := range skipped {
@@ -277,7 +290,7 @@ func (s *SymbolHistoryService) advance(ctx context.Context, symbol string, fetch
 	if err != nil {
 		return err
 	}
-	cutoff, hasGap, err := s.gapCutoff(ctx, symbol, skipped)
+	cutoff, hasGap, err := s.gapCutoff(ctx, symbol, skipped, true)
 	if err != nil {
 		return err
 	}
