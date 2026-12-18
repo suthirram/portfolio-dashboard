@@ -1,0 +1,100 @@
+/* Full-history chart page. Everything resolves through existing theme tokens
+ * (classic: --text-*, --border, --green/--red; UI_2.0: --u2-* where set), so
+ * Light, Dark and Cyber all work without per-theme rules. */
+
+.hc-panel {
+  --hc-pos: var(--u2-green, var(--green));
+  --hc-neg: var(--u2-red, var(--red));
+  --hc-text: var(--u2-text, var(--text-primary));
+  --hc-sub: var(--u2-muted, var(--text-secondary));
+  --hc-line: var(--u2-border, var(--border));
+  min-width: 0;
+  overflow: hidden; /* never a horizontal scrollbar */
+}
+.hc-panel-classic {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.hc-pos { color: var(--hc-pos); }
+.hc-neg { color: var(--hc-neg); }
+
+/* ---- summary ---- */
+.hc-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 14px 16px;
+  margin: 0 0 16px;
+}
+.hc-summary dt { font-size: 12px; color: var(--hc-sub); margin-bottom: 4px; }
+.hc-summary dd { margin: 0; font-size: 16px; font-weight: 600; color: var(--hc-text); font-variant-numeric: tabular-nums; }
+.hc-summary dd.hc-big { font-size: 24px; letter-spacing: -0.01em; }
+.hc-summary dd small { display: block; font-size: 12px; font-weight: 500; }
+.hc-summary dd.hc-range { font-size: 13px; font-weight: 500; color: var(--hc-sub); }
+
+/* ---- controls ---- */
+.hc-controls {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+  margin-bottom: 10px;
+}
+.hc-controls .seg-group, .hc-controls .u2h-filters { flex-wrap: wrap; max-width: 100%; }
+.hc-controls-end { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hc-icon-btn {
+  width: 28px; height: 28px; font-size: 16px; line-height: 1; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg-card); color: var(--text-primary);
+}
+.hc-text-btn {
+  height: 28px; padding: 0 10px; font-size: 12px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg-card); color: var(--text-primary);
+}
+.hc-text-btn:disabled, .hc-icon-btn:disabled { opacity: 0.45; cursor: default; }
+
+/* ---- legend ---- */
+.hc-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-bottom: 6px; font-size: 12px; }
+.hc-legend button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px;
+  background: none; border: 0; cursor: pointer; font: inherit; color: var(--hc-text);
+}
+.hc-legend button[aria-pressed="false"] { opacity: 0.45; text-decoration: line-through; }
+.hc-swatch { display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--hc-accent); border-radius: 2px; }
+.hc-swatch-invested { border-top: 2px dashed var(--hc-muted-line); }
+.hc-count { margin-left: auto; color: var(--hc-sub); font-size: 11px; }
+
+/* ---- plot ---- */
+.hc-plot { width: 100%; min-width: 0; }
+.hc-surface {
+  cursor: grab; user-select: none; touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+.hc-surface.hc-dragging { cursor: grabbing; }
+.hc-surface .recharts-text { fill: var(--hc-sub); }
+.hc-surface .recharts-wrapper, .hc-surface svg { max-width: 100%; }
+
+.hc-tooltip {
+  min-width: 190px; padding: 10px 12px;
+  background: var(--u2-panel, var(--bg-card)); color: var(--hc-text);
+  border: 1px solid var(--hc-line); border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  font-size: 12px; backdrop-filter: blur(8px);
+}
+.hc-tooltip-date { font-weight: 600; margin-bottom: 6px; color: var(--hc-sub); }
+.hc-tooltip-row { display: flex; justify-content: space-between; gap: 14px; line-height: 1.7; font-variant-numeric: tabular-nums; }
+.hc-tooltip-row span { color: var(--hc-sub); }
+.hc-tooltip-row.hc-pos span, .hc-tooltip-row.hc-neg span { color: inherit; opacity: 0.8; }
+
+/* ---- navigator ---- */
+.hc-nav-wrap { margin-top: 4px; box-sizing: border-box; }
+.hc-navigator { display: block; max-width: 100%; cursor: pointer; }
+.hc-nav-dim { fill: var(--hc-line); opacity: 0.55; }
+.hc-nav-band { fill: transparent; stroke: var(--hc-accent); stroke-width: 1; cursor: grab; }
+.hc-nav-handle { fill: var(--hc-accent); cursor: ew-resize; opacity: 0.9; }
+.hc-nav-handle:focus-visible { outline: 2px solid var(--hc-text); outline-offset: 1px; }
+
+@media (max-width: 640px) {
+  .hc-summary dd.hc-big { font-size: 20px; }
+  .hc-count { margin-left: 0; width: 100%; }
+}
