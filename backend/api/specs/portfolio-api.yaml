@@ -1687,6 +1687,14 @@ components:
           description: Super admin; the company's full symbol list
           items:
             type: string
+        expect_symbols:
+          type: array
+          description: |
+            With symbols: the list the caller saw. The server answers 409
+            when the company's symbols differ, so a stale tab never
+            overwrites another link.
+          items:
+            type: string
 
   responses:
     BadRequest:

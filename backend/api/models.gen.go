@@ -1455,6 +1455,11 @@ type LogoState string
 
 // LogoUpdate defines model for LogoUpdate.
 type LogoUpdate struct {
+	// ExpectSymbols With symbols: the list the caller saw. The server answers 409
+	// when the company's symbols differ, so a stale tab never
+	// overwrites another link.
+	ExpectSymbols *[]string `json:"expect_symbols,omitempty"`
+
 	// Image PNG, JPEG or WebP, at most 2 MB
 	Image *openapi_types.File `json:"image,omitempty"`
 

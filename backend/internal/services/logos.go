@@ -104,11 +104,14 @@ func (s *LogoService) companyFor(ctx context.Context, symbol string) (*domain.Co
 // user's suggestion) and/or, for the super admin, a rename, a new symbol
 // list, or approval of the pending image they reviewed.
 type LogoPut struct {
-	Image     []byte
-	HasImage  bool
-	Name      *string
-	Symbols   []string            // nil = unchanged; otherwise the full new list
-	ApproveId *primitive.ObjectID // approve this pending image; excludes Image
+	Image    []byte
+	HasImage bool
+	Name     *string
+	Symbols  []string // nil = unchanged; otherwise the full new list
+	// ExpectSymbols, when set with Symbols, is the list the caller saw; a
+	// company that has moved on is ErrLogoChanged, not overwritten.
+	ExpectSymbols []string
+	ApproveId     *primitive.ObjectID // approve this pending image; excludes Image
 }
 
 func (put LogoPut) editing() bool { return put.Name != nil || put.Symbols != nil }
@@ -144,6 +147,9 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 		if put.editing() {
 			if _, err := decideLogo(caller, company, LogoRequest{Action: ActionEditCompany}); err != nil {
 				return err
+			}
+			if put.Symbols != nil && put.ExpectSymbols != nil && symbolsChanged(company, put.ExpectSymbols) {
+				return ErrLogoChanged
 			}
 		}
 		if approving {
@@ -359,6 +365,9 @@ func normalizeEdit(put *LogoPut) error {
 		if len(put.Symbols) == 0 {
 			return ErrLogoInvalid
 		}
+	}
+	if put.ExpectSymbols != nil {
+		put.ExpectSymbols = normalizeSymbols(put.ExpectSymbols)
 	}
 	if put.Name != nil {
 		trimmed := strings.TrimSpace(*put.Name)
