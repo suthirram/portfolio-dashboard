@@ -46,7 +46,7 @@ func (failingHoldings) ListByUser(context.Context, primitive.ObjectID) ([]domain
 func TestWatchlistAdd_HoldingsReadFailureStoresNothing(t *testing.T) {
 	prices := &watchlistPrices{quotes: map[string]Quote{"TCS.NS": {Price: 2540, Currency: "INR"}}}
 	store := &memoryWatchlist{}
-	service := NewWatchlistService(store, failingHoldings{}, prices, zap.NewNop())
+	service := NewWatchlistService(store, failingHoldings{}, prices, nil, zap.NewNop())
 	userId := primitive.NewObjectID()
 
 	if _, err := service.Add(context.Background(), userId, "TCS.NS"); err == nil {
@@ -92,7 +92,7 @@ func TestWatchlistList_StalledQuoteKeepsFinishedRows(t *testing.T) {
 	for _, symbol := range []string{"TCS.NS", "SLOW.NS", "INFY.NS"} {
 		store.entries = append(store.entries, domain.WatchlistEntry{UserId: userId, Symbol: symbol, Name: symbol})
 	}
-	service := NewWatchlistService(store, fixedHoldings(nil), prices, zap.NewNop())
+	service := NewWatchlistService(store, fixedHoldings(nil), prices, nil, zap.NewNop())
 	service.listBudget = 100 * time.Millisecond
 
 	started := time.Now()

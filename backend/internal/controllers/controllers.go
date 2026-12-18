@@ -78,6 +78,9 @@ func newWithDeps(store *persistence.Store, priceService services.PriceFetcher, p
 	// PriceService also serves daily closes; a test fake without them
 	// leaves past days flagged on a re-fetch.
 	closer, _ := priceService.(services.DailyCloser)
+	// The profile service also serves P/E; a test fake without it leaves
+	// watchlist rows without one.
+	valuations, _ := profiles.(services.ValuationFetcher)
 	return &Controller{
 		store:        store,
 		priceService: priceService,
@@ -93,7 +96,7 @@ func newWithDeps(store *persistence.Store, priceService services.PriceFetcher, p
 		tradeImport:  services.NewTradeImportService(store.Transactions, store.Holdings, store, recomputer, logger),
 		recap:        services.NewRecapService(store, logger),
 		logos:        services.NewLogoService(store.Companies, store.Media, store.Holdings, store.Watchlist, store, logger),
-		watchlist:    services.NewWatchlistService(store.Watchlist, store.Holdings, priceService, logger),
+		watchlist:    services.NewWatchlistService(store.Watchlist, store.Holdings, priceService, valuations, logger),
 		logger:       logger,
 		cookieSecure: cookieSecure,
 	}
