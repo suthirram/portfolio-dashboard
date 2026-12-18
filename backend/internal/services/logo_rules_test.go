@@ -1,10 +1,14 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"testing"
 
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"go.mongodb.org/mongo-driver/mongo/integration/mtest"
+	"go.uber.org/zap"
 
 	"portfolio-dashboard/internal/domain"
 	"portfolio-dashboard/internal/persistence"
@@ -208,4 +212,31 @@ func TestMergeSymbolCounts_WatchedSymbolsReachTheNewTab(t *testing.T) {
 			t.Error("a watched symbol with a decided logo must not be on the New tab")
 		}
 	}
+}
+
+// Through List(DisplayNew): a symbol that is only watched reaches the admin's
+// New tab, with the watcher count and the watchlist name. Fails if List stops
+// reading the watchlist.
+func TestLogoList_NewTabIncludesWatchedOnlySymbols(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("watched only", func(mt *mtest.T) {
+		mt.AddMockResponses(
+			mtest.CreateCursorResponse(0, "portfolio.holdings", mtest.FirstBatch), // nobody holds anything
+			mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch,
+				bson.D{{Key: "_id", Value: "AAPL"}, {Key: "watchers", Value: int32(1)}, {Key: "name", Value: "Apple Inc."}}),
+			mtest.CreateCursorResponse(0, "portfolio.companies", mtest.FirstBatch), // no company decided
+		)
+		store := persistence.New(mt.DB)
+		service := NewLogoService(store.Companies, store.Media, store.Holdings, store.Watchlist, store, zap.NewNop())
+		superAdmin := &domain.User{ID: primitive.NewObjectID(), Role: domain.RoleSuperAdmin}
+
+		listing, err := service.List(context.Background(), superAdmin, domain.DisplayNew)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(listing.NewSymbols) != 1 || listing.NewSymbols[0].Symbol != "AAPL" ||
+			listing.NewSymbols[0].Holders != 1 || listing.NewSymbols[0].Name != "Apple Inc." {
+			t.Errorf("NewSymbols = %+v, want the watched-only AAPL with its watchlist name", listing.NewSymbols)
+		}
+	})
 }

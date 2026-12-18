@@ -162,6 +162,48 @@ func TestWatchlistSymbolName_EmptyWhenNobodyWatches(t *testing.T) {
 	})
 }
 
+// pipelineStages returns the aggregate stage names of the started command.
+func pipelineStages(t *testing.T, mt *mtest.T) []string {
+	t.Helper()
+	var names []string
+	stages, err := mt.GetStartedEvent().Command.Lookup("pipeline").Array().Values()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stage := range stages {
+		elements, _ := stage.Document().Elements()
+		names = append(names, elements[0].Key())
+	}
+	return names
+}
+
+// Two watchers can store different names for one symbol. The New tab reads all
+// symbols and company creation reads one; both must pick the same entry, so
+// the oldest entry (ties by id) is ordered ahead of the $first in each.
+func TestWatchlistNameSelection_IsDeterministicForBothReads(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("all symbols", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch))
+		if _, err := New(mt.DB).Watchlist.WatchedSymbols(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		stages := pipelineStages(t, mt)
+		if len(stages) < 2 || stages[0] != "$sort" || stages[1] != "$group" {
+			t.Errorf("all-symbols stages = %v, want a $sort before the $group", stages)
+		}
+	})
+	mt.Run("one symbol", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch))
+		if _, err := New(mt.DB).Watchlist.SymbolName(context.Background(), "AAPL"); err != nil {
+			t.Fatal(err)
+		}
+		stages := pipelineStages(t, mt)
+		if len(stages) < 3 || stages[0] != "$match" || stages[1] != "$sort" || stages[2] != "$group" {
+			t.Errorf("one-symbol stages = %v, want $match, $sort, $group", stages)
+		}
+	})
+}
+
 // A symbol never backfilled has no marker and no rows: both read as "none",
 // not as an error.
 func TestSymbolPrices_EmptyReadsAreNotErrors(t *testing.T) {

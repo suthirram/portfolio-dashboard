@@ -155,7 +155,11 @@ func (s *WatchlistStore) watchedSymbols(ctx context.Context, only string) ([]Sym
 	if only != "" {
 		pipeline = append(pipeline, bson.D{{Key: "$match", Value: bson.M{"symbol": only}}})
 	}
+	// Oldest entry first, ties by id, so $first is the same name on every read:
+	// the New tab (all symbols) and a company created for one symbol must agree
+	// even when two watchers stored different names.
 	pipeline = append(pipeline,
+		bson.D{{Key: "$sort", Value: bson.D{{Key: "created_at", Value: 1}, {Key: "_id", Value: 1}}}},
 		bson.D{{Key: "$group", Value: bson.M{"_id": "$symbol", "watchers": bson.M{"$sum": 1}, "name": bson.M{"$first": "$name"}}}},
 		bson.D{{Key: "$sort", Value: bson.M{"_id": 1}}},
 	)
