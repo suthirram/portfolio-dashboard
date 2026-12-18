@@ -84,7 +84,7 @@ Indexes (`internal/db/mongo.go`): unique `{user_id: 1, symbol: 1}` (duplicate �
 | `Delete(ctx, userId, symbol)` | `ErrNotFound` when absent (→ 404) |
 | `WatchedSymbols(ctx)` | **unscoped**, `[]SymbolCount{Symbol, Holders(=watchers), Name}`; only the super admin's Logos page calls it, after its role check (same exception as `HoldingStore.HeldSymbols`) |
 
-**The cap is atomic, so PRD §4.3 holds with no exception.** Each entry takes a `slot` from 1 to 50 and the unique `(user_id, slot)` index makes the database refuse a 51st entry even when two different symbols are added at the same instant (a count-then-insert would let both through, because the `(user_id, symbol)` index does not serialize different symbols). `Delete` frees the slot. Worst case an add tries 50 inserts, which is trivial for a list this size.
+**The cap is atomic and hard (owner decision: no soft cap, remove one to add another), so PRD §4.3 holds with no exception.** `ErrWatchlistFull` maps to `400` with the message "Watchlist is full (50). Remove a symbol to add another." Each entry takes a `slot` from 1 to 50 and the unique `(user_id, slot)` index makes the database refuse a 51st entry even when two different symbols are added at the same instant (a count-then-insert would let both through, because the `(user_id, symbol)` index does not serialize different symbols). `Delete` frees the slot. Worst case an add tries 50 inserts, which is trivial for a list this size.
 
 ### 3.1 `symbol_prices` — shared symbol history
 
@@ -185,7 +185,7 @@ State-changing calls need the `X-Requested-With` header like every other route (
 
 * Route `/watchlist` in the `ui2` shell; nav item next to Transactions. Page: `ui2/watchlist/WatchlistPage.tsx` (+ `WatchlistTable.tsx`, `AddSymbolForm.tsx`).
 * Tabs **All / Holdings / Nil** with counts; `?tab=` in the URL via the router's search params. Filter is a pure function `filterByTab(items, tab)` tested directly.
-* Add form: ticker input + **Test** (reuses the holding form's `/api/market/price` call) + **Add**. Surfaces `409`/`400` messages inline.
+* Add form: ticker input + **Test** (reuses the holding form's `/api/market/price` call) + **Add**. Surfaces `409`/`400` messages inline. A `n / 50` counter sits beside the form; at 50 the **Add** button is disabled with the hint "Watchlist is full (50). Remove a symbol to add another." and re-enables as soon as a remove succeeds. The server stays the authority (a stale page that still submits gets the same `400`).
 * Columns: logo tile (`StockIcon`), symbol/name, price, day change %, day range, 52-week range, P/E, **quantity**, avg cost, P&L % (blank for Nil rows and for a zero-cost position), **change since added %**, a **history sparkline**, remove action. Price and range cells show the listing currency; avg cost and P&L show the holding currency, each labelled. Range cells render a small bar marking where the price sits between low and high.
 * History: `useSymbolHistory(symbol)` fetches `GET /watchlist/{symbol}/history` lazily (when the row scrolls into view or is expanded) and renders a sparkline of `close`; an empty or failed history shows `—` and never blocks the row. Change since added shows `—` when null.
 * Data hook `useWatchlist` fetches `GET /watchlist`, refetches on add/remove, and reuses the app's price-refresh cadence.

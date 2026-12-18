@@ -27,7 +27,7 @@ A **Watchlist** page where every user keeps a private list of symbols. Each row 
 
 1. **Private.** A watchlist belongs to one user. No admin or super admin act-as view of it; no endpoint reads another user's list.
 2. **No portfolio effect.** A watchlist entry is not a holding: it never appears in `/summary`, `/prices`, snapshots, history, XIRR or any ledger.
-3. **Cap.** At most **50** symbols per user. The 51st add is refused.
+3. **Cap.** At most **50** symbols per user, a hard limit (owner decision 2026-12-18): there is no override and no paid tier. The 51st add is refused with "Watchlist is full (50). Remove a symbol to add another." The user makes room by removing an existing symbol, which frees its place at once; nothing is evicted automatically, and the app never removes a symbol on its own to admit a new one.
 4. **Symbols** use the app's symbol format (`TCS.NS`, `RELIANCE.BO`, `AAPL`). They are normalised (trim, upper-case); `TCS.NS` and `tcs.ns` are the same entry. A symbol Yahoo cannot price is refused at add time.
 5. **Held means quantity > 0.** A symbol fully sold down is **Nil**, not Holdings: there is no live position to compare against.
 6. **Tabs** are a view over one list: `All` = every row, `Holdings` = rows with `held`, `Nil` = rows without. Each tab shows its count. The active tab lives in the URL (`?tab=holdings`).
