@@ -152,10 +152,13 @@ step_check() {
     print("range: " + (range ? range.first.toISOString().slice(0, 10) + " -> " + range.last.toISOString().slice(0, 10) : "none"));
     if (range) print("FIRST " + range.first.toISOString().slice(0, 10));
   ')"
-  echo "$first" | grep -v '^FIRST '
+  echo "$first" | grep -v '^FIRST ' || true
   local firstDate
   firstDate="$(echo "$first" | sed -n 's/^FIRST //p')"
-  if [[ -n "$firstDate" ]]; then
+  if [[ -f "$(state_file first_row_date)" ]]; then
+    # A re-check after a run sees the backfilled rows; the original boundary is what 'undo' needs.
+    echo "keeping the recorded first row date $(cat "$(state_file first_row_date)") (delete $(state_file first_row_date) to re-record)"
+  elif [[ -n "$firstDate" ]]; then
     echo "$firstDate" >"$(state_file first_row_date)"
     echo "recorded first row date $firstDate in $(state_file first_row_date)"
   else
@@ -257,7 +260,11 @@ step_undo() {
 
 step_restore() {
   require_tool mongosh mongorestore
-  [[ -f "$BACKUP_DIR/$MONGO_DATABASE/portfolio_snapshots.bson" ]] || die "no dump in $BACKUP_DIR"
+  [[ -f "$(state_file backup_done)" ]] || die "no completed backup recorded in $BACKUP_DIR; run 'backup' first"
+  local collection
+  for collection in portfolio_snapshots portfolio_overall; do
+    [[ -f "$BACKUP_DIR/$MONGO_DATABASE/$collection.bson" ]] || die "dump of $collection is missing in $BACKUP_DIR"
+  done
   confirm "DELETE all history of user $BACKFILL_USER_ID and restore it from $BACKUP_DIR?"
   step "Deleting the user's current history"
   mongo_eval '
@@ -267,7 +274,6 @@ step_restore() {
     printjson(store.portfolio_overall.deleteMany({user_id: user}));
   '
   step "Restoring"
-  local collection
   for collection in portfolio_snapshots portfolio_overall; do
     mongorestore --uri "$MONGO_URI" --nsInclude "$MONGO_DATABASE.$collection" "$BACKUP_DIR"
   done
