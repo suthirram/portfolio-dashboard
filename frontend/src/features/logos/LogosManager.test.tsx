@@ -172,6 +172,23 @@ describe('LogosManager', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
       expect(await screen.findByRole('alert')).toHaveTextContent('the suggestion changed')
     })
+
+    // After a stale approval the page must show the replacement, so the next
+    // Approve sends its media id instead of repeating the refused one.
+    it('reloads the suggestion after a refused approval and approves the new image', async () => {
+      const { ApiError } = await import('../../lib/api/client')
+      const replaced = { ...suggested, pending: { ...suggested.pending, media_id: 'm10' } }
+      client.putLogo.mockRejectedValueOnce(new ApiError(409, 'the suggestion changed; review it again'))
+      render(<LogosManager />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Pending' }))
+      tabs.pending = { companies: [replaced] }
+      fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('the suggestion changed')
+      await waitFor(() => expect(client.listLogoTab).toHaveBeenCalledTimes(3))
+      fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+      await waitFor(() => expect(client.putLogo).toHaveBeenCalledTimes(2))
+      expect((client.putLogo.mock.calls[1][1] as FormData).get('media_id')).toBe('m10')
+    })
   })
 
   it('shows the server message when a write is refused', async () => {

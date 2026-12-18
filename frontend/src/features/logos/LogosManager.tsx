@@ -65,6 +65,9 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
       await Promise.all([load(shownTab.current, true), refreshMap()])
       return true
     } catch (failure) {
+      // A refused write usually means the row is stale (a 409), so reload it
+      // before showing the message: load clears the error on success.
+      await load(shownTab.current, true)
       setError(failure instanceof ApiError ? failure.message : 'Action failed')
       return false
     } finally {
