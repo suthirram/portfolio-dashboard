@@ -1,16 +1,20 @@
-import { useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { api, ApiError } from '../../lib/api/client'
 import { StockTile } from '../../components/StockIcon'
 import { useLogo, useLogoRefresh } from '../../lib/logos/LogoMapContext'
 
 // LogoField is the optional logo section of the holding Edit dialog (DD-020
 // §6.3). It never touches the holding's own Save: every action is its own
-// /api/logos call, and a failure shows here without blocking the dialog.
+// /api/logos call, and a failure shows here without blocking the dialog. A
+// chosen image is only staged, with a preview, until Upload is pressed, so
+// cancelling the edit never leaves a suggestion behind.
 export default function LogoField({ symbol }: { symbol: string }) {
   const entry = useLogo(symbol)
   const refreshMap = useLogoRefresh()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [staged, setStaged] = useState<File | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const writing = useRef(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -32,13 +36,28 @@ export default function LogoField({ symbol }: { symbol: string }) {
     }
   }
 
+  // The preview URL lives only as long as the staged file.
+  useEffect(() => {
+    if (!staged) { setPreviewUrl(null); return }
+    const url = URL.createObjectURL(staged)
+    setPreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [staged])
+
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
-    if (!file) return
+    if (file) setStaged(file)
+  }
+
+  const upload = () => {
+    if (!staged) return
     const form = new FormData()
-    form.append('image', file)
-    void run(() => api.putLogo(symbol, form))
+    form.append('image', staged)
+    void run(async () => {
+      await api.putLogo(symbol, form)
+      setStaged(null)
+    })
   }
 
   if (entry?.state === 'removed') return null
@@ -48,7 +67,16 @@ export default function LogoField({ symbol }: { symbol: string }) {
   )
 
   let body
-  if (entry?.state === 'decided') {
+  if (staged) {
+    body = (
+      <>
+        {previewUrl && <img src={previewUrl} alt="Logo preview" width={28} height={28} style={{ objectFit: 'contain', borderRadius: 6 }} />}
+        <span>{staged.name}</span>
+        <button type="button" className="btn" disabled={busy} onClick={upload}>Upload</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => setStaged(null)}>Cancel</button>
+      </>
+    )
+  } else if (entry?.state === 'decided') {
     body = <span>Set by the super admin.</span>
   } else if (entry?.state === 'pending' && entry.mine) {
     body = (

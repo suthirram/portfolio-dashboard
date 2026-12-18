@@ -27,20 +27,35 @@ function renderField(entry?: LogoEntry) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  URL.createObjectURL = vi.fn(() => 'blob:preview')
+  URL.revokeObjectURL = vi.fn()
   client.putLogo.mockResolvedValue({ state: 'pending', mine: true })
   client.deleteLogo.mockResolvedValue({ state: 'new' })
 })
 
 describe('LogoField', () => {
-  it('uploads a chosen image as a suggestion and refreshes the map', async () => {
+  it('stages a chosen image with a preview and uploads only on Upload', async () => {
     renderField()
     expect(screen.getByText('Logo (optional)')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Choose image…' })).toBeInTheDocument()
     const file = new File(['png'], 'logo.png', { type: 'image/png' })
     fireEvent.change(screen.getByLabelText('Logo image'), { target: { files: [file] } })
+    expect(await screen.findByAltText('Logo preview')).toHaveAttribute('src', 'blob:preview')
+    expect(client.putLogo).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
     await waitFor(() => expect(client.putLogo).toHaveBeenCalledWith('JPL.NS', expect.any(FormData)))
     expect((client.putLogo.mock.calls[0][1] as FormData).get('image')).toBeInstanceOf(File)
     await waitFor(() => expect(refresh).toHaveBeenCalled())
+    expect(screen.queryByAltText('Logo preview')).not.toBeInTheDocument()
+  })
+
+  it('sends nothing when the staged image is cancelled', async () => {
+    renderField()
+    const file = new File(['png'], 'logo.png', { type: 'image/png' })
+    fireEvent.change(screen.getByLabelText('Logo image'), { target: { files: [file] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(client.putLogo).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Choose image…' })).toBeInTheDocument()
   })
 
   it('offers Replace and Withdraw on the viewer\'s own suggestion', async () => {
@@ -75,6 +90,7 @@ describe('LogoField', () => {
     renderField()
     const file = new File(['svg'], 'logo.svg', { type: 'image/svg+xml' })
     fireEvent.change(screen.getByLabelText('Logo image'), { target: { files: [file] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Upload' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('unsupported image type')
   })
 })
