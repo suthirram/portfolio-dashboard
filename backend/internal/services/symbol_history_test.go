@@ -680,3 +680,22 @@ func TestAppendToday_FailedRepairCountsAsFailed(t *testing.T) {
 		t.Errorf("report = %+v rows = %d, want 1 failed with the monthly rows kept", report, store.rowCount("TCS.NS"))
 	}
 }
+
+// During a repair a stored row says nothing about its scale: a pre-split
+// candle (200) on a day the repaired yearly response has no close for must not
+// count as covering it, or the marker would certify a mixed-scale series.
+func TestEnsureBackfill_RepairDoesNotTrustAStoredRowForANullDay(t *testing.T) {
+	charts := &scriptedCharts{
+		data: map[string][]domain.SymbolPrice{"TCS.NS|1y": {
+			candle("TCS.NS", "2026-12-14", 100), candle("TCS.NS", "2026-12-16", 101),
+		}},
+		skipped: map[string][]time.Time{"TCS.NS|1y": {dayOf("2026-12-15")}},
+	}
+	service, store := historyFixture(charts)
+	store.rows["TCS.NS|2026-12-15"] = candle("TCS.NS", "2026-12-15", 200) // pre-split scale, never rewritten
+
+	service.EnsureBackfill(context.Background(), "TCS.NS")
+	if got := store.marker["TCS.NS"]; !got.Equal(dayOf("2026-12-14")) {
+		t.Errorf("complete_through = %v, want Monday: the stored Tuesday is not proven to be on the repaired scale", got)
+	}
+}
