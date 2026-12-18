@@ -1127,6 +1127,33 @@ components:
           type: number
           format: double
           description: Absent for a zero-cost position
+    WatchlistHistoryPoint:
+      type: object
+      required: [date, close, high, low]
+      properties:
+        date:
+          type: string
+          format: date
+          description: Exchange-local trading day
+        close:
+          type: number
+          format: double
+        high:
+          type: number
+          format: double
+        low:
+          type: number
+          format: double
+    WatchlistHistory:
+      type: object
+      required: [symbol, points]
+      properties:
+        symbol:
+          type: string
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/WatchlistHistoryPoint"
     WatchlistList:
       type: object
       required: [items, limit]

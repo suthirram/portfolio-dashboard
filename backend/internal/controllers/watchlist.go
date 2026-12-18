@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/labstack/echo/v4"
 
@@ -70,6 +71,34 @@ func (h *Controller) RemoveWatchlistSymbol(ctx context.Context, request api.Remo
 	case errors.Is(err, services.ErrNotWatched):
 		message := "symbol is not on your watchlist"
 		return api.RemoveWatchlistSymbol404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse{Error: &message}}, nil
+	}
+	return nil, err
+}
+
+// GetWatchlistHistory returns the daily history of a symbol on the caller's
+// own list; anything else is a 404, so the shared store cannot be browsed.
+func (h *Controller) GetWatchlistHistory(ctx context.Context, request api.GetWatchlistHistoryRequestObject) (api.GetWatchlistHistoryResponseObject, error) {
+	currentUserId, err := currentUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var from, to *time.Time
+	if request.Params.From != nil {
+		from = &request.Params.From.Time
+	}
+	if request.Params.To != nil {
+		to = &request.Params.To.Time
+	}
+	history, err := h.watchlist.History(ctx, currentUserId, request.Symbol, from, to)
+	switch {
+	case err == nil:
+		return api.GetWatchlistHistory200JSONResponse(history), nil
+	case errors.Is(err, services.ErrNotWatched):
+		message := "symbol is not on your watchlist"
+		return api.GetWatchlistHistory404JSONResponse{NotFoundJSONResponse: api.NotFoundJSONResponse{Error: &message}}, nil
+	case errors.Is(err, services.ErrHistoryRange):
+		message := "from must not be after to, and the range is at most two years"
+		return api.GetWatchlistHistory400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse{Error: &message}}, nil
 	}
 	return nil, err
 }

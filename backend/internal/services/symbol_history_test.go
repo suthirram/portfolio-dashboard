@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -60,6 +61,8 @@ func (m *memorySymbolStore) Range(_ context.Context, symbol string, from, to tim
 			out = append(out, price)
 		}
 	}
+	// the real store sorts oldest first
+	sort.Slice(out, func(i, j int) bool { return out[i].Date.Before(out[j].Date) })
 	return out, nil
 }
 
@@ -459,3 +462,33 @@ func (r *recordingBackfiller) EnsureBackfill(_ context.Context, symbol string) {
 }
 
 func newUserId() primitive.ObjectID { return primitive.NewObjectID() }
+
+func (m *memorySymbolStore) CountSince(_ context.Context, symbol string, since time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	count := 0
+	for _, price := range m.rows {
+		if price.Symbol == symbol && !price.Date.Before(since) {
+			count++
+		}
+	}
+	return count, nil
+}
+
+func (m *memorySymbolStore) Window(_ context.Context, symbol string, since time.Time) (high, low float64, ok bool, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, price := range m.rows {
+		if price.Symbol != symbol || price.Date.Before(since) {
+			continue
+		}
+		if !ok || price.High > high {
+			high = price.High
+		}
+		if !ok || price.Low < low {
+			low = price.Low
+		}
+		ok = true
+	}
+	return high, low, ok, nil
+}

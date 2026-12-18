@@ -1972,6 +1972,22 @@ type UserFlagToggleRequest struct {
 	Enabled bool `json:"enabled"`
 }
 
+// WatchlistHistory defines model for WatchlistHistory.
+type WatchlistHistory struct {
+	Points []WatchlistHistoryPoint `json:"points"`
+	Symbol string                  `json:"symbol"`
+}
+
+// WatchlistHistoryPoint defines model for WatchlistHistoryPoint.
+type WatchlistHistoryPoint struct {
+	Close float64 `json:"close"`
+
+	// Date Exchange-local trading day
+	Date openapi_types.Date `json:"date"`
+	High float64            `json:"high"`
+	Low  float64            `json:"low"`
+}
+
 // WatchlistItem defines model for WatchlistItem.
 type WatchlistItem struct {
 	AddedCurrency *string `json:"added_currency,omitempty"`
