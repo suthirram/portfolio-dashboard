@@ -3,6 +3,8 @@ package db
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"go.uber.org/zap"
 
@@ -29,6 +31,7 @@ func Connect(ctx context.Context, uri string, logger *zap.Logger) (*mongo.Client
 
 // EnsureIndexes creates the indexes for all collections (DD-001 §2).
 func EnsureIndexes(ctx context.Context, database *mongo.Database, logger *zap.Logger) error {
+	var failures []error
 	for col, models := range map[string][]mongo.IndexModel{
 		"holdings": {
 			{Keys: bson.D{{Key: "symbol", Value: 1}}},
@@ -104,12 +107,15 @@ func EnsureIndexes(ctx context.Context, database *mongo.Database, logger *zap.Lo
 	} {
 		names, err := database.Collection(col).Indexes().CreateMany(ctx, models)
 		if err != nil {
-			return err
+			// Keep going: one failing collection must not leave the rest
+			// (the watchlist's cap indexes) uncreated, in map order.
+			failures = append(failures, fmt.Errorf("%s: %w", col, err))
+			continue
 		}
 		logger.Info("mongodb indexes ensured",
 			zap.String("collection", col),
 			zap.Any("indexes", names),
 		)
 	}
-	return nil
+	return errors.Join(failures...)
 }

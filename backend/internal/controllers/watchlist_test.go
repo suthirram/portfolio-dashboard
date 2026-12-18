@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -18,7 +20,13 @@ import (
 	"portfolio-dashboard/internal/services"
 )
 
-type memoryWatchlist struct{ entries []domain.WatchlistEntry }
+type memoryWatchlist struct {
+	entries []domain.WatchlistEntry
+	// indexErr, when set, is what VerifyIndexes reports (a missing index).
+	indexErr error
+}
+
+func (m *memoryWatchlist) VerifyIndexes(context.Context) error { return m.indexErr }
 
 func (m *memoryWatchlist) ListByUser(_ context.Context, userId primitive.ObjectID) ([]domain.WatchlistEntry, error) {
 	var out []domain.WatchlistEntry
@@ -177,5 +185,21 @@ func TestWatchlist_RequiresLogin(t *testing.T) {
 	controller, _ := watchlistController()
 	if _, err := controller.ListWatchlist(context.Background(), api.ListWatchlistRequestObject{}); err == nil {
 		t.Error("anonymous list must fail")
+	}
+}
+
+// With the cap's unique indexes missing, an add is a 503, never an uncapped
+// write.
+func TestAddWatchlistSymbol_503WhenCapIndexesMissing(t *testing.T) {
+	store := &memoryWatchlist{indexErr: errors.New("index missing")}
+	controller := &Controller{watchlist: services.NewWatchlistService(store, noHoldings{}, listedPrices{map[string]bool{"TCS.NS": true}}, zap.NewNop())}
+	user := &domain.User{ID: primitive.NewObjectID(), Username: "alice", Role: domain.RoleUser}
+	_, err := addSymbol(controller, auth.WithUser(context.Background(), user), "TCS.NS")
+	var httpErr *echo.HTTPError
+	if !errors.As(err, &httpErr) || httpErr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("err = %v, want a 503", err)
+	}
+	if len(store.entries) != 0 {
+		t.Errorf("stored %d entries with the indexes missing", len(store.entries))
 	}
 }

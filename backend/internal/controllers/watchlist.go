@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+
+	"github.com/labstack/echo/v4"
 
 	"portfolio-dashboard/api"
 	"portfolio-dashboard/internal/domain"
@@ -46,6 +49,8 @@ func (h *Controller) AddWatchlistSymbol(ctx context.Context, request api.AddWatc
 	case errors.Is(err, services.ErrUnpriceable):
 		message := "no price found for that symbol; check the ticker (for example TCS.NS or AAPL)"
 		return api.AddWatchlistSymbol400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse{Error: &message}}, nil
+	case errors.Is(err, services.ErrWatchlistUnavailable):
+		return nil, echo.NewHTTPError(http.StatusServiceUnavailable, "watchlist storage unavailable")
 	case errors.Is(err, services.ErrWatchlistFull):
 		message := fmt.Sprintf("Watchlist is full (%d). Remove a symbol to add another.", domain.WatchlistLimit)
 		return api.AddWatchlistSymbol400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse{Error: &message}}, nil

@@ -110,3 +110,29 @@ func TestEnsureIndexesCreatesAllCollectionIndexes(t *testing.T) {
 		}
 	})
 }
+
+// One collection failing must not leave the others without indexes: map order
+// is random, so a stop at the first error could skip the watchlist's cap
+// indexes. The failure is still reported.
+func TestEnsureIndexesKeepsGoingAfterAFailure(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("one failure", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCommandErrorResponse(mtest.CommandError{Code: 13, Name: "Unauthorized", Message: "not allowed"}))
+		for range 8 {
+			mt.AddMockResponses(mtest.CreateSuccessResponse(bson.E{Key: "numIndexesAfter", Value: 2}))
+		}
+		err := EnsureIndexes(context.Background(), mt.DB, newBufLogger(&bytes.Buffer{}))
+		if err == nil {
+			t.Fatal("EnsureIndexes = nil, want the failure reported")
+		}
+		created := map[string]bool{}
+		for _, event := range mt.GetAllStartedEvents() {
+			if event.CommandName == "createIndexes" {
+				created[event.Command.Lookup("createIndexes").StringValue()] = true
+			}
+		}
+		if len(created) != 9 || !created["watchlist"] {
+			t.Errorf("createIndexes ran for %d collections (watchlist: %v), want all 9", len(created), created["watchlist"])
+		}
+	})
+}

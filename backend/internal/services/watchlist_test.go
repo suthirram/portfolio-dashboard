@@ -16,7 +16,13 @@ import (
 
 // memoryWatchlist is an in-memory watchlistStore that mimics the real one's
 // contract: owner-scoped, one entry per symbol, ErrWatchlistFull at the cap.
-type memoryWatchlist struct{ entries []domain.WatchlistEntry }
+type memoryWatchlist struct {
+	entries []domain.WatchlistEntry
+	// indexErr, when set, is what VerifyIndexes reports (a missing index).
+	indexErr error
+}
+
+func (m *memoryWatchlist) VerifyIndexes(context.Context) error { return m.indexErr }
 
 func (m *memoryWatchlist) ListByUser(_ context.Context, userId primitive.ObjectID) ([]domain.WatchlistEntry, error) {
 	var out []domain.WatchlistEntry
