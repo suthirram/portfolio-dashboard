@@ -31,8 +31,13 @@ type DividendDay struct {
 }
 
 // DividendOverlay computes dividends to date per currency and per stock for
-// each row date (YYYY-MM-DD). dividends are in tab order.
+// each row date (YYYY-MM-DD). dividends may come in any order (the store lists
+// them newest first); the running totals need them oldest first, so they are
+// sorted here rather than trusted from the caller.
 func DividendOverlay(dividends []domain.Transaction, holdings []domain.Holding, dates []string) map[string]DividendDay {
+	dividends = slices.SortedStableFunc(slices.Values(dividends), func(left, right domain.Transaction) int {
+		return domain.UTCDate(left.Date).Compare(domain.UTCDate(right.Date))
+	})
 	symbolOf := make(map[primitive.ObjectID]string, len(holdings))
 	for _, holding := range holdings {
 		symbolOf[holding.ID] = holding.Symbol
