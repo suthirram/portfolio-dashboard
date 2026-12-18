@@ -20,7 +20,6 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
   const [linkingSymbol, setLinkingSymbol] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const shownTab = useRef<LogoState>('new')
@@ -96,14 +95,6 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
     void run(() => api.putLogo(symbol, form))
   }
 
-  // saveDetails closes the form only once the server accepted it, so a 409
-  // (a symbol linked elsewhere) keeps what was typed.
-  const rename = async (company: LogoCompany, name: string) => {
-    const form = new FormData()
-    form.append('name', name)
-    if (await run(() => api.putLogo(company.symbols[0], form))) setEditingId(null)
-  }
-
   // unlink takes one symbol off a company that has several (one PUT of the
   // remaining list); the symbol goes back to New with letters. A company's
   // symbols are otherwise fixed: they are added from the New tab.
@@ -142,7 +133,6 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
   }
 
   const selectTab = (state: LogoState) => {
-    setEditingId(null)
     setLinkingSymbol(null)
     setConfirmDeleteId(null)
     setCompanies([])
@@ -197,15 +187,10 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
             {companies.map(company => (
               <tr key={company.id}>
                 <td>
-                  {editingId === company.id
-                    ? <RenameForm company={company} buttonClass={buttonClass} busy={busy}
-                        onSave={name => rename(company, name)} onCancel={() => setEditingId(null)} />
-                    : (
-                      <span className="logos-who">
-                        <StockTile symbol={company.symbols[0]} mediaId={tab === 'pending' ? company.pending?.media_id : company.media_id} />
-                        <b>{company.name}</b>
-                      </span>
-                    )}
+                  <span className="logos-who">
+                    <StockTile symbol={company.symbols[0]} mediaId={tab === 'pending' ? company.pending?.media_id : company.media_id} />
+                    <b>{company.name}</b>
+                  </span>
                   {tab === 'pending' && company.pending && (
                     <div className="logos-meta">Suggested by {cachedUserName(company.pending.submitted_by) ?? company.pending.submitted_by} on {new Date(company.pending.submitted_at).toLocaleDateString()}</div>
                   )}
@@ -228,7 +213,6 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
                     <button type="button" className={buttonClass} disabled={busy} onClick={() => chooseImage(company.symbols[0])}>
                       {tab === 'pending' ? 'Replace' : tab === 'decided' ? 'Change logo' : 'Add logo'}
                     </button>
-                    {tab !== 'pending' && <button type="button" className={buttonClass} disabled={busy} onClick={() => setEditingId(company.id)}>Rename</button>}
                     <button type="button" className={`${buttonClass} logos-danger`} disabled={busy} onClick={() => remove(company)}>
                       {tab === 'pending' ? 'Reject' : tab === 'decided' ? 'Remove logo' : confirmDeleteId === company.id ? 'Confirm delete' : 'Delete company'}
                     </button>
@@ -240,23 +224,6 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
         </table>
       )}
     </div>
-  )
-}
-
-function RenameForm({ company, buttonClass, busy, onSave, onCancel }: {
-  company: LogoCompany
-  buttonClass: string
-  busy: boolean
-  onSave: (name: string) => void
-  onCancel: () => void
-}) {
-  const [name, setName] = useState(company.name)
-  return (
-    <form className="logos-form" onSubmit={e => { e.preventDefault(); onSave(name) }}>
-      <input aria-label="Company name" value={name} onChange={e => setName(e.target.value)} />
-      <button type="submit" className={buttonClass} disabled={busy}>Save</button>
-      <button type="button" className={buttonClass} onClick={onCancel}>Cancel</button>
-    </form>
   )
 }
 

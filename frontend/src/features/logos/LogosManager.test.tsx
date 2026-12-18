@@ -110,18 +110,6 @@ describe('LogosManager', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load logos')
   })
 
-  it('keeps the Rename form and what was typed when the save is refused', async () => {
-    const { ApiError } = await import('../../lib/api/client')
-    client.putLogo.mockRejectedValue(new ApiError(500, 'could not save'))
-    render(<LogosManager />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Decided' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Rename' }))
-    fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Jio' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('could not save')
-    expect(screen.getByLabelText('Company name')).toHaveValue('Jio')
-  })
-
   // Linking adds the New symbol to an existing company's full list, instead
   // of creating a second company with an upload.
   it('links a New symbol to an existing company', async () => {
@@ -134,19 +122,15 @@ describe('LogosManager', () => {
     expect((client.putLogo.mock.calls[0][1] as FormData).getAll('symbols')).toEqual(['JPL.NS', 'JPL.BO', 'GOLDBEES.NS'])
   })
 
-  // Symbols are fixed once linked: Rename changes the name only and leaves
-  // the symbol list alone.
-  it('renames with a name-only PUT and offers no symbol editing', async () => {
+  // A company's name and symbols are read-only once decided: the name comes
+  // from the holders' script names and symbols are linked from the New tab.
+  it('shows name and symbols read-only on Decided, with no edit or rename', async () => {
     render(<LogosManager />)
     fireEvent.click(screen.getByRole('tab', { name: 'Decided' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Rename' }))
-    expect(screen.queryByLabelText('Symbols, comma separated')).not.toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Company name'), { target: { value: 'Jio' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(client.putLogo).toHaveBeenCalledWith('JPL.NS', expect.any(FormData)))
-    const form = client.putLogo.mock.calls[0][1] as FormData
-    expect(form.get('name')).toBe('Jio')
-    expect(form.getAll('symbols')).toEqual([])
+    expect(await screen.findByText('Jio Platforms')).toBeInTheDocument()
+    expect(screen.getByText('JPL.NS')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^(Edit|Rename)$/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
 
   it('unlinks one symbol of a multi-symbol company and keeps the rest', async () => {
@@ -236,11 +220,10 @@ describe('LogosManager', () => {
 
   it('shows the server message when a write is refused', async () => {
     const { ApiError } = await import('../../lib/api/client')
-    client.putLogo.mockRejectedValue(new ApiError(409, 'a symbol is already linked to another company'))
+    client.deleteLogo.mockRejectedValue(new ApiError(409, 'the company changed since you loaded it; reload and try again'))
     render(<LogosManager />)
     fireEvent.click(screen.getByRole('tab', { name: 'Decided' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Rename' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('a symbol is already linked to another company')
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove logo' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('the company changed since you loaded it')
   })
 })
