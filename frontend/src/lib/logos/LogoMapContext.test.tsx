@@ -80,6 +80,29 @@ describe('LogoMapProvider', () => {
     expect(getByText('TCS')).toBeInTheDocument()
   })
 
+  // Batches for different symbols don't supersede each other: the first
+  // response still applies after a second batch started.
+  it('applies a slower extra batch even when a later batch covers other symbols', async () => {
+    let resolveFirst: (value: unknown) => void = () => {}
+    client.getLogoMap.mockResolvedValue({ logos: {}, etag: 'W/"1"' })
+    client.getLogos
+      .mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve }))
+      .mockResolvedValueOnce({ 'WIPRO.NS': { state: 'decided', media_id: 'second' } })
+    const tiles = (symbols: string[]) => (
+      <MemoryRouter>
+        <LogoMapProvider>{symbols.map(symbol => <StockIcon key={symbol} symbol={symbol} />)}</LogoMapProvider>
+      </MemoryRouter>
+    )
+    const { container, rerender } = render(tiles(['INFY.NS']))
+    await waitFor(() => expect(client.getLogos).toHaveBeenCalledTimes(1))
+    rerender(tiles(['INFY.NS', 'WIPRO.NS']))
+    await waitFor(() => expect(client.getLogos).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(container.querySelector('img[src="/api/media/second"]')).not.toBeNull())
+    resolveFirst({ 'INFY.NS': { state: 'decided', media_id: 'first' } })
+    await waitFor(() => expect(container.querySelector('img[src="/api/media/first"]')).not.toBeNull())
+    expect(container.querySelector('img[src="/api/media/second"]')).not.toBeNull()
+  })
+
   it('keeps letters when the extra fetch fails', async () => {
     client.getLogos.mockRejectedValue(new Error('offline'))
     const { container, findByText } = show()

@@ -28,20 +28,25 @@ export function LogoMapProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
 
   // Navigation, visibility and writes overlap fetches; only the latest
-  // request of each kind may apply its answer, so a slow older one can't
-  // bring back a logo a newer read already showed as removed.
+  // request may apply its answer, so a slow older one can't bring back a
+  // logo a newer read already showed as removed. The held map has one
+  // request in flight that counts; extra batches cover different symbols, so
+  // each symbol tracks its own latest request instead.
   const latestHeld = useRef(0)
   const latestExtra = useRef(0)
+  const latestExtraBySymbol = useRef<Map<string, number>>(new Map())
 
   const fetchExtra = useCallback(async (symbols: string[]) => {
     if (symbols.length === 0) return
     const token = ++latestExtra.current
+    for (const symbol of symbols) latestExtraBySymbol.current.set(symbol, token)
     try {
       const logos = await getLogos(symbols)
-      if (token !== latestExtra.current) return
+      const current = symbols.filter(symbol => latestExtraBySymbol.current.get(symbol) === token)
+      if (current.length === 0) return
       setExtra(previous => {
         const next = { ...previous }
-        for (const symbol of symbols) {
+        for (const symbol of current) {
           if (logos[symbol]) next[symbol] = logos[symbol]
           else delete next[symbol]
         }
