@@ -117,10 +117,36 @@ func runSnapshot(cmd *cobra.Command, _ []string) error {
 		zap.Bool("dry_run", flagSnapshotDryRun),
 	)
 
+	// The shared watchlist history is a separate step after the user
+	// snapshots: it never changes their outcome.
+	runSymbolHistoryStep(ctx, services.NewSymbolHistoryService(store.SymbolPrices, priceSvc, store.Watchlist, logger), flagSnapshotDryRun, logger)
+
 	if report.HasErrors() {
 		return fmt.Errorf("snapshot run had %d user-level failures", len(report.UserErrors))
 	}
 	return nil
+}
+
+// symbolHistoryStep is what the snapshot job needs of the history service.
+type symbolHistoryStep interface {
+	AppendToday(ctx context.Context, dryRun bool) (services.SymbolHistoryReport, error)
+}
+
+// runSymbolHistoryStep appends today's candles for every watched symbol. Its
+// failures are logged and swallowed so the user-snapshot result stands; with
+// dryRun the service neither fetches nor writes (the flag promises no MongoDB
+// writes) and only reports how many symbols it would cover.
+func runSymbolHistoryStep(ctx context.Context, step symbolHistoryStep, dryRun bool, logger *zap.Logger) {
+	report, err := step.AppendToday(ctx, dryRun)
+	if err != nil {
+		logger.Warn("symbol history step failed", zap.Error(err))
+		return
+	}
+	logger.Info("symbol history step complete",
+		zap.Int("symbols", report.Symbols),
+		zap.Int("failed", report.Failed),
+		zap.Bool("dry_run", report.DryRun),
+	)
 }
 
 // tradingDate maps a wall-clock instant to the snapshot date it belongs to,

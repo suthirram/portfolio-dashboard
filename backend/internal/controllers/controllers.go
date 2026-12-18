@@ -81,6 +81,12 @@ func newWithDeps(store *persistence.Store, priceService services.PriceFetcher, p
 	// The profile service also serves P/E; a test fake without it leaves
 	// watchlist rows without one.
 	valuations, _ := profiles.(services.ValuationFetcher)
+	watchlist := services.NewWatchlistService(store.Watchlist, store.Holdings, priceService, valuations, logger)
+	// A price fetcher without chart history (a test fake) leaves the shared
+	// history out; adds still work.
+	if charts, ok := priceService.(services.ChartHistoryFetcher); ok {
+		watchlist.SetHistory(services.NewSymbolHistoryService(store.SymbolPrices, charts, store.Watchlist, logger))
+	}
 	return &Controller{
 		store:        store,
 		priceService: priceService,
@@ -96,7 +102,7 @@ func newWithDeps(store *persistence.Store, priceService services.PriceFetcher, p
 		tradeImport:  services.NewTradeImportService(store.Transactions, store.Holdings, store, recomputer, logger),
 		recap:        services.NewRecapService(store, logger),
 		logos:        services.NewLogoService(store.Companies, store.Media, store.Holdings, store, logger),
-		watchlist:    services.NewWatchlistService(store.Watchlist, store.Holdings, priceService, valuations, logger),
+		watchlist:    watchlist,
 		logger:       logger,
 		cookieSecure: cookieSecure,
 	}
