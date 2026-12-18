@@ -167,3 +167,45 @@ func TestSymbolsChanged(t *testing.T) {
 		}
 	}
 }
+
+// The New tab is the union of held and watched symbols (PRD-021): a symbol
+// only watched appears, one both held and watched appears once with its
+// counts added, and a watched symbol with a decided logo is still excluded.
+func TestMergeSymbolCounts_WatchedSymbolsReachTheNewTab(t *testing.T) {
+	held := []persistence.SymbolCount{{Symbol: "TCS.NS", Holders: 2, Name: "TCS"}, {Symbol: "UNNAMED.NS", Holders: 1}}
+	watched := []persistence.SymbolCount{
+		{Symbol: "AAPL", Holders: 3, Name: "Apple Inc."},
+		{Symbol: "TCS.NS", Holders: 1, Name: "Tata Consultancy Services Limited"},
+		{Symbol: "UNNAMED.NS", Holders: 1, Name: "Unnamed Industries"},
+		{Symbol: "DONE.NS", Holders: 1, Name: "Done Ltd"},
+	}
+	merged := mergeSymbolCounts(held, watched)
+	bySymbol := map[string]persistence.SymbolCount{}
+	for _, count := range merged {
+		bySymbol[count.Symbol] = count
+	}
+	if len(merged) != 4 {
+		t.Fatalf("merged = %+v, want 4 distinct symbols", merged)
+	}
+	if got := bySymbol["AAPL"]; got.Holders != 3 || got.Name != "Apple Inc." {
+		t.Errorf("watched-only AAPL = %+v", got)
+	}
+	if got := bySymbol["TCS.NS"]; got.Holders != 3 || got.Name != "TCS" {
+		t.Errorf("held and watched TCS.NS = %+v, want counts added and the holders' name", got)
+	}
+	if got := bySymbol["UNNAMED.NS"]; got.Name != "Unnamed Industries" {
+		t.Errorf("name = %q, want the watchlist name when no holder typed one", got.Name)
+	}
+	for index := 1; index < len(merged); index++ {
+		if merged[index-1].Symbol > merged[index].Symbol {
+			t.Errorf("not sorted by symbol: %+v", merged)
+		}
+	}
+
+	decided := []domain.Company{{Symbols: []string{"DONE.NS"}, State: domain.LogoDecided}}
+	for _, count := range newSymbols(merged, decided) {
+		if count.Symbol == "DONE.NS" {
+			t.Error("a watched symbol with a decided logo must not be on the New tab")
+		}
+	}
+}

@@ -130,3 +130,33 @@ func TestWatchlistDeleteByUser_IsScopedToTheUser(t *testing.T) {
 		}
 	})
 }
+
+// The Logos New tab reads the watched union: one row per symbol with the
+// watcher count and a name taken from an entry.
+func TestWatchlistWatchedSymbols_GroupsBySymbol(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("grouped", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch,
+			bson.D{{Key: "_id", Value: "AAPL"}, {Key: "watchers", Value: int32(3)}, {Key: "name", Value: "Apple Inc."}},
+			bson.D{{Key: "_id", Value: "TCS.NS"}, {Key: "watchers", Value: int32(1)}, {Key: "name", Value: "TCS"}}))
+		got, err := New(mt.DB).Watchlist.WatchedSymbols(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 || got[0].Symbol != "AAPL" || got[0].Holders != 3 || got[0].Name != "Apple Inc." {
+			t.Errorf("WatchedSymbols = %+v", got)
+		}
+	})
+}
+
+// A symbol nobody watches has no name: the caller falls back to the symbol.
+func TestWatchlistSymbolName_EmptyWhenNobodyWatches(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("none", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "portfolio.watchlist", mtest.FirstBatch))
+		name, err := New(mt.DB).Watchlist.SymbolName(context.Background(), "NOBODY")
+		if err != nil || name != "" {
+			t.Fatalf("SymbolName = %q, %v, want empty", name, err)
+		}
+	})
+}
