@@ -35,6 +35,26 @@ func TestDividendOverlay(t *testing.T) {
 	}
 }
 
+// The store lists dividends newest first. Rows older than the newest dividend
+// must still get the dividends received up to their own date.
+func TestDividendOverlay_NewestFirstInput(t *testing.T) {
+	tcs := primitive.NewObjectID()
+	holdings := []domain.Holding{{ID: tcs, Symbol: "TCS.NS"}}
+	newestFirst := []domain.Transaction{dividendEvent(tcs, "2020-03-15", 1250.5), dividendEvent(tcs, "2020-01-01", 300)}
+
+	got := DividendOverlay(newestFirst, holdings, []string{"2020-02-01", "2020-03-15"})
+
+	if point := got["2020-02-01"].ByCurrency["INR"]; point.ToDate != 300 || point.OnDay != 0 {
+		t.Errorf("1 Feb INR = %+v, want to_date 300, on_day 0", point)
+	}
+	if point := got["2020-03-15"].ByCurrency["INR"]; point.ToDate != 1550.5 || point.OnDay != 1250.5 {
+		t.Errorf("15 Mar INR = %+v, want 1550.5 / 1250.5", point)
+	}
+	if got["2020-02-01"].ByStock[StockKey{Currency: "INR", Symbol: "TCS.NS"}] != 300 {
+		t.Errorf("per stock on 1 Feb = %v, want 300", got["2020-02-01"].ByStock)
+	}
+}
+
 // One symbol held in INR and in EUR is two stock lines: each gets only its
 // own currency's dividends (PRD-005 §3, §12).
 func TestDividendOverlay_SameSymbolInTwoCurrencies(t *testing.T) {
