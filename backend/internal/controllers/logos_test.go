@@ -233,7 +233,8 @@ func TestListLogos_ETag304(t *testing.T) {
 }
 
 // A symbol belongs to at most one company: linking one already linked
-// elsewhere is a 409, not a silent move.
+// to a decided or pending company is a 409, not a silent move. (Symbols on
+// open companies are released first; see TestReleaseSymbols.)
 func TestPutLogo_SymbolTaken409(t *testing.T) {
 	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
 	mt.Run("link a taken symbol", func(mt *mtest.T) {
@@ -241,6 +242,8 @@ func TestPutLogo_SymbolTaken409(t *testing.T) {
 			{Key: "symbols", Value: bson.A{"JPL.NS"}}, {Key: "state", Value: "none"}}
 		mt.AddMockResponses(
 			mtest.CreateCursorResponse(0, companiesNS(mt), mtest.FirstBatch, company),
+			mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 0}, bson.E{Key: "nModified", Value: 0}),
+			mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 0}),
 			mtest.CreateCommandErrorResponse(mtest.CommandError{Code: 11000, Message: "E11000 duplicate key error"}),
 		)
 		var body bytes.Buffer
