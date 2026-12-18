@@ -16,8 +16,11 @@ import (
 const (
 	// LogoMaxUploadBytes caps a raw upload (DD-020 §4).
 	LogoMaxUploadBytes = 2 << 20
-	logoMaxSourceSide  = 4096
-	logoTileSide       = 128
+	// LogoMaxRequestBytes caps a whole PUT /logos/{symbol} body: the image
+	// plus room for the small text parts and multipart framing.
+	LogoMaxRequestBytes = LogoMaxUploadBytes + 64<<10
+	logoMaxSourceSide   = 4096
+	logoTileSide        = 128
 )
 
 var (

@@ -135,7 +135,6 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 	// decoded after the decision (a forbidden caller never costs a decode)
 	// and before any write, at most once across retries.
 	var normalized *NormalizedLogo
-	var holderName string
 	var entry LogoEntry
 	err := s.runner.InTransaction(ctx, func(ctx context.Context) error {
 		company, err := s.companyFor(ctx, key)
@@ -159,10 +158,6 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 			}
 			if op == OpSuggest {
 				if err := s.requireHeld(ctx, caller.ID, key); err != nil {
-					return err
-				}
-				holderName, err = s.holdings.SymbolName(ctx, key)
-				if err != nil {
 					return err
 				}
 			}
@@ -201,7 +196,7 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 			entry, err = s.setDecided(ctx, key, current, &mediaId, caller.ID, now)
 			return err
 		case OpSuggest:
-			entry, err = s.suggest(ctx, key, suggestedName(holderName, key), current, domain.PendingLogo{MediaId: mediaId, SubmittedBy: caller.ID, SubmittedAt: now})
+			entry, err = s.suggest(ctx, key, current, domain.PendingLogo{MediaId: mediaId, SubmittedBy: caller.ID, SubmittedAt: now})
 			return err
 		}
 		return ErrLogoForbidden
@@ -219,7 +214,11 @@ func (s *LogoService) Put(ctx context.Context, caller *domain.User, symbol strin
 // the company no longer references.
 func (s *LogoService) setDecided(ctx context.Context, key string, company *domain.Company, mediaId *primitive.ObjectID, decidedBy primitive.ObjectID, now time.Time) (LogoEntry, error) {
 	if company == nil {
-		created := domain.Company{Name: key, Symbols: []string{key}, State: domain.LogoDecided, MediaId: mediaId,
+		name, err := s.newCompanyName(ctx, key)
+		if err != nil {
+			return LogoEntry{}, err
+		}
+		created := domain.Company{Name: name, Symbols: []string{key}, State: domain.LogoDecided, MediaId: mediaId,
 			DecidedBy: &decidedBy, DecidedAt: &now, CreatedAt: now, UpdatedAt: now}
 		if err := s.companies.Insert(ctx, &created); err != nil {
 			return LogoEntry{}, err
@@ -253,8 +252,18 @@ func (s *LogoService) requireHeld(ctx context.Context, userId primitive.ObjectID
 	return ErrLogoForbidden
 }
 
-// suggestedName is the name for a company created by a suggestion: the name
-// most holders gave the symbol (the New tab's rule), else the symbol.
+// newCompanyName names a company created for symbol, whoever creates it
+// (a suggestion, an admin upload or a link): the name most holders gave the
+// symbol, which the New tab shows, else the symbol.
+func (s *LogoService) newCompanyName(ctx context.Context, symbol string) (string, error) {
+	holderName, err := s.holdings.SymbolName(ctx, symbol)
+	if err != nil {
+		return "", err
+	}
+	return suggestedName(holderName, symbol), nil
+}
+
+// suggestedName is holderName trimmed, else symbol.
 func suggestedName(holderName, symbol string) string {
 	if name := strings.TrimSpace(holderName); name != "" {
 		return name
@@ -266,8 +275,12 @@ func suggestedName(holderName, symbol string) string {
 // the symbol is unknown; a replaced own suggestion drops its old image. A
 // lost race (someone else's suggestion or a decision landed first) is
 // ErrLogoAwaitingReview.
-func (s *LogoService) suggest(ctx context.Context, key, name string, company *domain.Company, pending domain.PendingLogo) (LogoEntry, error) {
+func (s *LogoService) suggest(ctx context.Context, key string, company *domain.Company, pending domain.PendingLogo) (LogoEntry, error) {
 	if company == nil {
+		name, err := s.newCompanyName(ctx, key)
+		if err != nil {
+			return LogoEntry{}, err
+		}
 		created := domain.Company{Name: name, Symbols: []string{key}, State: domain.LogoPending, Pending: &pending,
 			CreatedAt: pending.SubmittedAt, UpdatedAt: pending.SubmittedAt}
 		if err := s.companies.Insert(ctx, &created); err != nil {
@@ -379,6 +392,12 @@ func (s *LogoService) applyEdit(ctx context.Context, key string, company *domain
 	created := domain.Company{Name: key, Symbols: []string{key}, State: domain.LogoNone, CreatedAt: now, UpdatedAt: now}
 	if put.Name != nil {
 		created.Name = *put.Name
+	} else {
+		name, err := s.newCompanyName(ctx, key)
+		if err != nil {
+			return domain.Company{}, err
+		}
+		created.Name = name
 	}
 	if put.Symbols != nil {
 		created.Symbols = put.Symbols
