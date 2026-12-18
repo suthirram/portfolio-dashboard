@@ -104,7 +104,7 @@ Unchanged. Two new read methods on `HoldingStore`:
 
 | Request | Caller | From | To | Else |
 |---|---|---|---|---|
-| `PUT image` | user / admin | New (no company → create one, `name = symbol`) | Pending (`pending.submitted_by = me`) | must hold the symbol, else `403` |
+| `PUT image` | user / admin | New (no company → create one, named by the name most holders typed for the symbol, else the symbol) | Pending (`pending.submitted_by = me`) | must hold the symbol, else `403` |
 | `PUT image` | user / admin | Pending, own | Pending (new `pending.media_id`) | — |
 | `PUT image` | user / admin | Pending, other's | — | `409 awaiting review` |
 | `PUT image` | user / admin | Decided / Removed | — | `403` |
@@ -178,7 +178,7 @@ GET    /api/media/{id}                image/png
 
 ### 3.2 `GET /api/logos?state=…` — super-admin tabs
 
-`new` → `[{symbol, holders}]` from `HeldSymbols` minus linked companies that are not `none`. `pending | decided | removed` → `[{id, name, symbols, media_id, pending: {media_id, submitted_by, submitted_at}, decided_at}]`. JSON is snake_case like the rest of the API. Non–super admin → `403`.
+`new` → `[{symbol, holders, name}]` from `HeldSymbols` minus linked companies that are not `none`; `name` is the script name most users typed for the symbol (each user counts once per name, case-insensitive, ties alphabetical; empty when none did). A suggestion that creates a company is named by the same rule (`HoldingStore.SymbolName`). `pending | decided | removed` → `[{id, name, symbols, media_id, pending: {media_id, submitted_by, submitted_at}, decided_at}]`. JSON is snake_case like the rest of the API. Non–super admin → `403`.
 
 ### 3.3 `PUT /api/logos/{symbol}` — multipart parts
 
@@ -282,7 +282,7 @@ The logo uploads on its own button, independent of the holding Save, so it never
 
 ### 6.4 Logos page
 
-`features/admin/AdminLogos.tsx` at `/admin/logos` (`RequireSuperAdmin`) hosts `features/logos/LogosManager.tsx`, shared by both UIs; both admin navs gain **Logos** for the super admin. Inner tabs **New / Pending / Decided / Removed** call `GET /api/logos?state=…`. The page runs one write at a time, loads latest-request-wins (quiet reloads after a write), clears rows on tab switch, keeps an edit form open when the server refuses it, and offers **Link to company** on New symbols. In the holding Edit dialog (own portfolio only), `features/holdings/LogoField.tsx` lets a user suggest, replace or withdraw their own suggestion; it never blocks the holding's Save.
+`features/admin/AdminLogos.tsx` at `/admin/logos` (`RequireSuperAdmin`) hosts `features/logos/LogosManager.tsx`, shared by both UIs; both admin navs gain **Logos** for the super admin. Inner tabs **New / Pending / Decided / Removed** call `GET /api/logos?state=…`. The page runs one write at a time, loads latest-request-wins (quiet reloads after a write), clears rows on tab switch, keeps an edit form open when the server refuses it, and offers **Link to company** on New symbols. New rows show the company name over the symbol; Pending rows show "Suggested by" the submitter's username, resolved from the shared `features/admin/userNames.ts` cache (filled by `useAdminUsers`, else one `GET /admin/users?include_hidden=1`; the id shows if that fails). In the holding Edit dialog (own portfolio only), `features/holdings/LogoField.tsx` lets a user suggest, replace or withdraw their own suggestion; it never blocks the holding's Save.
 
 | Tab | Row | Actions |
 |---|---|---|
