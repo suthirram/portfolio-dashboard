@@ -31,7 +31,7 @@ func (s *SymbolPriceStore) Upsert(ctx context.Context, prices []domain.SymbolPri
 	models := make([]mongo.WriteModel, len(prices))
 	for index, price := range prices {
 		models[index] = mongo.NewUpdateOneModel().
-			SetFilter(bson.M{"symbol": price.Symbol, "date": price.Date}).
+			SetFilter(bson.M{"symbol": symbolEquals(price.Symbol), "date": price.Date}).
 			SetUpdate(bson.M{"$set": price}).
 			SetUpsert(true)
 	}
@@ -39,12 +39,20 @@ func (s *SymbolPriceStore) Upsert(ctx context.Context, prices []domain.SymbolPri
 	return err
 }
 
+// symbolEquals matches a symbol by literal equality. The symbol reaches this
+// store from a user-typed ticker; wrapping it in $eq means a value shaped like
+// a query operator (a map such as {"$ne": ""}) is compared as a plain value
+// and can never widen the filter, whatever the caller validated.
+func symbolEquals(symbol string) bson.M {
+	return bson.M{"$eq": symbol}
+}
+
 // Range returns symbol's daily rows in [from, to], oldest first.
 func (s *SymbolPriceStore) Range(ctx context.Context, symbol string, from, to time.Time) ([]domain.SymbolPrice, error) {
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 	cursor, err := s.prices.Find(ctx,
-		bson.M{"symbol": symbol, "date": bson.M{"$gte": from, "$lte": to}},
+		bson.M{"symbol": symbolEquals(symbol), "date": bson.M{"$gte": from, "$lte": to}},
 		options.Find().SetSort(bson.D{{Key: "date", Value: 1}}))
 	if err != nil {
 		return nil, err
@@ -60,7 +68,7 @@ func (s *SymbolPriceStore) Range(ctx context.Context, symbol string, from, to ti
 func (s *SymbolPriceStore) CountSince(ctx context.Context, symbol string, since time.Time) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	count, err := s.prices.CountDocuments(ctx, bson.M{"symbol": symbol, "date": bson.M{"$gte": since}})
+	count, err := s.prices.CountDocuments(ctx, bson.M{"symbol": symbolEquals(symbol), "date": bson.M{"$gte": since}})
 	return int(count), err
 }
 
@@ -70,7 +78,7 @@ func (s *SymbolPriceStore) Window(ctx context.Context, symbol string, since time
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 	cursor, err := s.prices.Aggregate(ctx, mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"symbol": symbol, "date": bson.M{"$gte": since}}}},
+		{{Key: "$match", Value: bson.M{"symbol": symbolEquals(symbol), "date": bson.M{"$gte": since}}}},
 		{{Key: "$group", Value: bson.M{"_id": nil, "high": bson.M{"$max": "$high"}, "low": bson.M{"$min": "$low"}}}},
 	})
 	if err != nil {
@@ -97,7 +105,7 @@ func (s *SymbolPriceStore) CompleteThrough(ctx context.Context, symbol string) (
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
 	var marker historyMarker
-	err = s.history.FindOne(ctx, bson.M{"symbol": symbol}).Decode(&marker)
+	err = s.history.FindOne(ctx, bson.M{"symbol": symbolEquals(symbol)}).Decode(&marker)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return time.Time{}, false, nil
 	}
@@ -112,7 +120,7 @@ func (s *SymbolPriceStore) CompleteThrough(ctx context.Context, symbol string) (
 func (s *SymbolPriceStore) SetCompleteThrough(ctx context.Context, symbol string, date time.Time) error {
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
-	_, err := s.history.UpdateOne(ctx, bson.M{"symbol": symbol},
+	_, err := s.history.UpdateOne(ctx, bson.M{"symbol": symbolEquals(symbol)},
 		bson.M{"$set": bson.M{"complete_through": date}}, options.Update().SetUpsert(true))
 	return err
 }
@@ -125,7 +133,7 @@ func (s *SymbolPriceStore) AdvanceCompleteThrough(ctx context.Context, symbol st
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
 	result, err := s.history.UpdateOne(ctx,
-		bson.M{"symbol": symbol, "complete_through": from},
+		bson.M{"symbol": symbolEquals(symbol), "complete_through": from},
 		bson.M{"$set": bson.M{"complete_through": to}})
 	if err != nil {
 		return false, err
@@ -137,6 +145,6 @@ func (s *SymbolPriceStore) AdvanceCompleteThrough(ctx context.Context, symbol st
 func (s *SymbolPriceStore) UnsetCompleteThrough(ctx context.Context, symbol string) error {
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
-	_, err := s.history.UpdateOne(ctx, bson.M{"symbol": symbol}, bson.M{"$unset": bson.M{"complete_through": ""}})
+	_, err := s.history.UpdateOne(ctx, bson.M{"symbol": symbolEquals(symbol)}, bson.M{"$unset": bson.M{"complete_through": ""}})
 	return err
 }

@@ -253,3 +253,30 @@ func TestSymbolPrices_CurrencyRoundTripAndConditionalAdvance(t *testing.T) {
 		}
 	})
 }
+
+// A symbol is always compared by literal equality, so a user-typed value can
+// never act as a query operator on the shared history collections.
+func TestSymbolPrices_SymbolFilterIsLiteralEquality(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	mt.Run("marker read", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "db.symbol_history", mtest.FirstBatch))
+		if _, _, err := New(mt.DB).SymbolPrices.CompleteThrough(context.Background(), "TCS.NS"); err != nil {
+			t.Fatal(err)
+		}
+		filter := mt.GetStartedEvent().Command.Lookup("filter").Document()
+		if got, ok := filter.Lookup("symbol", "$eq").StringValueOK(); !ok || got != "TCS.NS" {
+			t.Errorf("filter = %v, want symbol matched through $eq", filter)
+		}
+	})
+	mt.Run("marker write", func(mt *mtest.T) {
+		mt.AddMockResponses(mtest.CreateSuccessResponse(bson.E{Key: "n", Value: 1}))
+		if err := New(mt.DB).SymbolPrices.SetCompleteThrough(context.Background(), "TCS.NS", time.Now().UTC()); err != nil {
+			t.Fatal(err)
+		}
+		updates, _ := mt.GetStartedEvent().Command.Lookup("updates").Array().Values()
+		filter := updates[0].Document().Lookup("q").Document()
+		if got, ok := filter.Lookup("symbol", "$eq").StringValueOK(); !ok || got != "TCS.NS" {
+			t.Errorf("filter = %v, want symbol matched through $eq", filter)
+		}
+	})
+}
