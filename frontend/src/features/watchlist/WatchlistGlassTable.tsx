@@ -1,0 +1,97 @@
+import type { CSSProperties, ReactNode } from 'react'
+import type { WatchlistItem } from '../../types'
+import { StockIcon } from '../../components/StockIcon'
+import { Sparkline } from '../../ui2/watchlist/Sparkline'
+import { signColor, watchlistCells } from '../../ui2/watchlist/watchlistFormat'
+
+const TH: CSSProperties = {
+  padding: '9px 11px', textAlign: 'right', fontWeight: 500, fontSize: 10,
+  color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em',
+  whiteSpace: 'nowrap', borderBottom: '1px solid var(--border)',
+}
+const NOTE: CSSProperties = { display: 'block', fontSize: 10, color: 'var(--text-muted)' }
+
+const Th = ({ children, left }: { children?: ReactNode; left?: boolean }) => (
+  <th scope="col" style={{ ...TH, textAlign: left ? 'left' : 'right' }}>{children}</th>
+)
+
+const Td = ({ children, color, left }: { children?: ReactNode; color?: string; left?: boolean }) => (
+  <td className="mono" style={{ padding: '9px 11px', textAlign: left ? 'left' : 'right', whiteSpace: 'nowrap', color }}>{children}</td>
+)
+
+// The glass watchlist table: one row per watched symbol, the same figures as
+// the UI_2.0 table (both read watchlistCells) in the glass inline style.
+export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
+  items: WatchlistItem[]
+  onRemove: (symbol: string) => void
+  busySymbol: string
+}) {
+  return (
+    <div className="table-scroll" style={{ overflowX: 'auto' }}>
+      <table aria-label="Watchlist" style={{ width: '100%', minWidth: 1000, borderCollapse: 'collapse', fontSize: 13 }}>
+        <thead>
+          <tr>
+            <Th left>Symbol</Th>
+            <Th>Price</Th>
+            <Th>Day</Th>
+            <Th>Day range</Th>
+            <Th>52-week range</Th>
+            <Th>P/E</Th>
+            <Th>Since added</Th>
+            <Th>History</Th>
+            <Th>Qty</Th>
+            <Th>Avg cost</Th>
+            <Th>P&amp;L</Th>
+            <Th><span className="sr-only">Actions</span></Th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map(item => {
+            const cells = watchlistCells(item)
+            return (
+              <tr key={item.symbol} style={{ borderBottom: '1px solid var(--border)' }}>
+                <Td left>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <StockIcon symbol={item.symbol} />
+                    <div>
+                      <strong style={{ fontSize: 12 }}>{item.name || item.symbol}</strong>
+                      <small style={NOTE}>{item.symbol}</small>
+                    </div>
+                  </div>
+                </Td>
+                <Td>
+                  <strong>{cells.price}</strong>
+                  {cells.priceNote && <small style={NOTE}>{cells.priceNote}</small>}
+                  {cells.listingCurrency && <small style={NOTE}>{cells.listingCurrency}</small>}
+                </Td>
+                <Td color={signColor(item.day_change_pct)}>{cells.dayChange}</Td>
+                <Td>{cells.dayRange}</Td>
+                <Td>{cells.fiftyTwoWeekRange}</Td>
+                <Td>{cells.pe}</Td>
+                <Td color={signColor(item.change_since_added_pct)}>{cells.sinceAdded}</Td>
+                <Td><Sparkline symbol={item.symbol} /></Td>
+                <Td>{cells.quantity}</Td>
+                <Td>
+                  {cells.avgCost}
+                  {cells.avgCostCurrency && <small style={NOTE}>{cells.avgCostCurrency}</small>}
+                </Td>
+                <Td color={signColor(item.unrealised_pnl_pct)}>{cells.pnl}</Td>
+                <Td>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    aria-label={`Remove ${item.symbol}`}
+                    disabled={busySymbol === item.symbol}
+                    onClick={() => onRemove(item.symbol)}
+                  >
+                    Remove
+                  </button>
+                </Td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}

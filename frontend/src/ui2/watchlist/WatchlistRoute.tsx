@@ -1,10 +1,10 @@
-import { Navigate } from 'react-router-dom'
 import { useUiMode } from '../../lib/uiMode'
+import WatchlistGlassPage from '../../features/watchlist/WatchlistGlassPage'
 import { Ui2WatchlistPage } from './Ui2WatchlistPage'
 
-// The Watchlist is built for the UI_2.0 interface (its styles are scoped to
-// it). An account on the glass interface does not see it in its navigation, and
-// a typed or bookmarked /watchlist sends it home instead of an unstyled page.
+// The one place the Watchlist's interface is chosen: the UI_2.0 page for a ui2
+// account, the glass page for a glass account. Both read the same hooks, so
+// they show the same list and behave the same.
 export function WatchlistRoute() {
-  return useUiMode() === 'ui2' ? <Ui2WatchlistPage /> : <Navigate to="/" replace />
+  return useUiMode() === 'ui2' ? <Ui2WatchlistPage /> : <WatchlistGlassPage />
 }

@@ -53,7 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
   const isAdmin = user?.role === 'admin' || user?.role === 'superadmin'
   const goldEnabled = Boolean(user?.gold_enabled)
-  const items = useMemo(() => navItems(goldEnabled, isAdmin).filter(item => !item.ui2Only), [goldEnabled, isAdmin])
+  const items = useMemo(() => navItems(goldEnabled, isAdmin), [goldEnabled, isAdmin])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
