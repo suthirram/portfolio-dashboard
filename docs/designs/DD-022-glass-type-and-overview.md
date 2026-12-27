@@ -72,7 +72,14 @@ Page headers (`<header className="nav-glass page-nav">`, same block each time):
 
 Weights: hero 750, title 800, figure 700, strong 700, body 400 (500 for names), small 600 for amounts / 400 for notes, label 600 uppercase `0.06em`.
 
-Hierarchy check (the browser test asserts this order of computed `font-size`): `.hero-value` > `.page-title` > `.g-figure` > `.metric-row-value` > `.g-label`.
+Hierarchy check (the browser test asserts this order of computed `font-size`): `.hero-value` > `.g-figure` > `.metric-row-value` > `.g-label`.
+
+Page titles come in two variants, each asserted on its own:
+
+| Header | Pages | Title | Place in the hierarchy |
+|---|---|---|---|
+| bare (`page-nav-bare`, no actions) | Watchlist, History, History chart, Dividends, Transactions, Account settings | `--g-text-title` 27 px / 800 | content: between the hero and the card figure |
+| toolbar (actions) | Overview, Gold | 18 px / 700 (`.page-title`, unchanged) | chrome: the bar's label; the hero or the actions lead |
 
 ## 3. Shared header
 
@@ -119,7 +126,7 @@ The per-currency breakdown background is a custom property because each row's co
 
 Currency groups and table (`HoldingsByCurrency.tsx`, `HoldingsTable.tsx`): group heading `.g-section-title`; the stat strip `.group-stats` with `.group-stat` (`.g-label` + `.g-amount` + `.g-sub`); table head `.g-label`; cells `--g-text-body`; symbol name 500.
 
-Dashboard chrome and charts: tab bars and filters keep their `seg-btn` classes; their wrappers lose inline gaps for `--g-space-row`; chart titles `.g-section-title`; chart legends `.g-label`.
+Dashboard chrome and charts: `DashboardPage`'s header (role badge, region pill, "Updated" note, user menu) and footer render in **both** interfaces. Their classes (`dash-pill`, `dash-region`, `dash-updated`, `dash-menu-item`, `dash-footer`) are therefore unscoped, and every size is `var(--g-text-…, <today's px>)`: glass gets the token, UI_2.0 (no `--g-*` tokens) computes today's value. A browser test pins those UI_2.0 values. The filter box and `Charts` render only in glass and are scoped to `data-ui="v2"`; both chart tooltips (`chart-tooltip`) and the P&L legend move out of inline styles too, and their states (by holding, by sector, charts, each tooltip open) are scanned in the browser. The heading row above the summary cards ("Portfolio Overview", the `1 EUR = ₹…` chip) belongs to `SummaryCards` and moves with it in slice 3.
 
 ## 5. Testing
 

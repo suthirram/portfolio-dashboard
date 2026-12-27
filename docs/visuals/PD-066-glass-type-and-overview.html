@@ -59,6 +59,7 @@
     border: 0; background: none; color: var(--text-2); padding: 5px 12px; border-radius: 999px; font: inherit; cursor: pointer;
   }
   .seg button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+  .heading { min-width: 0; }
   [data-theme="cyber"] .seg button[aria-pressed="true"] { color: #0a0e1f; }
   .controls .hint { color: var(--muted); font-size: 12px; }
   main { max-width: 1040px; margin: 0 auto; padding: 20px; display: grid; gap: 28px; }
@@ -83,6 +84,18 @@
   [data-view="before"] .desc-after { display: none; }
   [data-view="after"] .desc-before { display: none; }
   .actions { margin-left: auto; display: flex; gap: 8px; }
+  /* The header theme picker (#515): a 36 px icon, shown only at 860 px and below,
+     where the sidebar (and its picker) folds away. */
+  .picker {
+    display: none; width: 36px; height: 36px; border-radius: 999px; flex-shrink: 0;
+    place-items: center; border: 1px solid var(--border); background: var(--card); font-size: 15px;
+  }
+  @media (max-width: 860px) {
+    .picker { display: grid; }
+    .heading + .picker { margin-left: auto; }
+    .bar { gap: 8px; padding: 8px 12px; }
+    [data-view="after"] .bar.bare { padding: 10px 2px 0; }
+  }
   .btn { border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; }
   .btn-primary { background: linear-gradient(135deg, #3b82f6, #6366f1); color: #fff; border: 0; }
   [data-theme="cyber"] .btn-primary { background: linear-gradient(135deg, #22d3ee, #d946ef); color: #0a0e1f; }
@@ -158,10 +171,11 @@
     <h2 class="section">1 · Title-only page header (Watchlist, History, Dividends, Transactions, Account, History chart)</h2>
     <header class="glass bar bare-target">
       <span class="back" aria-hidden="true">←</span>
-      <div>
+      <div class="heading">
         <h1 class="page-title">Watchlist</h1>
         <p class="desc desc-after">Symbols you follow, with live prices, ranges and P/E. Held ones show your position too.</p>
       </div>
+      <span class="picker" role="img" aria-label="Theme picker (phones)">☀</span>
     </header>
     <p class="desc desc-before">Symbols you follow, with live prices, ranges and P/E. Held ones show your position too.</p>
     <p class="callout before-only">Before: a 60 px glass bar holding only a 17 px title (the back link and theme picker are hidden on desktop).</p>
@@ -173,6 +187,7 @@
     <header class="glass bar toolbar">
       <h1 class="page-title">Gold</h1>
       <div class="actions"><button class="btn btn-primary" type="button">+ Add purchase</button></div>
+      <span class="picker" role="img" aria-label="Theme picker (phones)">☀</span>
     </header>
   </section>
 

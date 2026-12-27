@@ -23,13 +23,13 @@ Give glass one **type and spacing scale** and rebuild the **Overview** on it, in
 
 1. **As a user** on the glass Overview, my eye goes hero figure → summary figures → currency strips → table, because each level is visibly smaller or lighter than the one above.
 2. **As a user** on Watchlist, History, Dividends, Transactions or Account settings, the page opens with its title (and, where the page has one, a one-line description), not an empty glass bar. Gold and the Overview, which have header actions, keep their toolbar.
-3. **As a user**, every glass page title has the same size and weight.
+3. **As a user**, page titles are consistent: every title-only page has the same large title (27 px / 800), and every page whose header holds actions (Overview, Gold) has the same toolbar title (18 px / 700).
 4. **As a user** of light, dark or cyber, the rebuilt Overview keeps every figure, label, colour cue, click target and keyboard behaviour it has today.
 
 ## 4. Rules
 
 1. **One scale.** Glass text sizes come from seven `--g-text-*` tokens, spacing from four `--g-space-*` tokens (DD-022 §2). New glass CSS uses only these. They are scoped to `data-ui="v2"` and do not exist in UI_2.0.
-2. **Hierarchy.** Hero figure > page title > card figure > section heading = row amount > body > label/note. Labels are small caps, muted; amounts are tabular.
+2. **Hierarchy.** Hero figure > bare page title > card figure > section heading = row amount > body > label/note. Labels are small caps, muted; amounts are tabular. A **toolbar** title (a header with actions) is chrome, not content: it stays 18 px / 700, below the card figure, because on those pages the hero or the actions lead and a 27 px title in a 60 px bar would crowd them.
 3. **Headers.** A page header with no visible action is *bare*: no glass bar, the title and description sit on the page. A header with actions (Overview: Refresh, Add holding) keeps its glass toolbar. At ≤ 860 px the theme picker stays in every header (it is the only way to switch theme there, #515).
 4. **No behaviour change.** Same data, same numbers and formats, same click and keyboard handling (flip cards, clickable cards, tabs, filters), same tests passing. Only presentation moves from inline styles to classes.
 5. **Glass only.** UI_2.0 pages, tokens and components are not touched.
@@ -46,5 +46,6 @@ Give glass one **type and spacing scale** and rebuild the **Overview** on it, in
 
 * The Overview's glass components (`SummaryCards`, `HoldingsByCurrency`, `HoldingsTable`, `Charts`, the Overview header) carry **no inline font sizes**, and their colours and spacing come from classes.
 * A browser test shows the hierarchy holds (hero > card figure > row amount > label) in light, dark and cyber.
-* Title-only headers render bare; headers with actions keep their toolbar; one `GlassPageHeader` replaces the seven copies.
+* Title-only headers render bare with a 27 px / 800 title; headers with actions keep their toolbar and an 18 px / 700 title (each asserted in light, dark and cyber); one `GlassPageHeader` replaces the seven copies.
+* Shared `DashboardPage` chrome (header pills, menu, footer) computes the same sizes under UI_2.0 as before.
 * Before/after screenshots at 1280 / 768 / 390 px in three themes show no lost figure, overlap or clipping.

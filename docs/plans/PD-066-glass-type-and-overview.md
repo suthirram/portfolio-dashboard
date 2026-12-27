@@ -43,13 +43,21 @@
 | PR | Branch | Slice | No regression | Adds value | Test that fails without it |
 |---|---|---|---|---|---|
 | 1 | `docs/PD-066-glass-type-and-overview` | PRD + DD + plan + mockup | docs only | owner-reviewed design | n/a (docs) |
-| 2 | `feat/PD-066-glass-header` | tokens; `GlassPageHeader` on seven pages; bare headers | same titles, links, picker; Gold keeps its toolbar | no empty glass bars; one title size | header test: bare without actions, toolbar with; pages render one `h1` with no inline size |
-| 3 | `feat/PD-066-summary-classes` | summary cards on the scale, in classes | same figures, flip, click, keyboard; #517 no-overlap test kept | summary hierarchy; sheen reaches every card | `SummaryCards` renders no inline `font-size`; hierarchy browser test |
+| 2 | `feat/PD-066-glass-header` | tokens; `GlassPageHeader` on seven pages; bare headers | same titles, links, picker; Gold keeps its toolbar | no empty glass bars; one title per header variant (27 px bare, 18 px toolbar) | header test: bare without actions, toolbar with, each variant's title asserted per seeded theme; pages render one `h1` with no inline size |
+| 3 | `feat/PD-066-summary-classes` | summary cards on the scale, in classes, **including the "Portfolio Overview" heading and the `1 EUR = ₹…` chip** they render | same figures, flip, click, keyboard; #517 no-overlap test kept | summary hierarchy; sheen reaches every card | `SummaryCards` renders no inline `font-size`; hierarchy browser test |
 | 4 | `feat/PD-066-holdings-classes` | currency groups (glass branch) + holdings table | `ui2Panel` branch byte-identical; same columns and actions | group strip and table on the scale | no inline `font-size` in the glass branch; ui2Panel branch still uses `u2-*` |
-| 5 | `feat/PD-066-dashboard-classes` | Overview chrome (tabs, filters, section labels) + charts | same tabs, filters, chart data | whole Overview on the scale | Overview glass render has no inline `font-size` |
+| 5 | `feat/PD-066-dashboard-classes` | Overview chrome (pills, updated note, tabs, filter) + charts, including both chart tooltips and the legend | same tabs, filters, chart data, tooltips | whole Overview on the scale | Overview chrome has no inline `font-size`; browser scan of every reachable Overview state |
 | 6 | `docs/PD-066-glass-skill` | glass section in the `ui2-design` skill | docs only | future glass pages follow tested rules | n/a (docs) |
 
-Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are independent of each other.
+Each PR builds on merged work only. **Merge order: #517 → 2 → 3 → 4 → 5 → 6**, each branched from `main` after the previous one merges:
+
+| PR | Needs merged | Why |
+|---|---|---|
+| 2 | #518 (docs) | — |
+| 3 | 2, #517 | the `--g-*` tokens; #517's `metricRow` is what it converts; it **creates** `styles/glass-overview.css` |
+| 4 | 3 | appends to `glass-overview.css` and reuses its `.g-label` |
+| 5 | 3, 4 | appends to `glass-overview.css`; its whole-Overview scan passes only once summary cards and holdings carry no inline sizes |
+| 6 | 5 | the skill records rules the code has proven |
 
 ## Task 1 — Docs PR (this PR)
 
@@ -57,7 +65,7 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
 
 * [ ] **Step 1: Check the mockup in a browser.** WHY: the visual is a spec; it must render in all three themes before review.
   Run: open `docs/visuals/PD-066-glass-type-and-overview.html`; switch Light / Dark / Cyber and Before / After.
-  Expected: every combination renders; After shows the scale specimen, a bare header and the five summary cards with the hierarchy of DD-022 §2.
+  Expected: every combination renders; After shows the scale specimen, a bare header and the five summary cards with the hierarchy of DD-022 §2; at 860 px and below both example headers carry the 36 px theme icon on the right; no horizontal overflow at 1280 / 768 / 390.
 * [ ] **Step 2: Commit and open the PR.**
 
   ```bash
@@ -260,20 +268,59 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
   (`useAuthOptional` returns `null` outside a provider, so no wrapper is needed.)
 
 * [ ] **Step 6: Browser test, real CSS.** WHY: "bare" is a CSS outcome; only a browser can see the bar is gone.
-  `glassScale.fixture.tsx` renders inside `<div class="shell">`: a bare `GlassPageHeader` (`?view=bare`) and one with an action (`?view=toolbar`), with `data-ui="v2"` and `?theme=` applied to `<html>`. The test, per theme in `light`, `dark`, `cyberpunk`:
+  `glassScale.fixture.tsx` renders inside `<div class="shell">`, with `data-ui="v2"` on `<html>`: a bare `GlassPageHeader` (`?view=bare`) or one with an action (`?view=toolbar`).
+
+  The theme must be **seeded, not set on `<html>`**: the header's own `useTheme` reads `localStorage` on mount and writes that value back to `<html data-theme>`, so a theme set only on the root is overwritten by the stored default (dark) and a light or cyber case would silently test dark. The test stores the choice before any page script runs, and asserts the root theme it got. Cyber is premium-only, but `useTheme` downgrades it only when `premium === false`; the fixture renders without an auth provider (`useAuthOptional()` → `null`, `premium` undefined), so a stored cyber choice stays, and the root-theme assertion proves it did. The fixture never sets `data-theme` itself.
 
   ```ts
-  const header = page.locator('header.page-nav')
-  const look = await header.evaluate(element => {
-    const style = getComputedStyle(element)
-    return { background: style.backgroundColor, image: style.backgroundImage, border: style.borderTopWidth, title: parseFloat(getComputedStyle(element.querySelector('h1')!).fontSize) }
+  const THEMES = ['light', 'dark', 'cyberpunk'] as const
+
+  async function openView(view: string, theme: (typeof THEMES)[number], width = 1280) {
+    const page = await browser!.newPage({ viewport: { width, height: 900 } })
+    // Before any page script: the stored choice useTheme reads on mount.
+    await page.addInitScript(chosen => {
+      localStorage.setItem('pd_theme', chosen)
+      localStorage.setItem('pd_theme_chosen', '1')
+    }, theme)
+    await page.goto(`${baseUrl}/src/test/browser/glassScale.fixture.html?view=${view}`)
+    await page.locator('header.page-nav, #root > *').first().waitFor()
+    // The theme actually applied, not the one asked for.
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme)
+    return page
+  }
+
+  const headerLook = (page: Page) => page.locator('header.page-nav').evaluate(element => {
+    const header = getComputedStyle(element)
+    const title = getComputedStyle(element.querySelector('h1')!)
+    return {
+      background: header.backgroundColor, image: header.backgroundImage, border: header.borderTopWidth,
+      titleSize: parseFloat(title.fontSize), titleWeight: title.fontWeight,
+    }
   })
-  // bare
-  expect(look.background).toBe('rgba(0, 0, 0, 0)')
-  expect(look.border).toBe('0px')
-  expect(look.title).toBe(27)
-  // toolbar: background is not transparent, border 1px
+
+  it.each(THEMES)('%s: a title-only header is bare, with the 27px page title', async theme => {
+    const page = await openView('bare', theme)
+    const look = await headerLook(page)
+    await page.close()
+    expect(look.background).toBe('rgba(0, 0, 0, 0)')
+    expect(look.image).toBe('none')
+    expect(look.border).toBe('0px')
+    expect(look.titleSize).toBe(27)
+    expect(look.titleWeight).toBe('800')
+  })
+
+  it.each(THEMES)('%s: a header with actions keeps its toolbar and the 18px toolbar title', async theme => {
+    const page = await openView('toolbar', theme)
+    const look = await headerLook(page)
+    await page.close()
+    expect(look.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(look.border).toBe('1px')
+    expect(look.titleSize).toBe(18)
+    expect(look.titleWeight).toBe('700')
+  })
   ```
+
+  Every later browser test in this plan opens pages through the same `openView`, so each theme case runs in that theme.
 
   Run: `cd frontend && npx vitest run src/components/shell/GlassPageHeader.test.tsx src/styles/glassScale.browser.test.ts`
   Expected: all pass; with Step 2 reverted, the bare-header assertions fail.
@@ -339,6 +386,14 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
   }
   :root[data-ui="v2"] .metric-row-value small { font-size: var(--g-text-label); font-weight: 600; opacity: 0.85; }
   :root[data-ui="v2"] .metric-row-gold { display: inline-flex; align-items: center; color: #f5b800; }
+
+  /* The "Portfolio Overview" heading row SummaryCards renders above the cards. */
+  :root[data-ui="v2"] .overview-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  :root[data-ui="v2"] .overview-section-label { margin: 0; font-size: var(--g-text-body); font-weight: 500; color: var(--text-secondary); }
+  :root[data-ui="v2"] .overview-rate {
+    font-size: var(--g-text-label); color: var(--text-muted); background: var(--bg-card);
+    padding: 2px 8px; border-radius: 4px; border: 1px solid var(--border);
+  }
   ```
 
   (`.metric-row-tag` keeps the P&L row's 10 px label: it is the one size below `--g-text-label` and the plan keeps it rather than change the card's look; DD-022 §6.4.)
@@ -413,23 +468,67 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
 
   `accent` today is 28 px; it becomes `--g-text-figure` (22 px) in blue, so no summary figure competes with the hero (DD-022 §2 hierarchy). Delete `cardStyle` and `cardLabelStyle`.
 
+  The heading row above the cards is also rendered by `SummaryCards`, always (the heading) or whenever a rate is known (the chip), so it moves in this slice, or Step 4's test could not pass.
+  Current:
+
+  ```tsx
+  <div style={{display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12}}>
+      <h2 style={{fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500}}>
+          Portfolio Overview
+      </h2>
+      {eur_rate > 0 && (
+          <span style={{
+              fontSize: 11,
+              color: 'var(--text-muted)',
+              background: 'var(--bg-card)',
+              padding: '2px 8px',
+              borderRadius: 4,
+              border: '1px solid var(--border)'
+          }}>
+  1 EUR = ₹{(1 / eur_rate).toLocaleString('en-IN', {maximumFractionDigits: 2})}
+  ```
+
+  Replacement:
+
+  ```tsx
+  <div className="overview-heading">
+      <h2 className="overview-section-label">Portfolio Overview</h2>
+      {eur_rate > 0 && (
+          <span className="overview-rate">
+  1 EUR = ₹{(1 / eur_rate).toLocaleString('en-IN', {maximumFractionDigits: 2})}
+  ```
+
+  (the loading spinner after it and the closing tags are unchanged.)
+
 * [ ] **Step 4: jsdom test.** WHY: fails today (20 inline sizes); guards against new inline sizes.
   Add to `SummaryCards.test.tsx`:
 
   ```tsx
   it('takes every text size from the glass scale, not inline styles', () => {
+    // base has eur_rate, so the rate chip renders; two currencies give the change card a row each.
+    const summary: Summary = {
+      ...base,
+      previous_close_date: '2026-06-16',
+      per_currency: [
+        { currency: 'INR', current: 35000, previous_close: 30000, change_value: 5000, change_pct: 16.67 },
+        { currency: 'EUR', current: 600, previous_close: 620, change_value: -20, change_pct: -3.23 },
+      ],
+    }
     const { container } = render(<SummaryCards summary={summary} loading={false} />)
-    expect(container.querySelectorAll('[style*="font-size"]')).toHaveLength(0)
+    expect(screen.getByText(/1 EUR = ₹/)).toHaveClass('overview-rate')
+    expect(screen.getByRole('heading', { name: 'Portfolio Overview' })).toHaveClass('overview-section-label')
     expect(screen.getByText('Profit & Loss')).toHaveClass('g-label')
+    expect(container.querySelectorAll('[style*="font-size"]')).toHaveLength(0)
   })
   ```
 
-  (`summary` = the fixture already used by the file's P&L test.)
+  (`base` = the file's existing top-level fixture, with `eur_rate: 0.011`.)
 
 * [ ] **Step 5: Hierarchy browser test.** WHY: the point of the slice is the visual order; check the real computed sizes.
-  Extend `glassScale.fixture.tsx` with `?view=overview`: `PortfolioHero` + `SummaryCards` at 988 px (the Overview's content width at 1280). Test per theme:
+  Extend `glassScale.fixture.tsx` with `?view=overview`: `PortfolioHero` + `SummaryCards` at 988 px (the Overview's content width at 1280). Test per theme, opened with Task 2's `openView` (seeded theme, asserted):
 
   ```ts
+  const page = await openView('overview', theme)
   const sizes = await page.evaluate(() => {
     const size = (selector: string) => parseFloat(getComputedStyle(document.querySelector(selector)!).fontSize)
     return { hero: size('.hero-value'), figure: size('.g-figure'), amount: size('.metric-row-value'), label: size('.g-label') }
@@ -531,52 +630,137 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
 
 **Files:** `frontend/src/styles/glass-overview.css`, `frontend/src/features/dashboard/DashboardPage.tsx`, `frontend/src/components/Charts.tsx`, `frontend/src/features/dashboard/DashboardPage.test.tsx`, `frontend/src/styles/glassScale.browser.test.ts`, `frontend/src/test/browser/glassScale.fixture.tsx`
 
-* [ ] **Step 1: Classes.**
+* [ ] **Step 1: Classes.** WHY two kinds: `DashboardPage`'s header (role badge, region pill, "Updated" note, user menu) and its footer render in **both** interfaces, so their rules are *not* scoped to `data-ui="v2"`; each size reads its `--g-*` token with today's pixel value as the fallback. Under UI_2.0 the tokens do not exist, so UI_2.0 computes exactly today's sizes (PRD-022 rule 5). The filter box and `Charts` render only in glass, so their rules are scoped.
 
   ```css
-  :root[data-ui="v2"] .overview-section-label { font-size: var(--g-text-body); font-weight: 500; color: var(--text-secondary); }
-  :root[data-ui="v2"] .overview-rate { font-size: var(--g-text-label); color: var(--text-muted); padding: 2px 8px; border-radius: 4px; border: 1px solid var(--border); }
-  :root[data-ui="v2"] .overview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g-space-row); margin-bottom: var(--g-space-section); }
-  :root[data-ui="v2"] .chart-panel { padding: var(--g-space-panel); }
-  :root[data-ui="v2"] .chart-title { font-size: var(--g-text-strong); font-weight: 700; margin: 0 0 var(--g-space-row); }
-  :root[data-ui="v2"] .chart-legend { font-size: var(--g-text-label); color: var(--text-muted); }
+  /* Shared with UI_2.0 (DashboardPage header and footer): unscoped, and each
+     size falls back to today's value where the glass tokens are absent. */
+  .dash-pill {
+    background: var(--pill-bg); color: var(--pill-color); padding: 3px 8px;
+    border-radius: var(--radius-sm); font-size: var(--g-text-label, 11px); font-weight: 600;
+  }
+  .dash-region {
+    background: var(--bg-card); color: var(--text-secondary); padding: 3px 8px; border-radius: var(--radius-sm);
+    font-size: var(--g-text-label, 11px); border: 1px solid var(--border);
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  .dash-brand-name { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+  .dash-updated { font-size: var(--g-text-label, 11px); color: var(--text-muted); white-space: nowrap; }
+  .dash-menu-item {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    color: var(--text-primary); text-decoration: none; font-size: var(--g-text-body, 13px);
+  }
+  button.dash-menu-item { width: 100%; text-align: left; background: transparent; }
+  .dash-footer { font-size: var(--g-text-small, 12px); }
+
+  /* Glass only. */
+  :root[data-ui="v2"] .dash-filter {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 6px 12px; color: var(--text-primary); outline: none; width: 220px; font-size: var(--g-text-body);
+  }
+  :root[data-ui="v2"] .chart-panel-title { font-size: var(--g-text-strong); font-weight: 600; }
+  :root[data-ui="v2"] .chart-legend-name { flex: 1; font-size: var(--g-text-small); color: var(--text-secondary); }
+  :root[data-ui="v2"] .chart-legend-pct { font-size: var(--g-text-small); color: var(--text-muted); }
+  :root[data-ui="v2"] .chart-legend-item { font-size: var(--g-text-small); display: flex; align-items: center; gap: 6px; }
+  :root[data-ui="v2"] .chart-legend-value { font-size: var(--g-text-small); color: var(--text-secondary); }
+  :root[data-ui="v2"] .chart-tooltip {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 14px; font-size: var(--g-text-small);
+  }
+  /* Recharts' <Legend> wrapper: its size moves out of wrapperStyle. */
+  :root[data-ui="v2"] .chart-pnl .recharts-legend-wrapper { font-size: var(--g-text-small); }
   ```
 
-* [ ] **Step 2: `DashboardPage` glass branch.** The "Portfolio Overview" label and the `1 EUR = ₹…` chip (rendered by `SummaryCards`' header row; move them there if Task 3 did not), the Holdings/Charts tab row, the filter row and the Overview title (`.page-title` → scale) use the classes; the `ui2` branch is untouched. Overview title: the toolbar keeps 18 px (`.page-title` inside a non-bare header), as decided in DD-022 §3.
-* [ ] **Step 3: `Charts`.** Each chart card → `card chart-panel`; titles `chart-title`; legend text `chart-legend`. Recharts props that take numbers (`fontSize` on `<Tick>`) stay as props: they are SVG attributes, not inline CSS, and the test below ignores them.
-* [ ] **Step 4: Tests.** WHY two: `DashboardPage.test.tsx` mocks `SummaryCards`, `HoldingsByCurrency` and `Charts` to empty `<div>`s, so it can check only the page's own chrome; the real components are checked together in the browser fixture, unmocked.
+  `.dash-brand-name` keeps a literal 16 px: it is the `shell-dup` brand both shells hide, and it has no step on the scale.
 
-  (a) Chrome, in `DashboardPage.test.tsx` with its existing mocks (the mocked children render no styles, so anything found is the page's own):
+* [ ] **Step 2: `DashboardPage`.** WHY: every inline size in the file maps to one class above; colours that come from data stay as custom properties.
+
+  | Line (main at 434e3a6) | Current | Replacement |
+  |---|---|---|
+  | 264–267 role badge | `style={{ background: map.bg, color: map.color, padding…, fontSize: 11, fontWeight: 600 }}` | `className="dash-pill" style={{ '--pill-bg': map.bg, '--pill-color': map.color } as React.CSSProperties}` |
+  | 277 brand name | `style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}` | `className="dash-brand-name"` |
+  | 282–287 region pill | `style={{ background…, fontSize: 11, border…, display…, whiteSpace: 'nowrap' }}` | `className="dash-region"` |
+  | 318 updated note | `className="dash-nav-hide-sm" style={{ fontSize: 11, color…, whiteSpace… }}` | `className="dash-nav-hide-sm dash-updated"` |
+  | 344–348 Account settings link | `style={{ display…, padding: '8px 12px', color…, textDecoration: 'none', fontSize: 13 }}` | `className="dash-menu-item"` |
+  | 350–355 Log out button | `style={{ display…, width: '100%', textAlign: 'left', padding…, background: 'transparent', color…, fontSize: 13 }}` | `className="dash-menu-item"` |
+  | 446–450 filter input (glass only) | `style={{ background…, padding: '6px 12px', …, width: 220, fontSize: 13 }}` | `className="dash-filter"` |
+  | 533–539 footer | `style={{ padding: '16px 24px', textAlign: 'center', fontSize: 12, color…, borderTop… }}` | keep the style object without `fontSize`; add `className="dash-footer"` |
+
+  The Overview toolbar title keeps 18 px (`.page-title` in a toolbar header, DD-022 §2).
+
+* [ ] **Step 3: `Charts`.** WHY: the two custom tooltips and the legend set 12 px inline, and the tooltips render only on interaction, so a page scan without hovering never sees them.
+
+  | Line | Current | Replacement |
+  |---|---|---|
+  | 23 `CustomTooltip` | `<div style={{ background…, borderRadius: 8, padding: '10px 14px', fontSize: 12 }}` | `<div className="chart-tooltip"` |
+  | 33 `PnLTooltip` | same | `<div className="chart-tooltip"` |
+  | 89 panel heading | `<h3 style={{ fontSize: 14, fontWeight: 600 }}>Charts</h3>` | `<h3 className="chart-panel-title">Charts</h3>` |
+  | 117 / 118 legend rows | `style={{ flex: 1, fontSize: 12, color… }}` / `style={{ fontSize: 12, color… }}` | `className="chart-legend-name"` / `className="chart-legend-pct"` |
+  | 133 P&L `<Legend>` | `wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }}` | `wrapperStyle={{ color: 'var(--text-secondary)' }}`; its chart card gains `chart-pnl` |
+  | 158 / 162 sector rows | `style={{ fontSize: 12, display: 'flex', … }}` / `style={{ fontSize: 12, color… }}` | `className="chart-legend-item"` / `className="chart-legend-value"` |
+
+  `tick={{ fontSize: 11 }}` on the axes stays: Recharts writes it as an SVG `font-size` attribute, not a `style`, so it is not an inline style and the scan below does not match it.
+
+* [ ] **Step 4: Tests.** WHY three: `DashboardPage.test.tsx` mocks `SummaryCards`, `HoldingsByCurrency` and `Charts` to empty `<div>`s, so it can check only the page's own chrome; the real components and their interactive states are checked unmocked in the browser; and the shared chrome must be proven unchanged under UI_2.0.
+
+  (a) Chrome, in `DashboardPage.test.tsx` with its existing mocks (the mocked children render no styles, so anything found is the page's own). Fails today on the badge, region pill, updated note and filter.
 
   ```tsx
   it('renders the glass Overview chrome without inline font sizes', () => {
+    dashboard.uiMode = 'glass'
     const { container } = render(<MemoryRouter><DashboardPage /></MemoryRouter>)
     expect(screen.getByRole('button', { name: 'Holdings' })).toBeInTheDocument()
     expect(container.querySelectorAll('[style*="font-size"]')).toHaveLength(0)
   })
   ```
 
-  (b) The whole Overview, real components: `glassScale.fixture.tsx` gains `?view=overview-all`, rendering the **unmocked** `PortfolioHero`, `SummaryCards`, `HoldingsByCurrency` (glass, two currencies, both layouts reachable) and `Charts` with fixture holdings at 988 px. In `glassScale.browser.test.ts`:
+  (b) Every reachable Overview state, real components. `glassScale.fixture.tsx` gains `?view=overview-all`: the **unmocked** `PortfolioHero`, `SummaryCards`, and a Holdings / Charts switch that mounts **either** `HoldingsByCurrency` (glass, INR + EUR holdings, with its By holding / By sector toggle) **or** `Charts`, as `DashboardPage` does (`tab === 'table'` / `tab === 'charts'`), at 988 px. In `glassScale.browser.test.ts`:
 
   ```ts
-  it.each(THEMES)('%s: the glass Overview has no inline font sizes', async theme => {
+  // Inline font sizes anywhere in the rendered page, as short HTML snippets.
+  const inlineSizes = (page: Page) => page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('#root [style*="font-size"]')].map(element => element.outerHTML.slice(0, 100)))
+
+  it.each(THEMES)('%s: no Overview state has inline font sizes', async theme => {
     const page = await openView('overview-all', theme)
     await page.getByText('Profit & Loss').waitFor()
-    await page.getByRole('button', { name: 'Charts' }).click()   // mount the charts too
-    const inline = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('#root [style*="font-size"]')].map(element => element.outerHTML.slice(0, 80)))
-    expect(inline).toEqual([])
+
+    // Holdings, by holding (the default): populated table.
+    await page.getByRole('table').first().waitFor()
+    expect(await inlineSizes(page)).toEqual([])
+
+    // Holdings, by sector.
+    await page.getByRole('button', { name: 'By sector' }).click()
+    expect(await inlineSizes(page)).toEqual([])
+
+    // Charts (unmounts the holdings, mounts the charts).
+    await page.getByRole('button', { name: 'Charts' }).click()
+    await page.locator('.recharts-pie-sector').first().waitFor()
+    expect(await inlineSizes(page)).toEqual([])
+
+    // Pie tooltip, rendered only on hover.
+    await page.locator('.recharts-pie-sector').first().hover()
+    const pieTip = page.locator('.recharts-tooltip-wrapper .chart-tooltip').first()
+    await pieTip.waitFor()
+    expect(await inlineSizes(page)).toEqual([])
+
+    // P&L bar tooltip.
+    await page.locator('.chart-pnl .recharts-bar-rectangle').first().hover()
+    await page.locator('.chart-pnl .recharts-tooltip-wrapper .chart-tooltip').waitFor()
+    expect(await inlineSizes(page)).toEqual([])
+    await page.close()
   })
   ```
 
-  (If the fixture renders the tab switch itself rather than `DashboardPage`, it renders `Charts` directly instead of clicking.) Recharts' SVG `font-size` attributes do not match `[style*=…]`, so they are not counted.
+  (c) Shared chrome unchanged under UI_2.0: `?view=chrome-ui2` renders the eight shared class names on plain elements under `data-ui="ui2"` with `ui2.css` loaded; the test asserts the computed `font-size` of each equals today's (`dash-pill` 11, `dash-region` 11, `dash-brand-name` 16, `dash-updated` 11, `dash-menu-item` 13, `dash-footer` 12 px).
 
   Run: `cd frontend && npx vitest run src/features/dashboard/DashboardPage.test.tsx src/styles/glassScale.browser.test.ts`.
-  Expected: (a) fails before Step 2, (b) fails before Steps 2–3 (Charts' inline sizes); both pass after.
-* [ ] **Step 5: Verify and commit.** Full suite, `tsc`, lint; screenshots × three themes × three widths, both tabs.
+  Expected: (a) fails before Step 2; (b) fails before Steps 2–3 (the tooltips, legend and sector rows); (c) fails before Step 1 (the classes have no rules yet) and pins today's UI_2.0 values after; all pass after.
+
+* [ ] **Step 5: Verify and commit.** Full suite, `tsc`, lint; screenshots × three themes × three widths, both tabs, both layouts, both tooltips open; a UI_2.0 Overview screenshot identical to before.
 
   ```bash
-  git add frontend/src/styles/glass-overview.css frontend/src/features/dashboard/DashboardPage.tsx frontend/src/components/Charts.tsx frontend/src/features/dashboard/DashboardPage.test.tsx
+  git add frontend/src/styles/glass-overview.css frontend/src/features/dashboard/DashboardPage.tsx frontend/src/components/Charts.tsx frontend/src/features/dashboard/DashboardPage.test.tsx frontend/src/styles/glassScale.browser.test.ts frontend/src/test/browser/glassScale.fixture.tsx
   git commit -m "💄 Move glass Overview chrome onto the scale"
   ```
 
