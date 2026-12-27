@@ -1,14 +1,11 @@
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { SUPPORTED_CURRENCIES, currencySymbol, formatMoney } from '../../lib/currency'
 import { formatDate } from '../../lib/formDates'
 import { useUiMode } from '../../lib/uiMode'
 import { Ui2DividendsPage } from '../../ui2/dividends/Ui2DividendsPage'
-import { useAuthOptional } from '../auth/AuthContext'
-import { useTheme } from '../../lib/useTheme'
-import ThemePicker from '../../components/ThemePicker'
-import { ArrowLeftIcon } from '../../components/Icon'
+import { GlassPageHeader } from '../../components/shell/GlassPageHeader'
 import { Pager } from '../../components/Pager'
 import { usePagination } from '../../lib/usePagination'
 import type { DividendCurrency, DividendRow } from '../../types'
@@ -46,8 +43,6 @@ export default function DividendsPage({ actAsUserId, actAsLabel }: Props) {
 }
 
 function ClassicDividendsPage({ actAsUserId, actAsLabel }: Props) {
-  const auth = useAuthOptional()
-  const { theme, set: setTheme } = useTheme({ premium: auth?.user ? auth.user.premium : undefined })
   const [params, setParams] = useSearchParams()
   const currency = tabFrom(params.get('currency'))
   const { view, ready, holdings, loading, error, refresh } = useDividends(currency, actAsUserId)
@@ -71,18 +66,8 @@ function ClassicDividendsPage({ actAsUserId, actAsLabel }: Props) {
 
   return (
     <div className="page-art page-art-history" style={{ minHeight: '100dvh' }}>
-      <header className="nav-glass page-nav">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <Link to={actAsUserId ? `/admin/users/${actAsUserId}` : '/'} className="btn-icon" aria-label="Back to dashboard" title="Back to dashboard">
-            <ArrowLeftIcon size={14} />
-          </Link>
-          <h1 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>Dividends</h1>
-          {actAsLabel && (
-            <span className="pill" style={{ background: 'var(--blue-dim)', color: 'var(--blue)', border: '1px solid var(--blue)', padding: '3px 8px', borderRadius: 'var(--radius-sm)', fontSize: 11 }}>{actAsLabel}</span>
-          )}
-        </div>
-        <ThemePicker variant="inline" theme={theme} premium={auth?.user?.premium} onSelect={setTheme} />
-      </header>
+      <GlassPageHeader title="Dividends" backTo={actAsUserId ? `/admin/users/${actAsUserId}` : '/'}
+        badge={actAsLabel} />
 
       <main className="page-main" style={{ width: '100%', maxWidth: 1600, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

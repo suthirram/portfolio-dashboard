@@ -1,9 +1,6 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { useAuthOptional } from '../auth/AuthContext'
-import { useTheme } from '../../lib/useTheme'
-import ThemePicker from '../../components/ThemePicker'
-import { ArrowLeftIcon } from '../../components/Icon'
+import { useSearchParams } from 'react-router-dom'
+import { GlassPageHeader } from '../../components/shell/GlassPageHeader'
 import { useWatchlist } from '../../ui2/watchlist/useWatchlist'
 import { filterByTab, parseTab, tabCounts, type WatchlistTab } from '../../ui2/watchlist/watchlistTabs'
 import { AddSymbolGlassForm } from './AddSymbolGlassForm'
@@ -20,8 +17,6 @@ const PANEL = {
 // page (shared hooks), in the glass chrome. Tabs are client-side filters over
 // the one list (at most 50 rows).
 export default function WatchlistGlassPage() {
-  const auth = useAuthOptional()
-  const { theme, set: setTheme } = useTheme({ premium: auth?.user ? auth.user.premium : undefined })
   const [params, setParams] = useSearchParams()
   const tab = parseTab(params.get('tab'))
   const { items, limit, loading, error, add, remove } = useWatchlist()
@@ -39,21 +34,10 @@ export default function WatchlistGlassPage() {
 
   return (
     <div className="page-art page-art-history" style={{ minHeight: '100dvh' }}>
-      <header className="nav-glass page-nav">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <Link to="/" className="btn-icon" aria-label="Back to dashboard" title="Back to dashboard">
-            <ArrowLeftIcon size={14} />
-          </Link>
-          <h1 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>Watchlist</h1>
-        </div>
-        <ThemePicker variant="inline" theme={theme} premium={auth?.user?.premium} onSelect={setTheme} />
-      </header>
+      <GlassPageHeader title="Watchlist"
+        description="Symbols you follow, with live prices, ranges and P/E. Held ones show your position too." />
 
       <main className="page-main" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: 0 }}>
-          Symbols you follow, with live prices, ranges and P/E. Held ones show your position too.
-        </p>
-
         <section style={PANEL}>
           <AddSymbolGlassForm count={items.length} limit={limit} onAdd={add} />
         </section>

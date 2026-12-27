@@ -18,6 +18,19 @@
 /* --- 1. Tokens ------------------------------------------------------------ */
 
 :root[data-ui="v2"] {
+  /* Type scale (PD-066): hero > title > figure > strong > body > small > label. */
+  --g-text-hero: clamp(30px, 4vw, 44px);
+  --g-text-title: 1.6875rem;
+  --g-text-figure: 1.375rem;
+  --g-text-strong: 0.9375rem;
+  --g-text-body: 0.8125rem;
+  --g-text-small: 0.75rem;
+  --g-text-label: 0.6875rem;
+  /* Spacing scale (PD-066). */
+  --g-space-panel: 18px;
+  --g-space-section: 16px;
+  --g-space-row: 8px;
+  --g-space-tight: 4px;
   --bg-primary: #05070f;
   --bg-secondary: rgba(20, 24, 46, 0.52);
   --bg-card: rgba(26, 31, 58, 0.46);
@@ -484,6 +497,43 @@
   margin: 0 8px 0 0;
   white-space: nowrap;
 }
+/* GlassPageHeader (PD-066). */
+:root[data-ui="v2"] .shell .page-heading { display: flex; align-items: center; gap: 14px; min-width: 0; }
+:root[data-ui="v2"] .shell .page-heading-text { min-width: 0; }
+/* The act-as badge after the title (the blue pill the pages drew inline). */
+:root[data-ui="v2"] .shell .page-badge {
+  margin-left: var(--g-space-row);
+  padding: 3px 8px;
+  border: 1px solid var(--blue);
+  border-radius: var(--radius-sm);
+  background: var(--blue-dim);
+  color: var(--blue);
+  font-size: var(--g-text-label);
+  font-weight: 600;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+:root[data-ui="v2"] .shell .page-description { margin: var(--g-space-tight) 0 0; font-size: var(--g-text-body); color: var(--text-muted); }
+/* Actions sit on the right; the phone theme picker follows them, not split from them. */
+:root[data-ui="v2"] .shell .page-actions { display: flex; align-items: center; gap: var(--g-space-row); margin-left: auto; }
+:root[data-ui="v2"] .shell .page-nav .page-actions + .theme-picker-inline { margin-left: 0; }
+/* A header with no action: the title sits on the page, no glass bar. */
+:root[data-ui="v2"] .shell .page-nav.page-nav-bare {
+  position: static;
+  height: auto;
+  padding: 10px 2px 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-ui="v2"] .shell .page-nav-bare .page-title {
+  font-size: var(--g-text-title);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  white-space: normal;
+}
 :root[data-ui="v2"] .shell .admin-tabs > div { padding-top: 20px !important; }
 :root[data-ui="v2"] .shell .page-main { padding: 22px 20px; }
 
@@ -594,7 +644,7 @@
   color: var(--text-muted);
 }
 :root[data-ui="v2"] .hero-value {
-  font-size: clamp(30px, 4vw, 44px);
+  font-size: var(--g-text-hero);
   font-weight: 750;
   letter-spacing: -0.03em;
   line-height: 1.1;

@@ -1,8 +1,5 @@
-import { Link } from 'react-router-dom'
-import { useTheme } from '../../lib/useTheme'
 import { useUiMode } from '../../lib/uiMode'
-import ThemePicker from '../../components/ThemePicker'
-import { ArrowLeftIcon } from '../../components/Icon'
+import { GlassPageHeader } from '../../components/shell/GlassPageHeader'
 import { Ui2ProfilePage } from '../../ui2/profile/Ui2ProfilePage'
 import { useProfileForms, type FormMessage } from './useProfileForms'
 
@@ -15,8 +12,7 @@ export default function ProfilePage() {
 }
 
 function ClassicProfilePage() {
-  const { user, profile, password, security } = useProfileForms()
-  const { theme, set: setTheme } = useTheme({ premium: user ? user.premium : undefined })
+  const { profile, password, security } = useProfileForms()
   const { name, setName, username, setUsername, password: profilePassword, setPassword: setProfilePassword,
     msg: profileMsg, saving: savingProfile, save: saveProfile } = profile
   const { current: currentPw, setCurrent: setCurrentPw, next: newPw, setNext: setNewPw, confirm: newPwConfirm,
@@ -50,15 +46,7 @@ function ClassicProfilePage() {
 
   return (
     <div className="page-art page-art-profile" style={{ minHeight: '100dvh' }}>
-      <header className="nav-glass page-nav">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <Link to="/" className="btn-icon" aria-label="Back to dashboard" title="Back to dashboard">
-            <ArrowLeftIcon size={14} />
-          </Link>
-          <h1 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>Account settings</h1>
-        </div>
-        <ThemePicker variant="inline" theme={theme} premium={user?.premium} onSelect={setTheme} />
-      </header>
+      <GlassPageHeader title="Account settings" />
 
       <main className="page-main" style={{ maxWidth: 1200, margin: '0 auto' }}>
       <section style={card}>
