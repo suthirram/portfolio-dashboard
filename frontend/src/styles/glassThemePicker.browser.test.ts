@@ -44,4 +44,18 @@ describe.skipIf(!browser)('glass theme picker in a real browser', () => {
   it.each([861, 1280])('%ipx: the sidebar shows and the header copy hides', async width => {
     expect(await visibleAt(width)).toEqual({ sidebar: true, header: false })
   })
+
+  it('shows the phone trigger as a round icon button, without the theme name', async () => {
+    const page = await browser!.newPage({ viewport: { width: 390, height: 800 } })
+    await page.goto(`${baseUrl}/src/test/browser/glassTheme.fixture.html`)
+    const trigger = page.locator('#header-picker > button')
+    await trigger.waitFor()
+    const shape = await trigger.evaluate(button => {
+      const box = button.getBoundingClientRect()
+      const name = button.querySelector('.theme-picker-name')!
+      return { width: Math.round(box.width), height: Math.round(box.height), nameShown: getComputedStyle(name).display !== 'none' }
+    })
+    await page.close()
+    expect(shape).toEqual({ width: 36, height: 36, nameShown: false })
+  })
 })
