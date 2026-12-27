@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-view="after">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PD-066 — Glass type scale and Overview rebuild</title>
+<style>
+  /* Mockup only: colours approximate the glass theme tokens (styles/glass.css after #514).
+     The type and spacing values are the exact PD-066 scale (DD-022 §2). */
+  :root {
+    --g-text-hero: clamp(30px, 4vw, 44px);
+    --g-text-title: 1.6875rem;
+    --g-text-figure: 1.375rem;
+    --g-text-strong: 0.9375rem;
+    --g-text-body: 0.8125rem;
+    --g-text-small: 0.75rem;
+    --g-text-label: 0.6875rem;
+    --g-space-panel: 18px;
+    --g-space-section: 16px;
+    --g-space-row: 8px;
+    --g-space-tight: 4px;
+    font-family: Roboto, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  [data-theme="light"] {
+    --bg: #e7ebf7; --mesh-a: rgba(99,102,241,.30); --mesh-b: rgba(14,165,233,.28); --mesh-c: rgba(236,72,153,.18);
+    --card: rgba(255,255,255,.52); --glass: rgba(255,255,255,.62); --border: rgba(15,23,42,.10);
+    --text: #0f172a; --text-2: #475569; --muted: #64748b; --blue: #2563eb; --green: #059669; --red: #dc2626;
+    --rim: inset 0 1px 0 rgba(255,255,255,.9); --shadow: 0 10px 30px -12px rgba(37,99,235,.25);
+  }
+  [data-theme="dark"] {
+    --bg: #0a0c16; --mesh-a: rgba(99,102,241,.32); --mesh-b: rgba(14,165,233,.20); --mesh-c: rgba(236,72,153,.16);
+    --card: rgba(255,255,255,.045); --glass: rgba(18,22,38,.62); --border: rgba(255,255,255,.09);
+    --text: #e8ecf8; --text-2: #b4bcd6; --muted: #7d87a6; --blue: #7aa2ff; --green: #34d399; --red: #f87171;
+    --rim: inset 0 1px 0 rgba(255,255,255,.13); --shadow: 0 14px 40px -16px rgba(0,0,0,.7);
+  }
+  [data-theme="cyber"] {
+    --bg: #06010f; --mesh-a: rgba(217,70,239,.30); --mesh-b: rgba(34,211,238,.22); --mesh-c: rgba(250,204,21,.10);
+    --card: rgba(20,8,40,.55); --glass: rgba(16,6,34,.66); --border: rgba(34,211,238,.22);
+    --text: #f1e9ff; --text-2: #c9b8ef; --muted: #8f7bb8; --blue: #22d3ee; --green: #4ade80; --red: #fb7185;
+    --rim: inset 0 1px 0 rgba(34,211,238,.35); --shadow: 0 14px 40px -16px rgba(217,70,239,.45);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--text); min-height: 100vh;
+    background:
+      radial-gradient(60% 50% at 10% 0%, var(--mesh-a), transparent 70%),
+      radial-gradient(50% 45% at 95% 10%, var(--mesh-b), transparent 70%),
+      radial-gradient(60% 50% at 70% 100%, var(--mesh-c), transparent 70%),
+      var(--bg);
+  }
+  .controls {
+    position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 16px; align-items: center;
+    padding: 10px 20px; background: var(--glass); border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); font-size: 13px;
+  }
+  .controls strong { font-size: 13px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 2px; }
+  .seg button {
+    border: 0; background: none; color: var(--text-2); padding: 5px 12px; border-radius: 999px; font: inherit; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--blue); color: #fff; }
+  [data-theme="cyber"] .seg button[aria-pressed="true"] { color: #0a0e1f; }
+  .controls .hint { color: var(--muted); font-size: 12px; }
+  main { max-width: 1040px; margin: 0 auto; padding: 20px; display: grid; gap: 28px; }
+  h2.section { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .glass { background: var(--card); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--rim), var(--shadow); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); }
+  .bar { display: flex; align-items: center; gap: 14px; height: 60px; padding: 0 18px; background: var(--glass); }
+  .back { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); display: grid; place-items: center; color: var(--text-2); font-size: 14px; flex-shrink: 0; }
+  .muted { color: var(--muted); }
+  .pos { color: var(--green); } .neg { color: var(--red); }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  /* ---------- Headers ---------- */
+  .page-title { margin: 0; }
+  [data-view="before"] .page-title { font-size: 17px; font-weight: 700; }
+  [data-view="after"] .bare { background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; height: auto; padding: 10px 2px 0; }
+  [data-view="after"] .bare .back { display: none; } /* hidden on desktop, as in the app */
+  [data-view="after"] .bare .page-title { font-size: var(--g-text-title); font-weight: 800; letter-spacing: -.03em; }
+  [data-view="after"] .toolbar .page-title { font-size: 1.125rem; font-weight: 700; }
+  .desc { margin: 0; }
+  [data-view="before"] .desc { font-size: 11px; color: var(--muted); padding: 14px 2px 0; }
+  [data-view="after"] .desc { font-size: var(--g-text-body); color: var(--muted); margin-top: var(--g-space-tight); }
+  [data-view="before"] .desc-after { display: none; }
+  [data-view="after"] .desc-before { display: none; }
+  .actions { margin-left: auto; display: flex; gap: 8px; }
+  .btn { border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; }
+  .btn-primary { background: linear-gradient(135deg, #3b82f6, #6366f1); color: #fff; border: 0; }
+  [data-theme="cyber"] .btn-primary { background: linear-gradient(135deg, #22d3ee, #d946ef); color: #0a0e1f; }
+
+  /* ---------- Hero + summary ---------- */
+  .hero { padding: 24px 28px; }
+  .hero-label { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .hero-value { font-size: var(--g-text-hero); font-weight: 750; letter-spacing: -.03em; line-height: 1.1; margin-top: 6px; }
+  .hero-sub { color: var(--text-2); font-size: 14px; margin-top: 2px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+  .card { flex: 1 1 174px; min-width: 180px; overflow: hidden; }
+  .card.highlight { background: linear-gradient(160deg, color-mix(in srgb, var(--blue) 14%, transparent), var(--card)); }
+  [data-view="before"] .card { padding: 16px 20px; }
+  [data-view="after"] .card { padding: var(--g-space-panel); }
+  .label { text-transform: uppercase; }
+  [data-view="before"] .label { font-size: 11px; font-weight: 500; letter-spacing: .06em; color: var(--text-2); margin-bottom: 8px; }
+  [data-view="after"] .label { font-size: var(--g-text-label); font-weight: 600; letter-spacing: .06em; color: var(--text-2); margin-bottom: var(--g-space-row); }
+  .figure { font-weight: 700; font-variant-numeric: tabular-nums; }
+  [data-view="before"] .figure { font-size: 22px; }
+  [data-view="before"] .figure.accent { font-size: 28px; color: var(--blue); }
+  [data-view="after"] .figure { font-size: var(--g-text-figure); line-height: 1.2; }
+  [data-view="after"] .figure.accent { color: var(--blue); }
+  .sub { font-variant-numeric: tabular-nums; color: var(--muted); }
+  [data-view="before"] .sub { font-size: 12px; margin-top: 4px; }
+  [data-view="after"] .sub { font-size: var(--g-text-small); margin-top: var(--g-space-tight); }
+  .row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 8px; row-gap: 2px;
+    padding: 5px 10px; margin-top: 6px; border-radius: 8px; font-variant-numeric: tabular-nums;
+  }
+  .row.up { background: rgba(34,197,94,.10); } .row.down { background: rgba(239,68,68,.10); }
+  .row .tag { font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .row .val { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; font-weight: 700; white-space: nowrap; }
+  [data-view="before"] .row .val { font-size: 15px; }
+  [data-view="after"] .row .val { font-size: var(--g-text-strong); }
+  .row .val small { font-size: 11px; font-weight: 600; opacity: .85; }
+  .note { color: var(--muted); }
+  [data-view="before"] .note { font-size: 11px; margin-top: 8px; }
+  [data-view="after"] .note { font-size: var(--g-text-label); margin-top: var(--g-space-row); }
+
+  /* ---------- Scale specimen ---------- */
+  .spec { width: 100%; border-collapse: collapse; }
+  .spec td { padding: 10px 14px; border-top: 1px solid var(--border); vertical-align: baseline; }
+  .spec tr:first-child td { border-top: 0; }
+  .spec code { font-size: 12px; color: var(--text-2); }
+  .spec .use { font-size: 12px; color: var(--muted); }
+  .spacing { display: flex; gap: 18px; flex-wrap: wrap; padding: 14px; align-items: flex-end; }
+  .spacing div { text-align: center; font-size: 11px; color: var(--muted); }
+  .spacing span { display: block; background: var(--blue); opacity: .7; border-radius: 3px; height: 14px; margin: 0 auto 6px; }
+
+  .callout { font-size: 13px; color: var(--text-2); line-height: 1.55; padding: 14px 18px; }
+  .callout b { color: var(--text); }
+  [data-view="before"] .after-only { display: none; }
+  [data-view="after"] .before-only { display: none; }
+</style>
+</head>
+<body>
+<div class="controls" role="toolbar" aria-label="Mockup controls">
+  <strong>PD-066 mockup</strong>
+  <span class="seg" aria-label="Theme">
+    <button type="button" data-set="theme" data-value="light" aria-pressed="true">Light</button>
+    <button type="button" data-set="theme" data-value="dark" aria-pressed="false">Dark</button>
+    <button type="button" data-set="theme" data-value="cyber" aria-pressed="false">Cyber</button>
+  </span>
+  <span class="seg" aria-label="Version">
+    <button type="button" data-set="view" data-value="before" aria-pressed="false">Before</button>
+    <button type="button" data-set="view" data-value="after" aria-pressed="true">After</button>
+  </span>
+  <span class="hint">Figures are the demo portfolio's. Narrow the window to see rows wrap.</span>
+</div>
+
+<main>
+  <section>
+    <h2 class="section">1 · Title-only page header (Watchlist, History, Dividends, Transactions, Account, History chart)</h2>
+    <header class="glass bar bare-target">
+      <span class="back" aria-hidden="true">←</span>
+      <div>
+        <h1 class="page-title">Watchlist</h1>
+        <p class="desc desc-after">Symbols you follow, with live prices, ranges and P/E. Held ones show your position too.</p>
+      </div>
+    </header>
+    <p class="desc desc-before">Symbols you follow, with live prices, ranges and P/E. Held ones show your position too.</p>
+    <p class="callout before-only">Before: a 60 px glass bar holding only a 17 px title (the back link and theme picker are hidden on desktop).</p>
+    <p class="callout after-only">After: <b>bare</b>. No bar; a 27 px / 800 title with the page's description under it. At ≤ 860 px the 36 px theme icon still sits on the right.</p>
+  </section>
+
+  <section>
+    <h2 class="section">2 · Header with actions (Overview, Gold) keeps its toolbar</h2>
+    <header class="glass bar toolbar">
+      <h1 class="page-title">Gold</h1>
+      <div class="actions"><button class="btn btn-primary" type="button">+ Add purchase</button></div>
+    </header>
+  </section>
+
+  <section>
+    <h2 class="section">3 · Overview: hero and summary cards</h2>
+    <div class="glass hero">
+      <div class="hero-label">Current value</div>
+      <div class="hero-value tabular">₹4,39,489.89</div>
+      <div class="hero-sub tabular">€4,420.69</div>
+    </div>
+    <div class="cards">
+      <div class="glass card highlight">
+        <div class="label">Total invested</div>
+        <div class="figure">₹2,38,669.70</div>
+        <div class="sub">€2,400.71</div>
+      </div>
+      <div class="glass card highlight">
+        <div class="label">Current value</div>
+        <div class="figure accent">₹4,39,489.89</div>
+        <div class="sub">€4,420.69</div>
+      </div>
+      <div class="glass card">
+        <div class="label">Change vs prev close</div>
+        <div class="row up"><span class="muted">₹ INR</span><span class="val pos">▲ ₹0.00<small>+0.00%</small></span></div>
+        <div class="row up"><span class="muted">€ EUR</span><span class="val pos">▲ €0.00<small>+0.00%</small></span></div>
+        <div class="note">vs 24-12-2026 close</div>
+      </div>
+      <div class="glass card">
+        <div class="label">Profit &amp; loss</div>
+        <div class="row up"><span class="tag">Unrealised</span><span class="val pos">₹2,00,820.19<small>€2,019.99</small></span></div>
+        <div class="row up"><span class="tag">Realised</span><span class="val pos">₹1,200.00<small>€12.07</small></span></div>
+      </div>
+      <div class="glass card">
+        <div class="label">Total P&amp;L</div>
+        <div class="figure pos">₹2,02,020.19</div>
+        <div class="sub">€2,032.06</div>
+      </div>
+    </div>
+    <p class="callout before-only">Before: the accent card is 28 px, so “Current value” competes with the hero above it; padding 16×20; sizes set inline per element.</p>
+    <p class="callout after-only">After: one step per level, <b>hero 44 → figure 22 → row amount 15 → label 11</b>. The accent card is blue, not bigger. Panel padding 18. Every size comes from a <code>--g-text-*</code> token through a class.</p>
+  </section>
+
+  <section>
+    <h2 class="section">4 · The scale (DD-022 §2)</h2>
+    <div class="glass">
+      <table class="spec">
+        <tr><td style="font-size:var(--g-text-hero);font-weight:750;letter-spacing:-.03em">₹4,39,489</td><td><code>--g-text-hero</code> 30–44 px · 750</td><td class="use">the one key figure</td></tr>
+        <tr><td style="font-size:var(--g-text-title);font-weight:800;letter-spacing:-.03em">Watchlist</td><td><code>--g-text-title</code> 27 px · 800</td><td class="use">page title (bare header)</td></tr>
+        <tr><td style="font-size:var(--g-text-figure);font-weight:700">₹2,38,669.70</td><td><code>--g-text-figure</code> 22 px · 700</td><td class="use">summary card figure</td></tr>
+        <tr><td style="font-size:var(--g-text-strong);font-weight:700">Indian Rupee · ₹2,00,820.19</td><td><code>--g-text-strong</code> 15 px · 700</td><td class="use">section heading, row amount</td></tr>
+        <tr><td style="font-size:var(--g-text-body)">Tata Consultancy Services</td><td><code>--g-text-body</code> 13 px · 400/500</td><td class="use">table body, descriptions</td></tr>
+        <tr><td style="font-size:var(--g-text-small);font-weight:600" class="muted">€2,400.71</td><td><code>--g-text-small</code> 12 px</td><td class="use">secondary amount, notes</td></tr>
+        <tr><td style="font-size:var(--g-text-label);font-weight:600;letter-spacing:.06em;text-transform:uppercase" class="muted">Total invested</td><td><code>--g-text-label</code> 11 px · 600 caps</td><td class="use">labels, units, table heads</td></tr>
+      </table>
+      <div class="spacing" aria-label="Spacing scale">
+        <div><span style="width:18px"></span>panel 18</div>
+        <div><span style="width:16px"></span>section 16</div>
+        <div><span style="width:8px"></span>row 8</div>
+        <div><span style="width:4px"></span>tight 4</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  // Theme and Before/After switches: each sets one data attribute on <html>.
+  const root = document.documentElement
+  const toolbar = document.querySelector('.controls')
+  const header = document.querySelector('.bare-target')
+  function syncHeader() { header.classList.toggle('bare', root.dataset.view === 'after') }
+  toolbar.addEventListener('click', event => {
+    const button = event.target.closest('button[data-set]')
+    if (!button) return
+    root.dataset[button.dataset.set] = button.dataset.value
+    for (const sibling of button.parentElement.querySelectorAll('button')) {
+      sibling.setAttribute('aria-pressed', String(sibling === button))
+    }
+    syncHeader()
+  })
+  syncHeader()
+</script>
+</body>
+</html>
