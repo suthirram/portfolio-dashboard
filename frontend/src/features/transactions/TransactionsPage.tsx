@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Link } from 'react-router-dom'
 import type { Holding, TransactionType, TransactionWithHolding } from '../../types'
 import { useUiMode } from '../../lib/uiMode'
 import { Ui2TransactionsPage } from '../../ui2/transactions/Ui2TransactionsPage'
@@ -11,8 +10,7 @@ import TradeImportModal from './TradeImportModal'
 import TransactionsModal, { TYPE_LABEL } from '../holdings/TransactionsModal'
 import { useAuthOptional } from '../auth/AuthContext'
 import { useTheme } from '../../lib/useTheme'
-import ThemePicker from '../../components/ThemePicker'
-import { ArrowLeftIcon } from '../../components/Icon'
+import { GlassPageHeader } from '../../components/shell/GlassPageHeader'
 import { Pager } from '../../components/Pager'
 import { usePagination } from '../../lib/usePagination'
 import { formatMoney } from '../../lib/currency'
@@ -56,7 +54,7 @@ export default function TransactionsPage({ actAsUserId, actAsLabel }: Props) {
 
 function ClassicTransactionsPage({ actAsUserId, actAsLabel }: Props) {
   const auth = useAuthOptional()
-  const { theme, set: setTheme } = useTheme({ premium: auth?.user ? auth.user.premium : undefined })
+  const { theme } = useTheme({ premium: auth?.user ? auth.user.premium : undefined })
   const { transactions, holdings, loading, error, refresh } = useAllTransactions(actAsUserId)
 
   const [filters, setFilters] = useState<Filters>(emptyFilters())
@@ -105,30 +103,11 @@ function ClassicTransactionsPage({ actAsUserId, actAsLabel }: Props) {
 
   return (
     <div className="page-art page-art-history" style={{ minHeight: '100dvh' }}>
-      <header className="nav-glass page-nav">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <Link to={actAsUserId ? `/admin/users/${actAsUserId}` : '/'} className="btn-icon"
-            aria-label="Back to dashboard" title="Back to dashboard">
-            <ArrowLeftIcon size={14} />
-          </Link>
-          <h1 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>All transactions</h1>
-          {actAsLabel && (
-            <span className="pill" style={{
-              background: 'var(--blue-dim)', color: 'var(--blue)',
-              border: '1px solid var(--blue)', padding: '3px 8px',
-              borderRadius: 'var(--radius-sm)', fontSize: 11,
-            }}>{actAsLabel}</span>
-          )}
-        </div>
-        <ThemePicker variant="inline" theme={theme} premium={auth?.user?.premium} onSelect={setTheme} />
-      </header>
+      <GlassPageHeader title="All transactions" backTo={actAsUserId ? `/admin/users/${actAsUserId}` : '/'}
+        badge={actAsLabel}
+        description="Every ledger event across all holdings, newest first. Positions are derived from this ledger (average cost), so editing happens in the owning holding." />
 
       <main className="page-main" style={{ width: '100%', maxWidth: 1600, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: 0 }}>
-          Every ledger event across all holdings, newest first. Positions are derived
-          from this ledger (average cost), so editing happens in the owning holding.
-        </p>
-
         {/* Filters */}
         <section className="page-toolbar" style={{
           background: 'var(--bg-secondary)', border: '1px solid var(--border)',

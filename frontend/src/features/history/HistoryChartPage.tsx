@@ -4,8 +4,7 @@ import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip } from 
 import { api, type HistoryRow } from '../../lib/api/client'
 import { useTheme } from '../../lib/useTheme'
 import { formatDate, todayIST } from '../../lib/formDates'
-import ThemePicker from '../../components/ThemePicker'
-import { ArrowLeftIcon } from '../../components/Icon'
+import { GlassPageHeader } from '../../components/shell/GlassPageHeader'
 import { useAuthOptional } from '../auth/AuthContext'
 import { useUiMode } from '../../lib/uiMode'
 import { Ui2PageIntro } from '../../ui2/shell/Ui2PageIntro'
@@ -131,7 +130,7 @@ function ChartTooltip({ active, payload, sym, show }: TooltipProps) {
 
 export default function HistoryChartPage() {
   const auth = useAuthOptional()
-  const { theme, set: setTheme } = useTheme({ premium: auth?.user ? auth.user.premium : undefined })
+  const { theme } = useTheme({ premium: auth?.user ? auth.user.premium : undefined })
   const params = useParams<{ region: string }>()
   const isGold = params.region === 'gold'
   const region: RegionKey = isRegionKey(params.region) ? params.region : 'INR'
@@ -288,23 +287,11 @@ export default function HistoryChartPage() {
             actions={<Link to="/history" className="ui2-btn">‹ Back to History</Link>} />
         )
         : (
-          <header className="nav-glass page-nav">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <Link to="/history" className="btn-icon" aria-label="Back to historical data" title="Back to historical data">
-                <ArrowLeftIcon size={14} />
-              </Link>
-              <h1 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>
-                {label} — Invested vs Current
-              </h1>
-            </div>
-            <ThemePicker variant="inline" theme={theme} premium={auth?.user?.premium} onSelect={setTheme} />
-          </header>
+          <GlassPageHeader title={`${label} — Invested vs Current`} description={datasetNote}
+            backTo="/history" backLabel="Back to historical data" />
         )}
 
       <main className={ui2 ? undefined : 'page-main'} style={ui2 ? undefined : { maxWidth: 1400, margin: '0 auto' }}>
-        {!ui2 && (
-          <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginTop: 0 }}>{datasetNote}</p>
-        )}
 
         {error && <div className={ui2 ? 'u2h-alert' : 'alert-danger'}>Error: {error}</div>}
         {loading && <div style={{ color: 'var(--text-secondary)' }}>Loading full history…</div>}

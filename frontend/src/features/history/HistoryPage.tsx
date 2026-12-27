@@ -5,13 +5,12 @@
 // was historically exported from this module is re-exported below so
 // existing imports (tests, HistoryChartPage) keep working unchanged.
 import { useMemo } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import {
   ComposedChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceLine,
 } from 'recharts'
 import { useTheme, type ThemeName } from '../../lib/useTheme'
-import ThemePicker from '../../components/ThemePicker'
-import { ArrowLeftIcon } from '../../components/Icon'
+import { GlassPageHeader } from '../../components/shell/GlassPageHeader'
 import { useAuthOptional } from '../auth/AuthContext'
 import { useUiMode } from '../../lib/uiMode'
 import { Ui2History } from '../../ui2/history/Ui2History'
@@ -51,7 +50,7 @@ export {
 
 export default function HistoryPage() {
   const auth = useAuthOptional()
-  const { theme, set: setTheme } = useTheme({ premium: auth?.user ? auth.user.premium : undefined })
+  const { theme } = useTheme({ premium: auth?.user ? auth.user.premium : undefined })
   const canForceDelete = auth?.user?.role === 'superadmin'
   const uiMode = useUiMode()
   const history = useHistoryMonth()
@@ -71,15 +70,7 @@ export default function HistoryPage() {
 
   return (
     <div className="page-art page-art-history" style={{ minHeight: '100dvh' }}>
-      <header className="nav-glass page-nav">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <Link to="/" className="btn-icon" aria-label="Back to dashboard" title="Back to dashboard">
-            <ArrowLeftIcon size={14} />
-          </Link>
-          <h1 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>Historical data</h1>
-        </div>
-        <ThemePicker variant="inline" theme={theme} premium={auth?.user?.premium} onSelect={setTheme} />
-      </header>
+      <GlassPageHeader title="Historical data" />
 
       <main className="page-main" style={{ width: '100%', maxWidth: '1800px', margin: '0 auto' }}>
         <section className="page-toolbar" style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 24, flexWrap: 'wrap' }}>
