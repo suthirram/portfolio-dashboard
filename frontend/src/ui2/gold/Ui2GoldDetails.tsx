@@ -62,7 +62,7 @@ export function Ui2GoldDetails({ txn, onClose, onEdit, onDeleted }: {
         ))}
       </div>
       <div className="asset-modal-actions">
-        <button type="button" className="ui2-btn asset-danger" onClick={() => setConfirming(true)}>Delete purchase</button>
+        <button type="button" className="ui2-btn ui2-btn-quiet-danger" onClick={() => setConfirming(true)}>Delete purchase</button>
         <button type="button" className="ui2-btn ui2-btn-primary" onClick={onEdit}>Edit purchase</button>
       </div>
     </Ui2Dialog>

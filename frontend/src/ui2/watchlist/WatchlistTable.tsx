@@ -41,7 +41,7 @@ export function WatchlistTable({ items, onRemove, busySymbol }: {
                   <div className="u2-holding">
                     <StockIcon symbol={item.symbol} />
                     <div>
-                      <strong>{item.name || item.symbol}</strong>
+                      <strong className="wl-name" title={item.name || item.symbol}>{item.name || item.symbol}</strong>
                       <small>{item.symbol}</small>
                     </div>
                   </div>
@@ -66,7 +66,7 @@ export function WatchlistTable({ items, onRemove, busySymbol }: {
                 <td className="u2-center">
                   <button
                     type="button"
-                    className="ui2-btn ui2-btn-danger"
+                    className="ui2-btn ui2-btn-quiet-danger"
                     aria-label={`Remove ${item.symbol}`}
                     disabled={busySymbol === item.symbol}
                     onClick={() => onRemove(item.symbol)}

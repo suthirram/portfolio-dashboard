@@ -52,7 +52,7 @@ export function Ui2HoldingLedger({ holding, onClose, onChanged, userId }: Ledger
               if (await remove(editingId)) { resetForm(); setEditor(false) }
             }}>Confirm delete</button>
           </>
-        : <button type="button" className="ui2-btn ui2-btn-danger" disabled={saving} onClick={() => setConfirm(editingId)}>Delete event</button>)}
+        : <button type="button" className="ui2-btn ui2-btn-quiet-danger" disabled={saving} onClick={() => setConfirm(editingId)}>Delete event</button>)}
       <button className="ui2-btn ui2-btn-primary" disabled={saving}>Save event</button>
     </div>
   </form>
@@ -89,7 +89,7 @@ export function Ui2HoldingLedger({ holding, onClose, onChanged, userId }: Ledger
                       if (await remove(transaction.id!)) setConfirm(null)
                     }}>Delete</button>
                   </>
-                : <button className="ui2-btn ui2-btn-sm ui2-btn-danger" onClick={() => setConfirm(transaction.id!)}
+                : <button className="ui2-btn ui2-btn-sm ui2-btn-quiet-danger" onClick={() => setConfirm(transaction.id!)}
                     aria-label={`Delete ${(TYPE_LABEL[transaction.type || ''] || transaction.type)} on ${transaction.date ? formatDate(transaction.date) : 'unknown date'}`}>Delete</button>
             ) : (
               <button className="ui2-btn ui2-btn-sm" onClick={() => { startEdit(transaction); setEditor(true) }}

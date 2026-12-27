@@ -211,7 +211,7 @@ export function Ui2DividendsPage({ actAsUserId, actAsLabel }: { actAsUserId?: st
                           </button>{' '}
                           <button
                             type="button"
-                            className="ui2-btn asset-danger"
+                            className="ui2-btn ui2-btn-quiet-danger"
                             aria-label={`Delete dividend of ${formatDayMonthYearName(row.date)}`}
                             onClick={() => setDeleting(row)}
                           >
@@ -306,7 +306,7 @@ export function Ui2DividendsPage({ actAsUserId, actAsLabel }: { actAsUserId?: st
         {view.summary.count > 0 && (
           <div className="asset-footer">
             <span>All recorded payments · {currency}</span>
-            <button type="button" className="ui2-btn asset-danger" onClick={() => setDeletingAll(true)}>
+            <button type="button" className="ui2-btn ui2-btn-quiet-danger" onClick={() => setDeletingAll(true)}>
               Delete all {currency}
             </button>
           </div>

@@ -183,6 +183,23 @@
 }
 :root[data-ui="v2"] .btn:active { transform: translateY(0) scale(0.98); }
 
+/* The glass .btn surface above (and its :hover) outranks the plain .btn-primary and
+   .btn-danger* fills, which left a solid button card-coloured under a white label.
+   Restore each fill at the same specificity, after it, for rest and hover. */
+:root[data-ui="v2"] .btn-primary,
+:root[data-ui="v2"] .btn-primary:hover {
+  background: var(--gradient-brand);
+  border-color: transparent;
+}
+:root[data-ui="v2"] .btn-danger-solid,
+:root[data-ui="v2"] .btn-danger-solid:hover {
+  background: var(--red);
+  border-color: var(--red);
+}
+:root[data-ui="v2"] .btn-danger,
+:root[data-ui="v2"] .btn-danger:hover {
+  background: var(--red-dim);
+}
 :root[data-ui="v2"] .btn-primary {
   border-radius: 999px;
   box-shadow: 0 8px 24px -8px rgba(91, 147, 255, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.25);

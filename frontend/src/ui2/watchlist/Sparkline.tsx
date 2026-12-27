@@ -1,7 +1,7 @@
 import { sparklinePoints } from './watchlistFormat'
 import { useInView, useSymbolHistory } from './useSymbolHistory'
 
-const WIDTH = 96
+const WIDTH = 80
 const HEIGHT = 28
 
 // Sparkline draws a watched symbol's stored closes as a small line. It loads

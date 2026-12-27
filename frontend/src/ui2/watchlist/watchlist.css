@@ -37,7 +37,16 @@
 :root[data-ui="ui2"] .wl-scroll { overflow-x: auto; position: relative; }
 :root[data-ui="ui2"] .wl-table { width: 100%; }
 :root[data-ui="ui2"] .wl-table td { white-space: nowrap; }
-:root[data-ui="ui2"] .wl-table td.u2-left { white-space: normal; }
+:root[data-ui="ui2"] .wl-table td.u2-left { white-space: normal; min-width: 150px; max-width: 200px; }
+/* Twelve columns: tighter side padding keeps them inside a 1280 px window. */
+:root[data-ui="ui2"] .wl-table :is(th, td) { padding-inline: 8px; }
+/* A long company name takes at most two lines, so rows keep an even height. */
+:root[data-ui="ui2"] .wl-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 :root[data-ui="ui2"] .wl-table td small { display: block; opacity: 0.7; font-size: 10px; }
 :root[data-ui="ui2"] .wl-msg { margin: 8px 0 0; font-size: 12px; }
 :root[data-ui="ui2"] .wl-msg-ok { color: var(--u2-green); }
