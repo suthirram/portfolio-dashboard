@@ -6,9 +6,11 @@ import { Sparkline } from '../../ui2/watchlist/Sparkline'
 import { signColor, watchlistCells } from '../../ui2/watchlist/watchlistFormat'
 
 const TH: CSSProperties = {
-  padding: '9px 11px', textAlign: 'right', fontWeight: 500, fontSize: 10,
+  padding: '9px 6px', textAlign: 'right', fontWeight: 500, fontSize: 10,
   color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em',
-  whiteSpace: 'nowrap', borderBottom: '1px solid var(--border)',
+  // Multi-word headers (Since added, 52-week range) may take two lines, so the
+  // header never makes a column wider than its figures at 1280px.
+  whiteSpace: 'normal', lineHeight: 1.3, verticalAlign: 'bottom', borderBottom: '1px solid var(--border)',
 }
 const NOTE: CSSProperties = { display: 'block', fontSize: 10, color: 'var(--text-muted)' }
 
@@ -17,7 +19,7 @@ const Th = ({ children, left }: { children?: ReactNode; left?: boolean }) => (
 )
 
 const Td = ({ children, color, left }: { children?: ReactNode; color?: string; left?: boolean }) => (
-  <td className="mono" style={{ padding: '9px 8px', textAlign: left ? 'left' : 'right', whiteSpace: 'nowrap', color }}>{children}</td>
+  <td className="mono" style={{ padding: '9px 6px', textAlign: left ? 'left' : 'right', whiteSpace: 'nowrap', color }}>{children}</td>
 )
 
 // The glass watchlist table: one row per watched symbol, the same figures as
@@ -55,7 +57,7 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <StockIcon symbol={item.symbol} />
                     <div>
-                      <strong title={item.name || item.symbol} style={{ fontSize: 12, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', maxWidth: 200 }}>{item.name || item.symbol}</strong>
+                      <strong title={item.name || item.symbol} style={{ fontSize: 12, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', maxWidth: 160, whiteSpace: 'normal' }}>{item.name || item.symbol}</strong>
                       <small style={NOTE}>{item.symbol}</small>
                     </div>
                   </div>

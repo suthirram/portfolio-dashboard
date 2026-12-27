@@ -23,22 +23,30 @@ interface ChangeRow {
     pct: number | null
 }
 
+// metricRow is the tinted label-and-amount row every summary card stacks. It
+// wraps rather than overlapping: in a narrow card (five across at 1280px) a
+// six-digit amount drops below its label, pushed right by the amount's
+// `marginLeft: 'auto'`, instead of running under it.
+const metricRow = (background?: string): React.CSSProperties => ({
+    display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+    columnGap: 8, rowGap: 2,
+    padding: '5px 10px', marginTop: 6, borderRadius: 'var(--radius-sm)',
+    background, fontVariantNumeric: 'tabular-nums', minWidth: 0,
+})
+
 // ChangeLine renders one currency as a full-width tinted row: a currency
 // badge on the left, the ▲/▼ native delta and a percent chip on the right.
 // The tint (green/red) makes gainers/losers scannable at a glance.
 function ChangeLine({row}: { row: ChangeRow }) {
     if (row.value === null) {
         return (
-            <div style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-                padding: '5px 10px', marginTop: 6, borderRadius: 'var(--radius-sm)', minWidth: 0,
-            }}>
+            <div style={metricRow()}>
                 <span style={{display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0}}>
                     <span style={{fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)'}}>{row.symbol}</span>
                     <span style={{fontSize: 14, fontWeight: 600, letterSpacing: '0.04em', color: 'var(--text-muted)'}}>{row.name}</span>
                 </span>
                 <span title="A holding has no previous close yet"
-                      style={{fontSize: 15, fontWeight: 700, color: 'var(--text-muted)'}}>—<span className="sr-only">: a holding has no previous close yet</span></span>
+                      style={{fontSize: 15, fontWeight: 700, color: 'var(--text-muted)', marginLeft: 'auto'}}>—<span className="sr-only">: a holding has no previous close yet</span></span>
             </div>
         )
     }
@@ -47,12 +55,7 @@ function ChangeLine({row}: { row: ChangeRow }) {
     const arrow = up ? '▲' : '▼'
     const pct = row.pct == null ? '—' : `${up ? '+' : '-'}${Math.abs(row.pct).toFixed(2)}%`
     return (
-        <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-            padding: '5px 10px', marginTop: 6, borderRadius: 'var(--radius-sm)',
-            background: up ? 'rgba(34,197,94,0.10)' : 'rgba(239,68,68,0.10)',
-            fontVariantNumeric: 'tabular-nums', minWidth: 0,
-        }}>
+        <div style={metricRow(up ? 'rgba(34,197,94,0.10)' : 'rgba(239,68,68,0.10)')}>
       <span style={{display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0}}>
         <span style={{fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)'}}>{row.symbol}</span>
         <span style={{
@@ -67,7 +70,7 @@ function ChangeLine({row}: { row: ChangeRow }) {
                 flexDirection: 'column',
                 alignItems: 'flex-end',
                 lineHeight: 1.25,
-                minWidth: 0
+                marginLeft: 'auto'
             }}>
         <span style={{fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap'}}>{arrow} {fmt(row.value, row.symbol)}</span>
         <span style={{fontSize: 11, fontWeight: 600, opacity: 0.85, whiteSpace: 'nowrap'}}>{pct}</span>
@@ -141,12 +144,7 @@ function BreakdownLine({row}: { row: BreakdownRow }) {
     const cls = row.signed == null || row.signed === 0 ? '' : row.signed > 0 ? 'pos' : 'neg'
     const sign = row.signed != null && row.signed < 0 ? '-' : ''
     return (
-        <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-            padding: '5px 10px', marginTop: 6, borderRadius: 'var(--radius-sm)',
-            background: cls === 'pos' ? 'rgba(34,197,94,0.10)' : cls === 'neg' ? 'rgba(239,68,68,0.10)' : (row.bg ?? 'var(--bg-card)'),
-            fontVariantNumeric: 'tabular-nums', minWidth: 0,
-        }}>
+        <div style={metricRow(cls === 'pos' ? 'rgba(34,197,94,0.10)' : cls === 'neg' ? 'rgba(239,68,68,0.10)' : (row.bg ?? 'var(--bg-card)'))}>
       <span style={{display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0}}>
         <span style={{fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)'}}>{row.symbol}</span>
           {row.icon
@@ -159,7 +157,7 @@ function BreakdownLine({row}: { row: BreakdownRow }) {
               }}>{row.name}</span>
           }
       </span>
-            <span className={cls} style={{fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap'}}>{sign}{val}</span>
+            <span className={cls} style={{fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap', marginLeft: 'auto'}}>{sign}{val}</span>
         </div>
     )
 }
@@ -246,12 +244,7 @@ function PnLRow({label, inr, eur}: { label: string; inr: number; eur: number }) 
     const cls = up ? 'pos' : 'neg'
     const sign = inr < 0 ? '-' : ''
     return (
-        <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-            padding: '5px 10px', marginTop: 6, borderRadius: 'var(--radius-sm)',
-            background: up ? 'rgba(34,197,94,0.10)' : 'rgba(239,68,68,0.10)',
-            fontVariantNumeric: 'tabular-nums', minWidth: 0,
-        }}>
+        <div style={metricRow(up ? 'rgba(34,197,94,0.10)' : 'rgba(239,68,68,0.10)')}>
             <span style={{
                 fontSize: 10,
                 fontWeight: 600,
@@ -265,7 +258,7 @@ function PnLRow({label, inr, eur}: { label: string; inr: number; eur: number }) 
                 flexDirection: 'column',
                 alignItems: 'flex-end',
                 lineHeight: 1.25,
-                minWidth: 0
+                marginLeft: 'auto'
             }}>
         <span style={{fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap'}}>{sign}{fmt(inr)}</span>
         <span style={{fontSize: 11, fontWeight: 600, opacity: 0.85, whiteSpace: 'nowrap'}}>{sign}{fmtEur(eur)}</span>
