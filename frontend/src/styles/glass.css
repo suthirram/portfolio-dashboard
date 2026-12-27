@@ -801,6 +801,33 @@
   font-size: 0.8125rem;
 }
 
+/* Customizable select: the browser draws the picker in the top layer, anchored
+   under the control, instead of the OS menu (which can open far from it). Kept
+   in its own rule: where ::picker() is unknown (Firefox) the rule is dropped and
+   the select stays native, while the rules below still apply. */
+:root[data-ui="v2"] .admin-select,
+:root[data-ui="v2"] .admin-select::picker(select) { appearance: base-select; }
+:root[data-ui="v2"] .admin-select::picker(select) {
+  margin-block: 6px;
+  padding: 6px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg-primary) 94%, transparent);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+}
+:root[data-ui="v2"] .admin-select { min-width: 132px; cursor: pointer; }
+:root[data-ui="v2"] .admin-select::picker-icon { color: var(--text-muted); }
+:root[data-ui="v2"] .admin-select option {
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+:root[data-ui="v2"] .admin-select option:is(:hover, :focus-visible) { background: var(--bg-card-hover); }
+:root[data-ui="v2"] .admin-select option:checked { color: var(--blue); font-weight: 600; }
+:root[data-ui="v2"] .admin-select option::checkmark { color: var(--blue); }
+
 /* An iOS-style switch: the knob slides right and the track fills when on. */
 :root[data-ui="v2"] .admin-switch {
   position: relative;

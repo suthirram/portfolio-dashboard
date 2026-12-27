@@ -177,6 +177,35 @@
   max-width: 170px;
 }
 
+/* Customizable select: the browser draws the picker in the top layer, anchored
+   under the control, instead of the OS menu (which can open far from it). Kept
+   in its own rule: where ::picker() is unknown (Firefox) the rule is dropped and
+   the select stays native, while the rules below still apply. */
+:root[data-ui="ui2"] .u2-admin-select,
+:root[data-ui="ui2"] .u2-admin-select::picker(select) { appearance: base-select; }
+:root[data-ui="ui2"] .u2-admin-select::picker(select) {
+  margin-block: 6px;
+  padding: 6px;
+  border: 1px solid var(--u2-border);
+  border-radius: 8px;
+  /* The translucent panel tint over the solid page colour: an opaque pane, so the
+     rows behind the open picker don't show through its options. */
+  background: linear-gradient(var(--u2-panel), var(--u2-panel)), var(--u2-bg);
+  color: var(--u2-text);
+  box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.35);
+}
+:root[data-ui="ui2"] .u2-admin-select { min-width: 132px; cursor: pointer; }
+:root[data-ui="ui2"] .u2-admin-select::picker-icon { color: var(--u2-muted); }
+:root[data-ui="ui2"] .u2-admin-select option {
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  cursor: pointer;
+}
+:root[data-ui="ui2"] .u2-admin-select option:is(:hover, :focus-visible) { background: var(--u2-accentsoft); }
+:root[data-ui="ui2"] .u2-admin-select option:checked { color: var(--u2-accent); font-weight: 600; }
+:root[data-ui="ui2"] .u2-admin-select option::checkmark { color: var(--u2-accent); }
+
 :root[data-ui="ui2"] .u2-admin-confirm-input {
   width: 100%;
   margin: 18px 0 0;
