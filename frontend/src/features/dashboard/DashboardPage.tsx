@@ -359,6 +359,10 @@ export default function DashboardPage({ actAsUserId, actAsLabel }: Props) {
               </div>
             )}
           </div>
+          {/* The glass shell hides the user menu above (its sidebar has the theme
+              picker), so on phones, where that sidebar folds away, this header copy
+              is the theme control. glass.css hides it whenever the sidebar shows. */}
+          {!ui2 && <ThemePicker variant="inline" theme={theme} premium={user?.premium} onSelect={setTheme} />}
       </header>
 
       <main className="dash-main page-main" style={{ maxWidth: 1600, margin: '0 auto' }}>
