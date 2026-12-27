@@ -33,6 +33,10 @@ export type TradeImportResult = Schemas['TradeImportResult']
 export type StockXirrView = Schemas['StockXirrView']
 export type StockXirrHolding = Schemas['StockXirrHolding']
 export type StockXirrCurrency = Schemas['StockXirrCurrency']
+export type WatchlistItem = Schemas['WatchlistItem']
+export type WatchlistList = Schemas['WatchlistList']
+export type WatchlistHistory = Schemas['WatchlistHistory']
+export type WatchlistHistoryPoint = Schemas['WatchlistHistoryPoint']
 
 export type Exchange = NonNullable<Holding['exchange']>
 export type HoldingType = NonNullable<Holding['type']>

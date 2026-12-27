@@ -1192,6 +1192,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/watchlist/{symbol}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Yahoo Finance ticker (e.g. TCS.NS, AAPL) */
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Daily price history of a symbol on the caller's watchlist
+         * @description Readable only for symbols the caller watches, so the shared price store cannot be browsed. Defaults to the last 365 days; at most 2 years.
+         */
+        get: operations["getWatchlistHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users/{id}/holdings": {
         parameters: {
             query?: never;
@@ -2696,6 +2719,11 @@ export interface components {
             fifty_two_week_high?: number;
             /** Format: double */
             fifty_two_week_low?: number;
+            /**
+             * Format: double
+             * @description Trailing P/E from Yahoo; absent for funds, ETFs, loss-makers or when Yahoo could not be asked
+             */
+            pe?: number;
             /** @description True when the live price lookup failed; market fields are then absent */
             price_error?: boolean;
             /**
@@ -2736,6 +2764,23 @@ export interface components {
              * @example TCS.NS
              */
             symbol: string;
+        };
+        WatchlistHistoryPoint: {
+            /**
+             * Format: date
+             * @description Exchange-local trading day
+             */
+            date: string;
+            /** Format: double */
+            close: number;
+            /** Format: double */
+            high: number;
+            /** Format: double */
+            low: number;
+        };
+        WatchlistHistory: {
+            symbol: string;
+            points: components["schemas"]["WatchlistHistoryPoint"][];
         };
         HoldingPerf: {
             script?: string;
@@ -2801,8 +2846,9 @@ export interface components {
         };
         LogoNewSymbol: {
             symbol: string;
+            /** @description Holders plus watchers, summed. A user who both holds and watches the symbol counts twice. */
             holders: number;
-            /** @description Script name most holders gave the symbol; empty when none did */
+            /** @description Script name most holders gave the symbol; else the name on the oldest watchlist entry; empty only when neither exists */
             name: string;
         };
         LogoListResponse: {
@@ -4754,6 +4800,35 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getWatchlistHistory: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Yahoo Finance ticker (e.g. TCS.NS, AAPL) */
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daily candles, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistHistory"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };

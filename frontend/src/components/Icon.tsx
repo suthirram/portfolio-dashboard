@@ -48,6 +48,13 @@ export const CoinsIcon = (props: IconProps) => (
   </Svg>
 )
 
+export const EyeIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path className="icon-muted" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+    <circle className="icon-market-up" cx="12" cy="12" r="3" />
+  </Svg>
+)
+
 export const ListIcon = (props: IconProps) => (
   <Svg {...props}>
     <path className="icon-muted" d="M5 4h14v16H5z" />

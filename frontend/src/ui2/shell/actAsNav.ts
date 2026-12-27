@@ -2,7 +2,7 @@ import { matchPath } from 'react-router-dom'
 
 // Act-as in UI_2.0 (PD-059 slice 22): while an admin views another account,
 // the portfolio pages that support act-as keep pointing at that account, and
-// the ones that do not (History, Gold: owner decision, gold stays out) say so
+// the ones that do not (History, Gold: owner decision, gold stays out; Watchlist: private to its owner) say so
 // instead of silently switching to the admin's own data.
 
 const ACT_AS_ROUTES: Record<string, (userId: string) => string> = {
@@ -11,7 +11,7 @@ const ACT_AS_ROUTES: Record<string, (userId: string) => string> = {
   '/dividends': userId => `/admin/users/${userId}/dividends`,
 }
 
-const OUTSIDE_ACT_AS = new Set(['/history', '/gold'])
+const OUTSIDE_ACT_AS = new Set(['/history', '/gold', '/watchlist'])
 
 // actAsUserIdOf is the viewed account's id when pathname is an act-as route.
 export function actAsUserIdOf(pathname: string): string | null {

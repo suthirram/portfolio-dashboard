@@ -35,8 +35,8 @@ afterEach(() => {
 
 describe('navItems', () => {
   it('offers Gold and Admin only to accounts that have them', () => {
-    expect(navItems(false, false).map(item => item.label)).toEqual(['Dashboard', 'History', 'Transactions', 'Dividends'])
-    expect(navItems(true, true).map(item => item.label)).toEqual(['Dashboard', 'History', 'Transactions', 'Dividends', 'Gold', 'Admin'])
+    expect(navItems(false, false).map(item => item.label)).toEqual(['Dashboard', 'History', 'Transactions', 'Watchlist', 'Dividends'])
+    expect(navItems(true, true).map(item => item.label)).toEqual(['Dashboard', 'History', 'Transactions', 'Watchlist', 'Dividends', 'Gold', 'Admin'])
   })
 })
 
@@ -55,6 +55,14 @@ describe('ShellLayout', () => {
     renderShell()
     expect(screen.getByRole('complementary', { name: 'Main navigation' })).toBeInTheDocument()
     expect(screen.getByTestId('where')).toHaveTextContent('/history')
+  })
+
+  it('keeps the UI_2.0-only Watchlist out of the glass navigation', () => {
+    session.user = { ...session.user, ui_revamp: true, ui_mode: 'glass' }
+    renderShell()
+    const sidebar = screen.getByRole('complementary', { name: 'Main navigation' })
+    expect(within(sidebar).queryByText('Watchlist')).toBeNull()
+    expect(within(sidebar).getByText('Transactions')).toBeInTheDocument()
   })
 
   it('wraps the page in the shell and marks the current page', () => {

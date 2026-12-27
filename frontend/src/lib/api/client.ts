@@ -21,6 +21,9 @@ import type {
   TradeImportInput,
   TradeImportPreview,
   TradeImportResult,
+  WatchlistHistory,
+  WatchlistItem,
+  WatchlistList,
 } from '../../types'
 import {
   dividendsPath,
@@ -204,6 +207,11 @@ export const api = {
   // Market.
   getMarketProfile: (symbol: string) => request<ProfileLookup>('GET', `/market/profile?symbol=${encodeURIComponent(symbol)}`),
   getMarketPrice: (symbol: string) => request<MarketPrice>('GET', `/market/price?symbol=${encodeURIComponent(symbol)}`),
+  // Watchlist (PRD-021): the caller's private list; history only for watched symbols.
+  getWatchlist:           () => request<WatchlistList>('GET', '/watchlist'),
+  addWatchlistSymbol:     (symbol: string) => request<WatchlistItem>('POST', '/watchlist', { symbol }),
+  removeWatchlistSymbol:  (symbol: string) => request<DeleteResponse>('DELETE', `/watchlist/${encodeURIComponent(symbol)}`),
+  getWatchlistHistory:    (symbol: string) => request<WatchlistHistory>('GET', `/watchlist/${encodeURIComponent(symbol)}/history`),
   getForexRate:   (from = 'INR', to = 'EUR') => request<ForexRate>('GET', `/market/forex?from=${from}&to=${to}`),
 
   // History (PR6 — plain Echo routes, not yet in OpenAPI; types inlined below).

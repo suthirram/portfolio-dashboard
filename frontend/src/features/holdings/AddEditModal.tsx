@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChangeEvent, CSSProperties, FormEvent } from 'react'
-import { api, ApiError } from '../../lib/api/client'
+import { api } from '../../lib/api/client'
 import type { Currency, Exchange, Holding, HoldingInput, HoldingType, HoldingWithPrice } from '../../types'
 import ClassificationReview from './ClassificationReview'
 import LogoField from './LogoField'
@@ -12,6 +12,7 @@ import { CheckIcon } from '../../components/Icon'
 import { DecimalInput } from '../../components/DecimalInput'
 import { parseDecimalInput, parseSeededDecimal } from '../../lib/formNumbers'
 import { currencySymbol } from '../../lib/currency'
+import { testSymbolQuote, type QuoteTest } from '../../lib/testSymbolQuote'
 
 const EXCHANGES: Exchange[] = ['NSE', 'BSE', 'NYSE', 'NASDAQ', 'OTHER']
 const TYPES: HoldingType[] = ['stock', 'etf', 'mutual_fund']
@@ -42,12 +43,6 @@ function isIndianMFOrETF(symbol: string, type: HoldingType): boolean {
     (symbol.endsWith('.BO') || symbol.endsWith('.NS'))
 }
 
-interface LivePrice {
-  price?: number
-  currency?: string
-  error?: string
-}
-
 const INPUT: CSSProperties = {
   width: '100%', minWidth: 0, background: 'var(--bg-input)', border: '1px solid var(--border)',
   borderRadius: 'var(--radius-sm)', padding: '8px 12px', color: 'var(--text-primary)',
@@ -72,7 +67,7 @@ export default function AddEditModal({ holding, onClose, onSaved, userId, ownerH
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
   const [lookupLoading, setLookupLoading] = useState(false)
-  const [livePrice, setLivePrice] = useState<LivePrice | null>(null)
+  const [livePrice, setLivePrice] = useState<QuoteTest | null>(null)
   const [savedHolding, setSavedHolding] = useState<Holding | null>(null)
   // The symbol the sector preview looks up, committed on blur or Test so
   // typing never sends a lookup per keystroke.
@@ -109,17 +104,8 @@ export default function AddEditModal({ holding, onClose, onSaved, userId, ownerH
     if (!form.symbol) return
     setPreviewSymbol(form.symbol)
     setLookupLoading(true)
-    try {
-      const data = await api.getMarketPrice(form.symbol)
-      setLivePrice(data.price != null && Number.isFinite(data.price) && data.price > 0
-        ? data : { error: 'No valid quote found for this symbol.' })
-    } catch (error) {
-      setLivePrice({ error: error instanceof ApiError
-        ? "Couldn't get a quote for this symbol. Check it (for example TCS.NS) and try again."
-        : "Couldn't reach the server. Check your connection and try again." })
-    } finally {
-      setLookupLoading(false)
-    }
+    setLivePrice(await testSymbolQuote(form.symbol))
+    setLookupLoading(false)
   }
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {

@@ -27,18 +27,18 @@ const navLabels = () =>
 describe('Ui2Shell', () => {
   it('lists the workspace pages with the mockup names and renders the page', () => {
     renderShell({ role: 'user', gold_enabled: false })
-    expect(navLabels()).toEqual(['Overview', 'History', 'Transactions', 'Dividends'])
+    expect(navLabels()).toEqual(['Overview', 'History', 'Transactions', 'Watchlist', 'Dividends'])
     expect(screen.getByTestId('where')).toHaveTextContent('/')
   })
 
   it('adds Gold for gold accounts and Administration for admins', () => {
     renderShell({ role: 'admin', gold_enabled: true })
-    expect(navLabels()).toEqual(['Overview', 'History', 'Transactions', 'Dividends', 'Gold', 'Administration'])
+    expect(navLabels()).toEqual(['Overview', 'History', 'Transactions', 'Watchlist', 'Dividends', 'Gold', 'Administration'])
   })
 
   it('gives the super admin a Branding link after Administration', () => {
     renderShell({ role: 'superadmin', gold_enabled: false }, '/admin/branding')
-    expect(navLabels()).toEqual(['Overview', 'History', 'Transactions', 'Dividends', 'Administration', 'Branding'])
+    expect(navLabels()).toEqual(['Overview', 'History', 'Transactions', 'Watchlist', 'Dividends', 'Administration', 'Branding'])
     const nav = screen.getByRole('navigation', { name: 'Main navigation' })
     expect(within(nav).getByRole('link', { name: 'Branding' })).toHaveAttribute('href', '/admin/branding')
     expect(within(nav).getByRole('link', { name: 'Branding' })).toHaveAttribute('aria-current', 'page')
@@ -71,6 +71,13 @@ describe('Ui2Shell', () => {
     fireEvent.click(history)
     expect(screen.getByTestId('where')).toHaveTextContent('/admin/users/u9')
     expect(within(nav).getByRole('button', { name: 'Gold' })).toBeInTheDocument()
+  })
+
+  it('keeps the private Watchlist out of act-as instead of showing the admin their own', () => {
+    renderShell({ role: 'admin' }, '/admin/users/u9')
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(nav).queryByRole('link', { name: 'Watchlist' })).not.toBeInTheDocument()
+    expect(within(nav).getByRole('button', { name: 'Watchlist' })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('names the current page in the breadcrumb', () => {
