@@ -18,15 +18,19 @@ export function priceCell(amount: number | null | undefined, currency: string | 
   return amount == null ? DASH : formatMoney(amount, currency)
 }
 
-// rangeCell is "low – high" in the listing currency, or a dash when either end
-// is missing.
-export function rangeCell(
+// RangeLines is a range shown on two rows, high above low, in the listing
+// currency; an end the server did not send is a dash.
+export interface RangeLines {
+  high: string
+  low: string
+}
+
+export function rangeLines(
   low: number | null | undefined,
   high: number | null | undefined,
   currency: string | null | undefined,
-): string {
-  if (low == null || high == null) return DASH
-  return `${formatMoney(low, currency)} – ${formatMoney(high, currency)}`
+): RangeLines {
+  return { high: priceCell(high, currency), low: priceCell(low, currency) }
 }
 
 // signClass colours a signed figure; null and zero stay neutral.
@@ -63,8 +67,8 @@ export interface WatchlistCells {
   priceNote: string
   listingCurrency: string
   dayChange: string
-  dayRange: string
-  fiftyTwoWeekRange: string
+  dayRange: RangeLines
+  fiftyTwoWeekRange: RangeLines
   pe: string
   sinceAdded: string
   quantity: string
@@ -80,8 +84,8 @@ export function watchlistCells(item: WatchlistItem): WatchlistCells {
     priceNote: item.price_error ? 'quote unavailable' : '',
     listingCurrency: item.price != null && item.currency ? `${item.currency} (listing)` : '',
     dayChange: formatSignedPct(item.day_change_pct),
-    dayRange: rangeCell(item.day_low, item.day_high, item.currency),
-    fiftyTwoWeekRange: rangeCell(item.fifty_two_week_low, item.fifty_two_week_high, item.currency),
+    dayRange: rangeLines(item.day_low, item.day_high, item.currency),
+    fiftyTwoWeekRange: rangeLines(item.fifty_two_week_low, item.fifty_two_week_high, item.currency),
     pe: item.pe != null ? item.pe.toFixed(1) : DASH,
     sinceAdded: formatSignedPct(item.change_since_added_pct),
     quantity: item.held && item.quantity != null ? formatQuantity(item.quantity) : DASH,

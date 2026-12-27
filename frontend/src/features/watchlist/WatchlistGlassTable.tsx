@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { WatchlistItem } from '../../types'
 import { StockIcon } from '../../components/StockIcon'
+import { RangeStack } from '../../ui2/watchlist/RangeStack'
 import { Sparkline } from '../../ui2/watchlist/Sparkline'
 import { signColor, watchlistCells } from '../../ui2/watchlist/watchlistFormat'
 
@@ -28,7 +29,7 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
 }) {
   return (
     <div className="table-scroll" style={{ overflowX: 'auto' }}>
-      <table aria-label="Watchlist" style={{ width: '100%', minWidth: 1000, borderCollapse: 'collapse', fontSize: 13 }}>
+      <table aria-label="Watchlist" style={{ width: '100%', minWidth: 0, borderCollapse: 'collapse', fontSize: 13 }}>
         <thead>
           <tr>
             <Th left>Symbol</Th>
@@ -65,8 +66,8 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
                   {cells.listingCurrency && <small style={NOTE}>{cells.listingCurrency}</small>}
                 </Td>
                 <Td color={signColor(item.day_change_pct)}>{cells.dayChange}</Td>
-                <Td>{cells.dayRange}</Td>
-                <Td>{cells.fiftyTwoWeekRange}</Td>
+                <Td><RangeStack range={cells.dayRange} /></Td>
+                <Td><RangeStack range={cells.fiftyTwoWeekRange} /></Td>
                 <Td>{cells.pe}</Td>
                 <Td color={signColor(item.change_since_added_pct)}>{cells.sinceAdded}</Td>
                 <Td><Sparkline symbol={item.symbol} /></Td>

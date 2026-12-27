@@ -1,5 +1,6 @@
 import type { WatchlistItem } from '../../types'
 import { StockIcon } from '../../components/StockIcon'
+import { RangeStack } from './RangeStack'
 import { Sparkline } from './Sparkline'
 import { signClass, watchlistCells } from './watchlistFormat'
 
@@ -51,8 +52,8 @@ export function WatchlistTable({ items, onRemove, busySymbol }: {
                   {cells.listingCurrency && <small>{cells.listingCurrency}</small>}
                 </td>
                 <td className={signClass(item.day_change_pct)}>{cells.dayChange}</td>
-                <td>{cells.dayRange}</td>
-                <td>{cells.fiftyTwoWeekRange}</td>
+                <td><RangeStack range={cells.dayRange} /></td>
+                <td><RangeStack range={cells.fiftyTwoWeekRange} /></td>
                 <td>{cells.pe}</td>
                 <td className={signClass(item.change_since_added_pct)}>{cells.sinceAdded}</td>
                 <td><Sparkline symbol={item.symbol} /></td>
