@@ -173,6 +173,8 @@ paths:
     $ref: "./watchlist/watchlist.yaml#/watchlist"
   /watchlist/{symbol}:
     $ref: "./watchlist/watchlist.yaml#/symbol"
+  /watchlist/{symbol}/history:
+    $ref: "./watchlist/watchlist.yaml#/history"
   /admin/users/{id}/holdings:
     $ref: "./admin/admin.yaml#/users_id_holdings"
   /admin/users/{id}/holdings/{holdingId}:

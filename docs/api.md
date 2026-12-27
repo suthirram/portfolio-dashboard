@@ -45,6 +45,7 @@ summary are scoped to the logged-in user.
 | GET | `/api/watchlist` | The caller's list: live price, day and 52-week range, change since added; held symbols add quantity, average cost and unrealised P&L |
 | POST | `/api/watchlist` `{symbol}` | `201` item; `409` already watched; `400` invalid or unpriceable symbol, or list full ("Remove a symbol to add another") |
 | DELETE | `/api/watchlist/{symbol}` | `204`; `404` not on the caller's list. Frees its place |
+| GET | `/api/watchlist/{symbol}/history?from&to` | Daily `{date, close, high, low}` from the shared store, oldest first (default last 365 days, at most 2 years); `404` when the symbol is not on the caller's list, `400` for a reversed or over-long range |
 
 ## Transactions (per-holding ledger)
 

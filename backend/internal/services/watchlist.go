@@ -83,6 +83,8 @@ type WatchlistService struct {
 	indexesReady atomic.Bool
 	// history backfills a newly watched symbol's price history; nil skips it.
 	history historyBackfiller
+	// priceHistory is the stored daily history (nil: Yahoo's 52-week range).
+	priceHistory priceHistoryReader
 }
 
 // SetHistory attaches the shared symbol-history service (DD-021 §3.2).
@@ -323,6 +325,9 @@ func (s *WatchlistService) item(ctx context.Context, entry domain.WatchlistEntry
 	item.DayChangePct = dayChangePct(quote.Price, quote.PreviousClosePrice)
 	item.DayHigh, item.DayLow = quote.DayHigh, quote.DayLow
 	item.FiftyTwoWeekHigh, item.FiftyTwoWeekLow = quote.FiftyTwoWeekHigh, quote.FiftyTwoWeekLow
+	if high, low, ok := s.storedRange(ctx, entry.Symbol, quote); ok {
+		item.FiftyTwoWeekHigh, item.FiftyTwoWeekLow = &high, &low
+	}
 	item.ChangeSinceAddedPct = changeSinceAdded(quote.Price, quote.Currency, entry.AddedPrice, entry.AddedCurrency)
 	if held {
 		item.UnrealisedPnlPct = s.heldPnlPct(ctx, entry.Symbol, position)
