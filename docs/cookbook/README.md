@@ -6,6 +6,7 @@ entry or update the relevant one before handoff, including unresolved work.
 
 ## Entries
 
+* [Frontend startup fails with missing Vite](frontend-vite-startup.md)
 * [Act-as company logos stay stale after navigation](act-as-logo-refresh.md)
 * [Docker tracing startup: missing network and Tempo volume permissions](docker-tracing-startup.md)
 * [Local preview server and missing Playwright browser](local-preview-access.md)
