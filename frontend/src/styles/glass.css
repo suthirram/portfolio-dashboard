@@ -31,9 +31,18 @@
   --radius-sm: 12px;
   --radius-lg: 26px;
 
+  /* Depth tiers: cards are the base pane; chrome (sidebar, page toolbar) is a
+     thicker pane; floating layers (modals, menus) are the thickest. */
   --glass-blur: 20px;
+  --glass-blur-chrome: 28px;
+  --glass-blur-float: 34px;
   --glass-saturate: 170%;
-  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  /* Rim light: a bright top line, a faint inner ring and a dark lower lip read as
+     the thickness of a glass pane. Every --shadow* token carries it. */
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 0 0 1px rgba(255, 255, 255, 0.035),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+  /* Top-light sheen painted over class-based surfaces. */
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0) 42%);
   --shadow-sm: var(--glass-edge), 0 6px 18px -8px rgba(0, 0, 0, 0.55);
   --shadow: var(--glass-edge), 0 18px 48px -16px rgba(0, 0, 0, 0.65);
   --shadow-lg: var(--glass-edge), 0 40px 90px -24px rgba(0, 0, 0, 0.75);
@@ -41,10 +50,10 @@
   --glow-neg: 0 0 18px rgba(255, 92, 122, 0.45);
   --ring: 0 0 0 3px rgba(120, 150, 255, 0.45);
 
-  --mesh-1: rgba(79, 124, 255, 0.34);
-  --mesh-2: rgba(139, 92, 246, 0.30);
-  --mesh-3: rgba(20, 184, 166, 0.22);
-  --mesh-4: rgba(236, 72, 153, 0.18);
+  --mesh-1: rgba(79, 124, 255, 0.42);
+  --mesh-2: rgba(139, 92, 246, 0.36);
+  --mesh-3: rgba(20, 184, 166, 0.27);
+  --mesh-4: rgba(236, 72, 153, 0.22);
 
   --card-highlight-bg: linear-gradient(135deg, rgba(79, 124, 255, 0.22) 0%, rgba(139, 92, 246, 0.12) 60%, rgba(26, 31, 58, 0.4) 100%);
   --card-highlight-border: rgba(120, 150, 255, 0.4);
@@ -53,24 +62,29 @@
 }
 
 :root[data-ui="v2"][data-theme="light"] {
-  --bg-primary: #eef1fa;
-  --bg-secondary: rgba(255, 255, 255, 0.55);
-  --bg-card: rgba(255, 255, 255, 0.58);
-  --bg-card-hover: rgba(255, 255, 255, 0.82);
+  /* A deeper base and a stronger mesh: white glass over near-white blurs to white,
+     so light mode needs colour behind the panes for them to read as glass. */
+  --bg-primary: #e7ebf7;
+  --bg-secondary: rgba(255, 255, 255, 0.5);
+  --bg-card: rgba(255, 255, 255, 0.52);
+  --bg-card-hover: rgba(255, 255, 255, 0.8);
   --bg-input: rgba(255, 255, 255, 0.7);
-  --bg-glass: rgba(255, 255, 255, 0.6);
+  --bg-glass: rgba(255, 255, 255, 0.56);
   --border: rgba(15, 21, 38, 0.08);
   --border-light: rgba(15, 21, 38, 0.16);
-  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --shadow-sm: var(--glass-edge), 0 6px 18px -10px rgba(23, 32, 66, 0.25);
-  --shadow: var(--glass-edge), 0 18px 44px -18px rgba(23, 32, 66, 0.3);
-  --shadow-lg: var(--glass-edge), 0 40px 80px -28px rgba(23, 32, 66, 0.38);
+  /* White rim inside the faint dark border: the classic light-glass edge. */
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(23, 32, 66, 0.05);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 45%);
+  --shadow-sm: var(--glass-edge), 0 8px 24px -12px rgba(40, 52, 110, 0.28);
+  --shadow: var(--glass-edge), 0 20px 48px -18px rgba(40, 52, 110, 0.32);
+  --shadow-lg: var(--glass-edge), 0 40px 80px -28px rgba(40, 52, 110, 0.4);
   --glow-pos: 0 0 14px rgba(11, 158, 108, 0.25);
   --glow-neg: 0 0 14px rgba(220, 38, 73, 0.25);
-  --mesh-1: rgba(79, 124, 255, 0.28);
-  --mesh-2: rgba(168, 132, 255, 0.24);
-  --mesh-3: rgba(45, 212, 191, 0.20);
-  --mesh-4: rgba(251, 146, 189, 0.20);
+  --mesh-1: rgba(79, 124, 255, 0.46);
+  --mesh-2: rgba(168, 132, 255, 0.4);
+  --mesh-3: rgba(45, 212, 191, 0.32);
+  --mesh-4: rgba(251, 146, 189, 0.32);
   --card-highlight-bg: linear-gradient(135deg, rgba(79, 124, 255, 0.16) 0%, rgba(255, 255, 255, 0.6) 70%);
   --card-highlight-border: rgba(47, 107, 219, 0.3);
 }
@@ -84,6 +98,9 @@
   --bg-glass: rgba(16, 4, 34, 0.55);
   --border: rgba(194, 107, 255, 0.18);
   --border-light: rgba(0, 229, 255, 0.3);
+  /* Neon rim: the top line catches cyan instead of white. */
+  --glass-edge: inset 0 1px 0 rgba(0, 229, 255, 0.2), inset 0 0 0 1px rgba(194, 107, 255, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
   --glow-pos: 0 0 20px rgba(0, 255, 163, 0.6);
   --glow-neg: 0 0 20px rgba(255, 46, 108, 0.6);
   --mesh-1: rgba(255, 43, 214, 0.3);
@@ -138,17 +155,29 @@
 }
 
 :root[data-ui="v2"] .glass-panel {
-  background: var(--bg-card);
+  background: var(--glass-sheen), var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+}
+
+/* Sheen on class-painted surfaces. Surfaces painted by an inline background keep
+   theirs (the inline shorthand wins), so a highlight gradient is never covered. */
+:root[data-ui="v2"] :is(.card, .card-elevated):not(.card-highlight) { background-image: var(--glass-sheen); }
+
+/* Floating tier: modals and menus are the thickest pane, above everything. */
+:root[data-ui="v2"] :is(.modal-card, .menu-pop) {
+  -webkit-backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur-float)) saturate(180%);
+  box-shadow: var(--shadow-lg);
 }
 
 :root[data-ui="v2"] .card {
   transition: transform var(--speed-slow) var(--ease), box-shadow var(--speed-slow) var(--ease),
     border-color var(--speed) var(--ease), background var(--speed) var(--ease);
 }
+/* A 1px lift: enough to answer the pointer without making large panels jump. */
 :root[data-ui="v2"] .card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-1px);
   box-shadow: var(--shadow);
   border-color: var(--border-light);
 }
@@ -291,8 +320,9 @@
   padding: 18px 14px;
   background: var(--bg-glass);
   border-right: 1px solid var(--border);
-  -webkit-backdrop-filter: blur(24px) saturate(var(--glass-saturate));
-  backdrop-filter: blur(24px) saturate(var(--glass-saturate));
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04);
+  -webkit-backdrop-filter: blur(var(--glass-blur-chrome)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-chrome)) saturate(var(--glass-saturate));
   z-index: 60;
 }
 
@@ -455,10 +485,10 @@
 :root[data-ui="v2"] .page-toolbar {
   padding: 12px 14px;
   border-radius: var(--radius-lg) !important;
-  background: var(--bg-card);
+  background: var(--glass-sheen), var(--bg-glass);
   border: 1px solid var(--border);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur-chrome)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-chrome)) saturate(var(--glass-saturate));
   box-shadow: var(--shadow-sm);
 }
 
