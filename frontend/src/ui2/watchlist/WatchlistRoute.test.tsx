@@ -1,34 +1,27 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter } from 'react-router-dom'
 import { WatchlistRoute } from './WatchlistRoute'
 
 const mode = vi.hoisted(() => ({ value: 'ui2' }))
 vi.mock('../../lib/uiMode', () => ({ useUiMode: () => mode.value }))
-vi.mock('./Ui2WatchlistPage', () => ({ Ui2WatchlistPage: () => <div>watchlist page</div> }))
+vi.mock('./Ui2WatchlistPage', () => ({ Ui2WatchlistPage: () => <div>ui2 watchlist</div> }))
+vi.mock('../../features/watchlist/WatchlistGlassPage', () => ({ default: () => <div>glass watchlist</div> }))
 
-function renderAt() {
-  return render(
-    <MemoryRouter initialEntries={['/watchlist']}>
-      <Routes>
-        <Route path="/watchlist" element={<WatchlistRoute />} />
-        <Route path="/" element={<div>home</div>} />
-      </Routes>
-    </MemoryRouter>,
-  )
-}
+const renderRoute = () => render(<MemoryRouter><WatchlistRoute /></MemoryRouter>)
 
 describe('WatchlistRoute', () => {
-  it('shows the page on the UI_2.0 interface', () => {
+  it('shows the UI_2.0 page for a ui2 account', () => {
     mode.value = 'ui2'
-    renderAt()
-    expect(screen.getByText('watchlist page')).toBeInTheDocument()
+    renderRoute()
+    expect(screen.getByText('ui2 watchlist')).toBeInTheDocument()
+    expect(screen.queryByText('glass watchlist')).not.toBeInTheDocument()
   })
 
-  it('sends a glass account home instead of an unstyled page', () => {
+  it('shows the glass page for a glass account instead of hiding the feature', () => {
     mode.value = 'glass'
-    renderAt()
-    expect(screen.getByText('home')).toBeInTheDocument()
-    expect(screen.queryByText('watchlist page')).not.toBeInTheDocument()
+    renderRoute()
+    expect(screen.getByText('glass watchlist')).toBeInTheDocument()
+    expect(screen.queryByText('ui2 watchlist')).not.toBeInTheDocument()
   })
 })

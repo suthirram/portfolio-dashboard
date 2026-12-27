@@ -11,5 +11,3 @@
 :root[data-ui="ui2"] .wl-msg-ok { color: var(--u2-green); }
 :root[data-ui="ui2"] .wl-msg-error { color: var(--u2-red); }
 :root[data-ui="ui2"] .wl-spark { display: inline-block; min-width: 96px; text-align: center; }
-:root[data-ui="ui2"] .wl-spark-up { stroke: var(--u2-green); }
-:root[data-ui="ui2"] .wl-spark-down { stroke: var(--u2-red); }

@@ -1,4 +1,5 @@
-import { formatMoney } from '../../lib/currency'
+import type { WatchlistItem } from '../../types'
+import { canonicalCurrency, formatMoney, formatQuantity } from '../../lib/currency'
 
 const DASH = '—'
 
@@ -46,4 +47,46 @@ export function sparklinePoints(closes: number[], width: number, height: number)
   return closes
     .map((close, index) => `${(1 + index * step).toFixed(1)},${(height - 1 - ((close - low) / span) * (height - 2)).toFixed(1)}`)
     .join(' ')
+}
+
+// signColor is signClass for the glass interface, which colours inline with
+// its own palette instead of the UI_2.0 classes.
+export function signColor(value: number | null | undefined): string | undefined {
+  if (value == null || value === 0) return undefined
+  return value > 0 ? 'var(--green)' : 'var(--red)'
+}
+
+// WatchlistCells is one row as display text. Both interfaces render it, so the
+// figures (and which are blank for a watched-only symbol) are decided once.
+export interface WatchlistCells {
+  price: string
+  priceNote: string
+  listingCurrency: string
+  dayChange: string
+  dayRange: string
+  fiftyTwoWeekRange: string
+  pe: string
+  sinceAdded: string
+  quantity: string
+  avgCost: string
+  avgCostCurrency: string
+  pnl: string
+}
+
+export function watchlistCells(item: WatchlistItem): WatchlistCells {
+  const holdingCurrency = canonicalCurrency(item.holding_currency)
+  return {
+    price: priceCell(item.price, item.currency),
+    priceNote: item.price_error ? 'quote unavailable' : '',
+    listingCurrency: item.price != null && item.currency ? `${item.currency} (listing)` : '',
+    dayChange: formatSignedPct(item.day_change_pct),
+    dayRange: rangeCell(item.day_low, item.day_high, item.currency),
+    fiftyTwoWeekRange: rangeCell(item.fifty_two_week_low, item.fifty_two_week_high, item.currency),
+    pe: item.pe != null ? item.pe.toFixed(1) : DASH,
+    sinceAdded: formatSignedPct(item.change_since_added_pct),
+    quantity: item.held && item.quantity != null ? formatQuantity(item.quantity) : DASH,
+    avgCost: item.held && item.avg_cost_price != null ? formatMoney(item.avg_cost_price, holdingCurrency) : DASH,
+    avgCostCurrency: item.held ? `${holdingCurrency} (holding)` : '',
+    pnl: item.held ? formatSignedPct(item.unrealised_pnl_pct) : DASH,
+  }
 }
