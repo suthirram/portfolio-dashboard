@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en" data-ui="v2" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Glass theme picker fixture</title>
+  </head>
+  <body>
+    <!-- Browser fixture for glassThemePicker.browser.test.ts: the glass shell's
+         sidebar picker and a page header's inline picker, as the app renders them. -->
+    <div class="shell">
+      <aside class="shell-sidebar"><div id="sidebar-picker">sidebar theme</div></aside>
+      <div class="shell-content">
+        <header class="nav-glass page-nav">
+          <h1>Watchlist</h1>
+          <div class="theme-picker-inline" id="header-picker">
+            <button type="button" aria-label="Theme: ☀ Light" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 12px">
+              <span aria-hidden="true" class="theme-picker-icon">☀</span>
+              <span class="theme-picker-name">Light</span>
+              <span aria-hidden="true" class="theme-picker-caret">▾</span>
+            </button>
+          </div>
+        </header>
+      </div>
+    </div>
+    <script type="module" src="./glassTheme.fixture.ts"></script>
+  </body>
+</html>

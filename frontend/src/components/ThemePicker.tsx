@@ -9,11 +9,12 @@ import { useLightDismiss } from '../lib/useLightDismiss'
 // .theme-picker-inline so the glass shell (PD-054), which has its own
 // picker, can hide the page header's copy.
 
-const OPTIONS: { id: ThemeName; label: string; premiumOnly?: boolean }[] = [
-  { id: 'cyberpunk', label: '⚡ Cyber', premiumOnly: true },
-    { id: 'light', label: '☀ Light' },
-    { id: 'dark', label: '🌙 Dark' },
-
+// icon and name are the label's two parts, kept apart so a narrow header can
+// show the inline trigger as the icon alone (.theme-picker-name hides).
+const OPTIONS: { id: ThemeName; label: string; icon: string; name: string; premiumOnly?: boolean }[] = [
+  { id: 'cyberpunk', label: '⚡ Cyber', icon: '⚡', name: 'Cyber', premiumOnly: true },
+  { id: 'light', label: '☀ Light', icon: '☀', name: 'Light' },
+  { id: 'dark', label: '🌙 Dark', icon: '🌙', name: 'Dark' },
 ]
 
 export default function ThemePicker({ theme, premium, onSelect, variant = 'menu' }: {
@@ -73,8 +74,9 @@ export default function ThemePicker({ theme, premium, onSelect, variant = 'menu'
             border: '1px solid var(--blue)', borderRadius: 'var(--radius-sm)',
           }}
         >
-          <span>{current.label}</span>
-          <span aria-hidden="true" style={{ fontSize: 10, lineHeight: 1 }}>▾</span>
+          <span aria-hidden="true" className="theme-picker-icon">{current.icon}</span>
+          <span className="theme-picker-name">{current.name}</span>
+          <span aria-hidden="true" className="theme-picker-caret" style={{ fontSize: 10, lineHeight: 1 }}>▾</span>
         </button>
         {open && (
           <div

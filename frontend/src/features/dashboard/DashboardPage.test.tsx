@@ -153,6 +153,18 @@ describe('DashboardPage in the glass UI (PD-054)', () => {
     expect(within(actAsHeader).getByRole('link', { name: /Transactions/ })).not.toHaveClass('shell-dup')
   })
 
+  it('puts a theme picker in the header for phones, where the sidebar folds away', () => {
+    const { container, unmount } = render(<MemoryRouter><DashboardPage /></MemoryRouter>)
+    const header = container.querySelector('header')!
+    expect(header.querySelector('.theme-picker-inline')).not.toBeNull()
+    unmount()
+
+    dashboard.uiMode = 'ui2'
+    const ui2 = render(<MemoryRouter><DashboardPage /></MemoryRouter>)
+    expect(ui2.container.querySelector('header .theme-picker-inline')).toBeNull()
+    dashboard.uiMode = 'glass'
+  })
+
   it('opens Add holding when the shell sends openAdd', () => {
     render(
       <MemoryRouter initialEntries={[{ pathname: '/', state: { openAdd: true } }]}>

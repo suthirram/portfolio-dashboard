@@ -469,8 +469,13 @@
 }
 :root[data-ui="v2"] .shell .nav-glass:not(.page-nav) { background: transparent; border-bottom: none; }
 :root[data-ui="v2"] .shell .shell-dup,
-:root[data-ui="v2"] .shell .page-nav .theme-picker-inline,
 :root[data-ui="v2"] .shell .page-nav a.btn-icon[href="/"] { display: none !important; }
+/* The page header's theme picker duplicates the sidebar's, so it hides while the
+   sidebar shows. At 860px and below the sidebar folds away and this copy is the
+   only way to change the theme, so it stays. */
+@media (min-width: 861px) {
+  :root[data-ui="v2"] .shell .page-nav .theme-picker-inline { display: none !important; }
+}
 :root[data-ui="v2"] .shell .shell-only { display: block; }
 :root[data-ui="v2"] .shell .page-title {
   font-size: 1.125rem;
@@ -500,7 +505,41 @@
   :root[data-ui="v2"] .shell.shell-collapsed { grid-template-columns: minmax(0, 1fr); }
   :root[data-ui="v2"] .shell-sidebar { display: none; }
   :root[data-ui="v2"] .shell-content { padding-bottom: 88px; }
-  :root[data-ui="v2"] .shell .page-nav { margin: 8px 10px 0; top: 8px; padding: 0 12px; }
+  /* The header may wrap here (base layout, index.css), so its fixed 60px height
+     gives way: a second row grows the bar instead of spilling out of it. */
+  :root[data-ui="v2"] .shell .page-nav { margin: 8px 10px 0; top: 8px; padding: 8px 12px; height: auto; min-height: 60px; column-gap: 8px; }
+  /* The header picker sits at the row's right end on every page, so its
+     right-anchored menu opens on screen even when the picker wraps. */
+  :root[data-ui="v2"] .shell .page-nav .theme-picker-inline { margin-left: auto; }
+  /* On a phone the trigger is the current theme's icon alone, a round button like
+     the header's other icon buttons; the menu it opens still names each theme. */
+  :root[data-ui="v2"] .shell .page-nav .theme-picker-inline > button {
+    width: 36px;
+    height: 36px;
+    padding: 0 !important;
+    justify-content: center;
+    border-radius: 999px !important;
+    font-size: 15px !important;
+  }
+  :root[data-ui="v2"] .shell .page-nav .theme-picker-inline > button :is(.theme-picker-name, .theme-picker-caret) {
+    display: none;
+  }
+  /* The Dashboard's Refresh and Add already drop their labels here; sizing them
+     to the same round button keeps the header on one row down to 360px. */
+  :root[data-ui="v2"] .shell .page-nav .dash-nav-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  /* The row gap already separates the title; its own margin would push the
+     last button onto a second row at 360px. */
+  :root[data-ui="v2"] .shell .page-nav .page-title { margin-right: 0; }
+  /* Inside the header's own backdrop blur a nested blur can't reach the page,
+     so the menu needs a near-solid pane to stay readable over the content. */
+  :root[data-ui="v2"] .shell .page-nav .theme-picker-inline .menu-pop {
+    background: color-mix(in srgb, var(--bg-primary) 94%, transparent) !important;
+  }
   :root[data-ui="v2"] .shell .page-main { padding: 16px 10px; }
   :root[data-ui="v2"] .shell-tabbar {
     position: fixed;
