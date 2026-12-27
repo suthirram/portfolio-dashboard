@@ -169,7 +169,7 @@ export function LogosManager({ buttonClass = 'btn' }: { buttonClass?: string }) 
       {loading ? <p className="logos-empty">Loading…</p> : tab === 'new' ? (
         newSymbols.length === 0 ? <p className="logos-empty">Every held symbol has a logo decision.</p> : (
           <table className="logos-table">
-            <thead><tr><th scope="col">Company</th><th scope="col">Symbol</th><th scope="col">Holders</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th scope="col">Company</th><th scope="col">Symbol</th><th scope="col">Holders &amp; watchers</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {newSymbols.map(row => (
                 <tr key={row.symbol}>

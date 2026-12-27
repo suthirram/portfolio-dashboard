@@ -1,0 +1,58 @@
+import { useCallback, useEffect, useState } from 'react'
+import { api, ApiError } from '../../lib/api/client'
+import type { WatchlistItem } from '../../types'
+
+// The server's cap, used until the first response says otherwise. The server
+// stays the authority: a stale page that still submits gets its 400 text.
+const DEFAULT_LIMIT = 50
+
+function messageOf(error: unknown): string {
+  return error instanceof ApiError ? error.message : "Couldn't reach the server. Check your connection and try again."
+}
+
+// useWatchlist owns the caller's list: load, add, remove. add and remove
+// resolve to an error message (or null on success) so the form can show it
+// inline.
+export function useWatchlist() {
+  const [items, setItems] = useState<WatchlistItem[]>([])
+  const [limit, setLimit] = useState(DEFAULT_LIMIT)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const refresh = useCallback(async () => {
+    try {
+      const list = await api.getWatchlist()
+      setItems(list.items)
+      setLimit(list.limit)
+      setError('')
+    } catch (loadError) {
+      setError(messageOf(loadError))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void refresh() }, [refresh])
+
+  const add = useCallback(async (symbol: string): Promise<string | null> => {
+    try {
+      await api.addWatchlistSymbol(symbol)
+    } catch (addError) {
+      return messageOf(addError)
+    }
+    await refresh()
+    return null
+  }, [refresh])
+
+  const remove = useCallback(async (symbol: string): Promise<string | null> => {
+    try {
+      await api.removeWatchlistSymbol(symbol)
+    } catch (removeError) {
+      return messageOf(removeError)
+    }
+    await refresh()
+    return null
+  }, [refresh])
+
+  return { items, limit, loading, error, add, remove, refresh }
+}

@@ -25,6 +25,7 @@ const ICON_PATHS: Record<string, ReactNode> = {
   '/': <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
   '/history': <path d="M3 12a9 9 0 1 0 3-7M3 3v6h6m3-3v6l4 2" />,
   '/transactions': <path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4" />,
+  '/watchlist': <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
   '/dividends': <><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="12" cy="12" r="3" /><path d="M6 12h1m10 0h1" /></>,
   '/gold': <path d="m7 6-4 13h18L17 6H7zm-2 7h14M12 6v7" />,
   '/admin': <><path d="M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7z" /><path d="m8 12 3 3 5-6" /></>,

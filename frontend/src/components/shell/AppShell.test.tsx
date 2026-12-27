@@ -35,8 +35,8 @@ afterEach(() => {
 
 describe('navItems', () => {
   it('offers Gold and Admin only to accounts that have them', () => {
-    expect(navItems(false, false).map(item => item.label)).toEqual(['Dashboard', 'History', 'Transactions', 'Dividends'])
-    expect(navItems(true, true).map(item => item.label)).toEqual(['Dashboard', 'History', 'Transactions', 'Dividends', 'Gold', 'Admin'])
+    expect(navItems(false, false).map(item => item.label)).toEqual(['Dashboard', 'History', 'Transactions', 'Watchlist', 'Dividends'])
+    expect(navItems(true, true).map(item => item.label)).toEqual(['Dashboard', 'History', 'Transactions', 'Watchlist', 'Dividends', 'Gold', 'Admin'])
   })
 })
 
