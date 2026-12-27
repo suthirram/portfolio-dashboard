@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WatchlistItem } from '../../types'
 import { filterByTab, parseTab, tabCounts } from './watchlistTabs'
-import { formatSignedPct, sparklinePoints } from './watchlistFormat'
+import { formatSignedPct, rangeLines, sparklinePoints } from './watchlistFormat'
 
 const item = (symbol: string, held: boolean): WatchlistItem => ({ symbol, name: symbol, held })
 const list = [item('TCS.NS', true), item('AAPL', false), item('INFY.NS', false)]
@@ -40,5 +40,13 @@ describe('watchlist formatting', () => {
     // The highest close sits at the top edge, the lowest at the bottom.
     expect(points[1].split(',')[1]).toBe('1.0')
     expect(points[0].split(',')[1]).toBe('27.0')
+  })
+})
+
+describe('range rows', () => {
+  it('splits a range into a high row and a low row, with a dash for a missing end', () => {
+    expect(rangeLines(3150, 3250, 'INR')).toEqual({ high: '₹3,250.00', low: '₹3,150.00' })
+    expect(rangeLines(undefined, 3250, 'INR')).toEqual({ high: '₹3,250.00', low: '—' })
+    expect(rangeLines(undefined, undefined, 'INR')).toEqual({ high: '—', low: '—' })
   })
 })

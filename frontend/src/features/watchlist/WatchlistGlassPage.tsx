@@ -49,7 +49,7 @@ export default function WatchlistGlassPage() {
         <ThemePicker variant="inline" theme={theme} premium={auth?.user?.premium} onSelect={setTheme} />
       </header>
 
-      <main className="page-main" style={{ width: '100%', maxWidth: 1600, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <main className="page-main" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: 0 }}>
           Symbols you follow, with live prices, ranges and P/E. Held ones show your position too.
         </p>
