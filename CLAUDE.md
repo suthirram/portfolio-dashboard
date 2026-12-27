@@ -40,6 +40,7 @@ These are the owner's standing rules. They apply to every task, every session, a
 * **Naming:** use `Id` casing (`userId`, `holdingId`, `BatchId`), matching the generated API types — never flag it. Never name a variable `uid`: use `currentUserId` (the caller) or `userId` (a target/owner); rename `uid` in any function you edit. Use descriptive names for locals, params and callbacks (`holdings.filter(holding => …)`), not single letters or abbreviations. Kept short: receivers, `t`/`mt`, `ctx`, `err`, `ok` in comma-ok checks, `i`/`j` indexes, and in the frontend `e` for event handlers and `_` for unused. The frontend enforces this with ESLint `id-length` on the files a PR changes (`npm run lint:changed`).
 * **Edit source with the Edit tool**, never `sed -i` / `perl -pi` rewrites.
 * Every new service method opens a tracing span (`ctx, span := tracer.Start(...)` + `defer endSpan(span, &retErr)`) and follows the logging convention below.
+* **UI changes follow the `ui2-design` skill** (`.claude/skills/ui2-design/SKILL.md`): visual hierarchy, the 18px panel padding, `--u2-*` tokens only, and its review checklist. Check the result in a real browser, not from the CSS.
 
 ### Environment
 
