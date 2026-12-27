@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import type { WatchlistItem } from '../../types'
 import { Ui2WatchlistPage } from './Ui2WatchlistPage'
+import { REFRESH_MS } from './useWatchlist'
 
 const api = vi.hoisted(() => ({
   getWatchlist: vi.fn(),
@@ -164,5 +165,42 @@ describe('Ui2WatchlistPage', () => {
     await userEvent.type(screen.getByLabelText('Yahoo symbol'), 'AAPL')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Watchlist is full (50). Remove a symbol to add another.')
+  })
+
+  describe('while the page stays open', () => {
+    afterEach(() => { vi.useRealTimers() })
+
+    it('reloads the list every five minutes so quotes do not freeze', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      api.getWatchlist
+        .mockResolvedValueOnce(list([{ ...held, price: 3200 }]))
+        .mockResolvedValue(list([{ ...held, price: 3300 }]))
+      renderPage()
+      expect(await screen.findByText('₹3,200.00')).toBeInTheDocument()
+      await act(async () => { await vi.advanceTimersByTimeAsync(REFRESH_MS) })
+      expect(await screen.findByText('₹3,300.00')).toBeInTheDocument()
+      expect(api.getWatchlist).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps the rows on screen when a background reload fails', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      api.getWatchlist.mockResolvedValueOnce(list([held])).mockRejectedValue(new ApiError(500, 'boom'))
+      renderPage()
+      await screen.findByText('Tata Consultancy')
+      await act(async () => { await vi.advanceTimersByTimeAsync(REFRESH_MS) })
+      expect(api.getWatchlist).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('Tata Consultancy')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('stops reloading once the page is left', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      api.getWatchlist.mockResolvedValue(list([held]))
+      const view = renderPage()
+      await screen.findByText('Tata Consultancy')
+      view.unmount()
+      await act(async () => { await vi.advanceTimersByTimeAsync(REFRESH_MS * 2) })
+      expect(api.getWatchlist).toHaveBeenCalledTimes(1)
+    })
   })
 })

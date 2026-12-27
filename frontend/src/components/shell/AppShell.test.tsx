@@ -57,6 +57,14 @@ describe('ShellLayout', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/history')
   })
 
+  it('keeps the UI_2.0-only Watchlist out of the glass navigation', () => {
+    session.user = { ...session.user, ui_revamp: true, ui_mode: 'glass' }
+    renderShell()
+    const sidebar = screen.getByRole('complementary', { name: 'Main navigation' })
+    expect(within(sidebar).queryByText('Watchlist')).toBeNull()
+    expect(within(sidebar).getByText('Transactions')).toBeInTheDocument()
+  })
+
   it('wraps the page in the shell and marks the current page', () => {
     renderShell('/history')
     const sidebar = screen.getByRole('complementary', { name: 'Main navigation' })

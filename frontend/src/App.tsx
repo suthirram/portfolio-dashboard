@@ -10,7 +10,7 @@ import ProfilePage from './features/auth/ProfilePage'
 import DashboardPage from './features/dashboard/DashboardPage'
 import HistoryPage from './features/history/HistoryPage'
 import TransactionsPage from './features/transactions/TransactionsPage'
-import { Ui2WatchlistPage } from './ui2/watchlist/Ui2WatchlistPage'
+import { WatchlistRoute } from './ui2/watchlist/WatchlistRoute'
 import InvestmentDeltaRoute from './features/transactions/InvestmentDeltaRoute'
 import DividendsPage from './features/dividends/DividendsPage'
 import HistoryChartPage from './features/history/HistoryChartPage'
@@ -47,7 +47,7 @@ export default function App() {
               <Route path="/history" element={<RequireAuth><HistoryPage /></RequireAuth>} />
               <Route path="/transactions" element={<RequireAuth><TransactionsPage /></RequireAuth>} />
               <Route path="/transactions/delta" element={<RequireAuth><InvestmentDeltaRoute /></RequireAuth>} />
-              <Route path="/watchlist" element={<RequireAuth><Ui2WatchlistPage /></RequireAuth>} />
+              <Route path="/watchlist" element={<RequireAuth><WatchlistRoute /></RequireAuth>} />
               <Route path="/dividends" element={<RequireAuth><DividendsPage /></RequireAuth>} />
               <Route path="/history/chart/:region" element={<RequireAuth><HistoryChartPage /></RequireAuth>} />
               <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
