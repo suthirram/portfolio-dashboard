@@ -1,6 +1,6 @@
 # PD-066: Rollout plan — Glass type scale and Overview rebuild
 
-* **Status**: Draft v1
+* **Status**: Draft v1 — owner decisions of 2026-12-27 applied (keep both Current Value figures, 27 px titles, next pages History → Transactions → Dividends → Watchlist)
 * **Owner**: project owner
 * **Goal**: Glass gets one type and spacing scale; title-only page headers stop being empty glass bars; the Overview moves from inline styles to classes on that scale, as the template for the other glass pages. No data or behaviour changes.
 * **Architecture**: `--g-text-*` / `--g-space-*` tokens and the shared header rules in `styles/glass.css`; a `GlassPageHeader` component replaces seven copied header blocks; the Overview's glass presentation moves into a new `styles/glass-overview.css` (imported after `glass.css`), area by area: summary cards, currency groups and table, dashboard chrome and charts.
@@ -341,7 +341,7 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
   :root[data-ui="v2"] .metric-row-gold { display: inline-flex; align-items: center; color: #f5b800; }
   ```
 
-  (`.metric-row-tag` keeps the P&L row's 10 px label: it is the one size below `--g-text-label` and the plan keeps it rather than change the card's look; DD-022 §6 can promote it to 11 px.)
+  (`.metric-row-tag` keeps the P&L row's 10 px label: it is the one size below `--g-text-label` and the plan keeps it rather than change the card's look; DD-022 §6.4.)
 
 * [ ] **Step 3: Use the classes.** WHY: every inline object in `SummaryCards.tsx` maps 1:1 to a class (DD-022 §4).
   Current (`metricRow`, from #517):
@@ -474,7 +474,7 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
   :root[data-ui="v2"] .holdings-table .holding-sub { font-size: var(--g-text-label); color: var(--text-muted); }
   ```
 
-  `group-stat-value` keeps today's 18 px (between strong and figure) so the strip reads as a sub-summary; it is the only literal size, and DD-022 §6 lists it for review.
+  `group-stat-value` keeps today's 18 px (between strong and figure) so the strip reads as a sub-summary; it is the only literal size (DD-022 §6.5).
 
 * [ ] **Step 2: Glass branch of `HoldingsByCurrency`.** WHY: only `ui2Panel === false` changes. Map (current line → class): 135 `style={{ marginBottom: 24 }}` → `className="group-section"`; 149 header → `group-heading`; 150 → `group-title`; 153 → `group-count`; 286 → `group-toolbar`; 292 `style={{ marginLeft: 'auto' }}` → add `group-toggle`; 327–334 stat → `group-stat`, `g-label`, `group-stat-value` (+ `mono`, tone), `group-stat-sub mono`. Line 161's strip container: `.group-stats` (`display: flex; flex-wrap: wrap; gap: var(--g-space-section)` plus the existing card class). Lines 211 and 258 are on the ui2Panel path: unchanged.
 
@@ -607,4 +607,4 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
 * The glass Overview has no inline font sizes; its text follows one scale in three themes.
 * The design skill has a glass section.
 
-**Next:** pick the next glass page to move onto the template (DD-022 §6.3 suggests History).
+**Next:** move the other glass pages onto the template, one PD each, in the owner's order (DD-022 §6.3): History, Transactions, Dividends, Watchlist.

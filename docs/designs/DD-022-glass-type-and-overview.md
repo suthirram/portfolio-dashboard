@@ -1,6 +1,6 @@
 # DD-022: Glass type scale and Overview rebuild — Design Document
 
-* **Status**: Draft v1
+* **Status**: Draft v1 — owner decisions of 2026-12-27 applied (§6)
 * **Implements**: [PRD-022](../prds/PRD-022-glass-type-and-overview.md)
 * **Rollout plan**: [PD-066](../plans/PD-066-glass-type-and-overview.md)
 * **Mockup**: [PD-066 visual](../visuals/PD-066-glass-type-and-overview.html) (theme switch, before/after, scale specimen)
@@ -127,8 +127,10 @@ Dashboard chrome and charts: tab bars and filters keep their `seg-btn` classes; 
 * **Browser** (`*.browser.test.ts`, real Chromium, glass stylesheet): hierarchy order of §2 in light, dark, cyber; no metric-row overlap (#517's test, kept); bare header has no background or border, toolbar header keeps them; no sideways scroll at 1280 / 768 / 390.
 * **Manual**: before/after screenshots of the Overview and one bare-header page at 1280 / 768 / 390 in three themes, attached to each PR.
 
-## 6. Open questions (defaults in bold)
+## 6. Decisions (owner review of 2026-12-27)
 
-1. The Current Value figure shows in the hero and again as a summary card. **Keep both** in this work; revisit after the rebuild.
-2. Title size 27 px matches UI_2.0's page intro. **27 px**; 24 px is the fallback if the bare headers feel heavy in review.
-3. After the Overview, which page next? **History**, the most-used page after the Overview; owner's call after seeing the template.
+1. The Current Value figure shows in the hero and again as a summary card: **keep both** (owner). Revisit after the rebuild.
+2. Bare-header title size: **27 px** (owner left it to the implementer). It matches UI_2.0's page title and stays well below the 30–44 px hero. Slice 2 checks it on Watchlist and History at 1280 / 768 / 390; if it crowds a page at 390 px, that slice steps it down to 24 px with a `max-width: 860px` rule and records why in its PR.
+3. Pages after the Overview, in order (owner): **History, Transactions, Dividends, Watchlist.** Each is its own later PD on this template.
+4. The P&L row tag (`Unrealised` / `Realised`) keeps its 10 px (`.metric-row-tag`), one step under `--g-text-label`, so the card looks the same; promote to 11 px only if screenshots show it too faint.
+5. The currency group strip's figures keep 18 px (`.group-stat-value`), between `--g-text-strong` and `--g-text-figure`, so the strip reads as a sub-summary under the cards. It is the scale's only literal size.

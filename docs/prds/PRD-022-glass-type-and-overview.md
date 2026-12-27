@@ -1,6 +1,6 @@
 # PRD-022: Glass type scale and Overview rebuild
 
-* **Status**: Draft v1
+* **Status**: Draft v1 — owner decisions of 2026-12-27 applied
 * **Owner**: project owner
 * **Design**: [DD-022](../designs/DD-022-glass-type-and-overview.md)
 * **Rollout plan**: [PD-066](../plans/PD-066-glass-type-and-overview.md)
@@ -38,7 +38,7 @@ Give glass one **type and spacing scale** and rebuild the **Overview** on it, in
 ## 5. Out of scope
 
 * Pages other than the Overview beyond the shared header (they follow the template in later work, page by page, owner's call).
-* Changing what the Overview shows (for example the Current Value figure appearing in both the hero and the summary row): noted as an open question in DD-022, not changed here.
+* Changing what the Overview shows (for example the Current Value figure appearing in both the hero and the summary row): the owner chose to keep both (DD-022 §6.1).
 * New fonts. Glass keeps the brand font family.
 * UI_2.0.
 
