@@ -17,7 +17,7 @@ const Th = ({ children, left }: { children?: ReactNode; left?: boolean }) => (
 )
 
 const Td = ({ children, color, left }: { children?: ReactNode; color?: string; left?: boolean }) => (
-  <td className="mono" style={{ padding: '9px 11px', textAlign: left ? 'left' : 'right', whiteSpace: 'nowrap', color }}>{children}</td>
+  <td className="mono" style={{ padding: '9px 8px', textAlign: left ? 'left' : 'right', whiteSpace: 'nowrap', color }}>{children}</td>
 )
 
 // The glass watchlist table: one row per watched symbol, the same figures as
@@ -55,7 +55,7 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <StockIcon symbol={item.symbol} />
                     <div>
-                      <strong style={{ fontSize: 12 }}>{item.name || item.symbol}</strong>
+                      <strong title={item.name || item.symbol} style={{ fontSize: 12, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', maxWidth: 200 }}>{item.name || item.symbol}</strong>
                       <small style={NOTE}>{item.symbol}</small>
                     </div>
                   </div>
@@ -80,7 +80,7 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
                 <Td>
                   <button
                     type="button"
-                    className="btn btn-sm btn-danger"
+                    className="btn btn-sm btn-ghost"
                     aria-label={`Remove ${item.symbol}`}
                     disabled={busySymbol === item.symbol}
                     onClick={() => onRemove(item.symbol)}

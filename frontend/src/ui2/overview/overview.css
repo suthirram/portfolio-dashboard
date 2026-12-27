@@ -373,11 +373,13 @@
 :root[data-ui="ui2"] .u2-market-panel { overflow: hidden; border: 1px solid var(--u2-border); border-radius: 10px; background: var(--u2-panel); }
 :root[data-ui="ui2"] .u2-market-panel-inr { border-inline-start: 3px solid var(--yellow); }
 :root[data-ui="ui2"] .u2-market-panel-eur { border-inline-start: 3px solid var(--blue); }
-:root[data-ui="ui2"] .u2-market-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: color-mix(in srgb, var(--u2-panel) 92%, var(--u2-accent)); }
+:root[data-ui="ui2"] .u2-market-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: color-mix(in srgb, var(--u2-panel) 92%, var(--u2-accent)); }
 :root[data-ui="ui2"] .u2-market-header h3 { margin: 0; color: var(--u2-text); font: 700 13px var(--u2-font); }
 :root[data-ui="ui2"] .u2-market-header h3 span { margin-inline-start: 6px; color: var(--u2-muted); font-size: 10px; letter-spacing: .08em; }
 :root[data-ui="ui2"] .u2-market-header small { display: block; margin-top: 4px; color: var(--u2-muted); font-size: 10px; }
-:root[data-ui="ui2"] .u2-market-metrics { display: flex; align-items: center; gap: 18px; margin-inline-start: auto; flex-shrink: 1; min-width: 0; }
+/* Six metrics outgrow a narrow panel (about 1280 px), which clips the last one under
+   overflow: hidden. Wrap them onto a second row instead of cutting them off. */
+:root[data-ui="ui2"] .u2-market-metrics { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-inline-start: auto; min-width: 0; }
 :root[data-ui="ui2"] .u2-market-metrics span { display: grid; gap: 3px; min-width: 78px; }
 :root[data-ui="ui2"] .u2-market-metrics small { color: var(--u2-muted); font-size: 9px; }
 :root[data-ui="ui2"] .u2-market-metrics strong { color: var(--u2-text); font: 700 11px var(--u2-font); white-space: nowrap; }
