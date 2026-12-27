@@ -87,6 +87,7 @@ func newWithDeps(store *persistence.Store, priceService services.PriceFetcher, p
 	if charts, ok := priceService.(services.ChartHistoryFetcher); ok {
 		watchlist.SetHistory(services.NewSymbolHistoryService(store.SymbolPrices, charts, store.Watchlist, logger))
 	}
+	watchlist.SetPriceHistory(store.SymbolPrices)
 	return &Controller{
 		store:        store,
 		priceService: priceService,

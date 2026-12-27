@@ -213,6 +213,12 @@ type GetInvestmentDeltaParams struct {
 	Year int `form:"year" json:"year"`
 }
 
+// GetWatchlistHistoryParams defines parameters for GetWatchlistHistory.
+type GetWatchlistHistoryParams struct {
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+	To   *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+}
+
 // AdminUpdateBrandingJSONRequestBody defines body for AdminUpdateBranding for application/json ContentType.
 type AdminUpdateBrandingJSONRequestBody = BrandingUpdateRequest
 
@@ -626,6 +632,9 @@ type ServerInterface interface {
 	// Remove a symbol from the caller's watchlist
 	// (DELETE /watchlist/{symbol})
 	RemoveWatchlistSymbol(ctx echo.Context, symbol string) error
+	// Daily price history of a symbol on the caller's watchlist
+	// (GET /watchlist/{symbol}/history)
+	GetWatchlistHistory(ctx echo.Context, symbol string, params GetWatchlistHistoryParams) error
 	// XIRR of the stock ledger, per currency and per holding
 	// (GET /xirr)
 	GetStockXirr(ctx echo.Context) error
@@ -2260,6 +2269,40 @@ func (w *ServerInterfaceWrapper) RemoveWatchlistSymbol(ctx echo.Context) error {
 	return err
 }
 
+// GetWatchlistHistory converts echo context to params.
+func (w *ServerInterfaceWrapper) GetWatchlistHistory(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "symbol" -------------
+	var symbol string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "symbol", ctx.Param("symbol"), &symbol, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter symbol: %s", err))
+	}
+
+	ctx.Set(string(CookieAuthScopes), []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetWatchlistHistoryParams
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", ctx.QueryParams(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter from: %s", err))
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", ctx.QueryParams(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter to: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetWatchlistHistory(ctx, symbol, params)
+	return err
+}
+
 // GetStockXirr converts echo context to params.
 func (w *ServerInterfaceWrapper) GetStockXirr(ctx echo.Context) error {
 	var err error
@@ -2413,6 +2456,7 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.GET(options.BaseURL+"/watchlist", wrapper.ListWatchlist, options.OperationMiddlewares["listWatchlist"]...)
 	router.POST(options.BaseURL+"/watchlist", wrapper.AddWatchlistSymbol, options.OperationMiddlewares["addWatchlistSymbol"]...)
 	router.DELETE(options.BaseURL+"/watchlist/:symbol", wrapper.RemoveWatchlistSymbol, options.OperationMiddlewares["removeWatchlistSymbol"]...)
+	router.GET(options.BaseURL+"/watchlist/:symbol/history", wrapper.GetWatchlistHistory, options.OperationMiddlewares["getWatchlistHistory"]...)
 	router.GET(options.BaseURL+"/xirr", wrapper.GetStockXirr, options.OperationMiddlewares["getStockXirr"]...)
 
 }
@@ -6797,6 +6841,71 @@ func (response RemoveWatchlistSymbol404JSONResponse) VisitRemoveWatchlistSymbolR
 	return err
 }
 
+type GetWatchlistHistoryRequestObject struct {
+	Symbol string `json:"symbol"`
+	Params GetWatchlistHistoryParams
+}
+
+type GetWatchlistHistoryResponseObject interface {
+	VisitGetWatchlistHistoryResponse(w http.ResponseWriter) error
+}
+
+type GetWatchlistHistory200JSONResponse WatchlistHistory
+
+func (response GetWatchlistHistory200JSONResponse) VisitGetWatchlistHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWatchlistHistory400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetWatchlistHistory400JSONResponse) VisitGetWatchlistHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWatchlistHistory401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetWatchlistHistory401JSONResponse) VisitGetWatchlistHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWatchlistHistory404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetWatchlistHistory404JSONResponse) VisitGetWatchlistHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetStockXirrRequestObject struct {
 }
 
@@ -7105,6 +7214,9 @@ type StrictServerInterface interface {
 	// Remove a symbol from the caller's watchlist
 	// (DELETE /watchlist/{symbol})
 	RemoveWatchlistSymbol(ctx context.Context, request RemoveWatchlistSymbolRequestObject) (RemoveWatchlistSymbolResponseObject, error)
+	// Daily price history of a symbol on the caller's watchlist
+	// (GET /watchlist/{symbol}/history)
+	GetWatchlistHistory(ctx context.Context, request GetWatchlistHistoryRequestObject) (GetWatchlistHistoryResponseObject, error)
 	// XIRR of the stock ledger, per currency and per holding
 	// (GET /xirr)
 	GetStockXirr(ctx context.Context, request GetStockXirrRequestObject) (GetStockXirrResponseObject, error)
@@ -9684,6 +9796,32 @@ func (sh *strictHandler) RemoveWatchlistSymbol(ctx echo.Context, symbol string) 
 		return err
 	} else if validResponse, ok := response.(RemoveWatchlistSymbolResponseObject); ok {
 		return validResponse.VisitRemoveWatchlistSymbolResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetWatchlistHistory operation middleware
+func (sh *strictHandler) GetWatchlistHistory(ctx echo.Context, symbol string, params GetWatchlistHistoryParams) error {
+	var request GetWatchlistHistoryRequestObject
+
+	request.Symbol = symbol
+	request.Params = params
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWatchlistHistory(ctx.Request().Context(), request.(GetWatchlistHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWatchlistHistory")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetWatchlistHistoryResponseObject); ok {
+		return validResponse.VisitGetWatchlistHistoryResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}

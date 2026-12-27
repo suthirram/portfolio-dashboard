@@ -59,3 +59,45 @@ symbol:
         $ref: "../portfolio-api.yaml#/components/responses/Unauthorized"
       "404":
         $ref: "../portfolio-api.yaml#/components/responses/NotFound"
+
+history:
+  parameters:
+    - name: symbol
+      in: path
+      required: true
+      schema:
+        type: string
+      description: Yahoo Finance ticker (e.g. TCS.NS, AAPL)
+  get:
+    tags: [Watchlist]
+    summary: Daily price history of a symbol on the caller's watchlist
+    description: >
+      Readable only for symbols the caller watches, so the shared price store
+      cannot be browsed. Defaults to the last 365 days; at most 2 years.
+    operationId: getWatchlistHistory
+    parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+    responses:
+      "200":
+        description: Daily candles, oldest first
+        content:
+          application/json:
+            schema:
+              $ref: "../portfolio-api.yaml#/components/schemas/WatchlistHistory"
+      "400":
+        $ref: "../portfolio-api.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../portfolio-api.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../portfolio-api.yaml#/components/responses/NotFound"

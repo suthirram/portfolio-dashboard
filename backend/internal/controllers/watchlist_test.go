@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/labstack/echo/v4"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 	"go.uber.org/zap"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -201,5 +203,31 @@ func TestAddWatchlistSymbol_503WhenCapIndexesMissing(t *testing.T) {
 	}
 	if len(store.entries) != 0 {
 		t.Errorf("stored %d entries with the indexes missing", len(store.entries))
+	}
+}
+
+// History is readable only for symbols on the caller's own list: an unwatched
+// symbol and another user's symbol are both 404, a bad range is 400.
+func TestGetWatchlistHistory_StatusCodes(t *testing.T) {
+	controller, ctx := watchlistController("TCS.NS")
+	if _, err := addSymbol(controller, ctx, "TCS.NS"); err != nil {
+		t.Fatal(err)
+	}
+	if response, err := controller.GetWatchlistHistory(ctx, api.GetWatchlistHistoryRequestObject{Symbol: "TCS.NS"}); err != nil {
+		t.Fatal(err)
+	} else if _, ok := response.(api.GetWatchlistHistory200JSONResponse); !ok {
+		t.Errorf("watched symbol = %T, want 200", response)
+	}
+	if response, _ := controller.GetWatchlistHistory(ctx, api.GetWatchlistHistoryRequestObject{Symbol: "INFY.NS"}); fmt.Sprintf("%T", response) != "api.GetWatchlistHistory404JSONResponse" {
+		t.Errorf("unwatched symbol = %T, want 404", response)
+	}
+	otherUser := auth.WithUser(context.Background(), &domain.User{ID: primitive.NewObjectID(), Username: "bob", Role: domain.RoleUser})
+	if response, _ := controller.GetWatchlistHistory(otherUser, api.GetWatchlistHistoryRequestObject{Symbol: "TCS.NS"}); fmt.Sprintf("%T", response) != "api.GetWatchlistHistory404JSONResponse" {
+		t.Errorf("another user's symbol = %T, want 404", response)
+	}
+	from, to := openapi_types.Date{Time: time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)}, openapi_types.Date{Time: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+	params := api.GetWatchlistHistoryParams{From: &from, To: &to}
+	if response, _ := controller.GetWatchlistHistory(ctx, api.GetWatchlistHistoryRequestObject{Symbol: "TCS.NS", Params: params}); fmt.Sprintf("%T", response) != "api.GetWatchlistHistory400JSONResponse" {
+		t.Errorf("reversed range = %T, want 400", response)
 	}
 }
