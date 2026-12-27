@@ -467,6 +467,7 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
   :root[data-ui="v2"] .group-stat-sub { font-size: var(--g-text-label); color: var(--text-muted); margin-top: 2px; white-space: nowrap; }
   :root[data-ui="v2"] .group-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: var(--g-space-section); }
   :root[data-ui="v2"] .group-toggle { margin-left: auto; }
+  :root[data-ui="v2"] .seg-count { margin-left: 6px; font-size: var(--g-text-label); font-weight: 500; color: var(--text-muted); opacity: 0.8; }
   :root[data-ui="v2"] .holdings-table th { font-size: var(--g-text-label); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
   :root[data-ui="v2"] .holdings-table td { font-size: var(--g-text-body); }
   :root[data-ui="v2"] .holdings-table .holding-name { font-weight: 500; }
@@ -475,7 +476,32 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
 
   `group-stat-value` keeps today's 18 px (between strong and figure) so the strip reads as a sub-summary; it is the only literal size, and DD-022 §6 lists it for review.
 
-* [ ] **Step 2: Glass branch of `HoldingsByCurrency`.** WHY: only `ui2Panel === false` changes. Map (current line → class): 135 `style={{ marginBottom: 24 }}` → `className="group-section"`; 149 header → `group-heading`; 150 → `group-title`; 153 → `group-count`; 286 → `group-toolbar`; 292 `style={{ marginLeft: 'auto' }}` → add `group-toggle`; 327–334 stat → `group-stat`, `g-label`, `group-stat-value` (+ `mono`, tone), `group-stat-sub mono`. Line 110's 11 px pill and line 161's strip container: `g-label` and `.group-stats` (`display: flex; flex-wrap: wrap; gap: var(--g-space-section)` plus the existing card class). Lines 211 and 258 are on the ui2Panel or shared path: unchanged.
+* [ ] **Step 2: Glass branch of `HoldingsByCurrency`.** WHY: only `ui2Panel === false` changes. Map (current line → class): 135 `style={{ marginBottom: 24 }}` → `className="group-section"`; 149 header → `group-heading`; 150 → `group-title`; 153 → `group-count`; 286 → `group-toolbar`; 292 `style={{ marginLeft: 'auto' }}` → add `group-toggle`; 327–334 stat → `group-stat`, `g-label`, `group-stat-value` (+ `mono`, tone), `group-stat-sub mono`. Line 161's strip container: `.group-stats` (`display: flex; flex-wrap: wrap; gap: var(--g-space-section)` plus the existing card class). Lines 211 and 258 are on the ui2Panel path: unchanged.
+
+  Line 110 is the count inside `segBtn`, which **both** branches call (lines 254–256 for `ui2Panel`, 288–290 for glass). Only the glass call changes; UI_2.0 keeps today's inline style byte for byte:
+
+  Current:
+
+  ```tsx
+  <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 500,
+    color: view === key && ui2Panel ? 'inherit' : 'var(--text-muted)', opacity: 0.8 }}>
+    {count}
+  </span>
+  ```
+
+  Replacement:
+
+  ```tsx
+  {ui2Panel
+    // UI_2.0 (PRD-022 rule 5): unchanged.
+    ? <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 500,
+        color: view === key ? 'inherit' : 'var(--text-muted)', opacity: 0.8 }}>
+        {count}
+      </span>
+    : <span className="seg-count">{count}</span>}
+  ```
+
+  (`view === key && ui2Panel` reduces to `view === key` inside the `ui2Panel` arm, and to `false` in the glass arm, which `.seg-count`'s muted colour matches.)
 * [ ] **Step 3: `HoldingsTable`.** WHY: same, for the table. Its `<table>` gets `className="holdings-table"`; every inline `fontSize` on `th`/`td`/name/sub-lines is removed in favour of the rules above; widths, alignment and colours that are data-driven (P&L sign) stay.
 * [ ] **Step 4: Tests.** Add to `HoldingsByCurrency.test.tsx`:
 
@@ -486,6 +512,10 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
     glass.unmount()
     const ui2 = render(<HoldingsByCurrency {...props} ui2Panel />)
     expect(ui2.container.querySelector('[class*="u2-"]')).not.toBeNull()
+    // The shared segBtn count keeps its UI_2.0 inline style.
+    const count = within(ui2.getByRole('button', { name: /^Holdings/ })).getByText(String(props.holdings.length))
+    expect(count).toHaveStyle({ fontSize: '11px', marginLeft: '6px' })
+    expect(count).not.toHaveClass('seg-count')
   })
   ```
 
@@ -499,7 +529,7 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
 
 ## Task 5 — Dashboard chrome and charts (PR 5)
 
-**Files:** `frontend/src/styles/glass-overview.css`, `frontend/src/features/dashboard/DashboardPage.tsx`, `frontend/src/components/Charts.tsx`, `frontend/src/features/dashboard/DashboardPage.test.tsx`
+**Files:** `frontend/src/styles/glass-overview.css`, `frontend/src/features/dashboard/DashboardPage.tsx`, `frontend/src/components/Charts.tsx`, `frontend/src/features/dashboard/DashboardPage.test.tsx`, `frontend/src/styles/glassScale.browser.test.ts`, `frontend/src/test/browser/glassScale.fixture.tsx`
 
 * [ ] **Step 1: Classes.**
 
@@ -514,17 +544,35 @@ Each PR builds on merged work only: 3, 4, 5 each need 2 (tokens) and are indepen
 
 * [ ] **Step 2: `DashboardPage` glass branch.** The "Portfolio Overview" label and the `1 EUR = ₹…` chip (rendered by `SummaryCards`' header row; move them there if Task 3 did not), the Holdings/Charts tab row, the filter row and the Overview title (`.page-title` → scale) use the classes; the `ui2` branch is untouched. Overview title: the toolbar keeps 18 px (`.page-title` inside a non-bare header), as decided in DD-022 §3.
 * [ ] **Step 3: `Charts`.** Each chart card → `card chart-panel`; titles `chart-title`; legend text `chart-legend`. Recharts props that take numbers (`fontSize` on `<Tick>`) stay as props: they are SVG attributes, not inline CSS, and the test below ignores them.
-* [ ] **Step 4: Test.** Add to `DashboardPage.test.tsx` (glass render with the file's existing mocks):
+* [ ] **Step 4: Tests.** WHY two: `DashboardPage.test.tsx` mocks `SummaryCards`, `HoldingsByCurrency` and `Charts` to empty `<div>`s, so it can check only the page's own chrome; the real components are checked together in the browser fixture, unmocked.
+
+  (a) Chrome, in `DashboardPage.test.tsx` with its existing mocks (the mocked children render no styles, so anything found is the page's own):
 
   ```tsx
-  it('renders the glass Overview without inline font sizes', async () => {
-    const { container } = renderDashboard({ uiMode: 'glass' })
-    await screen.findByText('Profit & Loss')
+  it('renders the glass Overview chrome without inline font sizes', () => {
+    const { container } = render(<MemoryRouter><DashboardPage /></MemoryRouter>)
+    expect(screen.getByRole('button', { name: 'Holdings' })).toBeInTheDocument()
     expect(container.querySelectorAll('[style*="font-size"]')).toHaveLength(0)
   })
   ```
 
-  Expected: fails until Tasks 3–5 are all in; passes after this slice.
+  (b) The whole Overview, real components: `glassScale.fixture.tsx` gains `?view=overview-all`, rendering the **unmocked** `PortfolioHero`, `SummaryCards`, `HoldingsByCurrency` (glass, two currencies, both layouts reachable) and `Charts` with fixture holdings at 988 px. In `glassScale.browser.test.ts`:
+
+  ```ts
+  it.each(THEMES)('%s: the glass Overview has no inline font sizes', async theme => {
+    const page = await openView('overview-all', theme)
+    await page.getByText('Profit & Loss').waitFor()
+    await page.getByRole('button', { name: 'Charts' }).click()   // mount the charts too
+    const inline = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('#root [style*="font-size"]')].map(element => element.outerHTML.slice(0, 80)))
+    expect(inline).toEqual([])
+  })
+  ```
+
+  (If the fixture renders the tab switch itself rather than `DashboardPage`, it renders `Charts` directly instead of clicking.) Recharts' SVG `font-size` attributes do not match `[style*=…]`, so they are not counted.
+
+  Run: `cd frontend && npx vitest run src/features/dashboard/DashboardPage.test.tsx src/styles/glassScale.browser.test.ts`.
+  Expected: (a) fails before Step 2, (b) fails before Steps 2–3 (Charts' inline sizes); both pass after.
 * [ ] **Step 5: Verify and commit.** Full suite, `tsc`, lint; screenshots × three themes × three widths, both tabs.
 
   ```bash
