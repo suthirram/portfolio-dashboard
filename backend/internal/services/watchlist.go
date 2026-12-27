@@ -55,6 +55,11 @@ type watchlistStore interface {
 	VerifyIndexes(ctx context.Context) error
 }
 
+// historyBackfiller loads a symbol's shared price history when it needs it.
+type historyBackfiller interface {
+	EnsureBackfill(ctx context.Context, symbol string)
+}
+
 // holdingLister lists a user's holdings, for the held join.
 type holdingLister interface {
 	ListByUser(ctx context.Context, userId primitive.ObjectID) ([]domain.Holding, error)
@@ -76,7 +81,12 @@ type WatchlistService struct {
 	peBudget   time.Duration
 	// indexesReady latches once VerifyIndexes passes.
 	indexesReady atomic.Bool
+	// history backfills a newly watched symbol's price history; nil skips it.
+	history historyBackfiller
 }
+
+// SetHistory attaches the shared symbol-history service (DD-021 §3.2).
+func (s *WatchlistService) SetHistory(history historyBackfiller) { s.history = history }
 
 // NewWatchlistService wires a WatchlistService. valuations may be nil (tests,
 // or a deployment without Yahoo's quoteSummary): rows then carry no P/E.
@@ -245,6 +255,11 @@ func (s *WatchlistService) Add(ctx context.Context, currentUserId primitive.Obje
 			return api.WatchlistItem{}, ErrAlreadyWatched
 		}
 		return api.WatchlistItem{}, err
+	}
+	// A failed backfill is logged inside and never fails the add: the next
+	// daily run retries it.
+	if s.history != nil {
+		s.history.EnsureBackfill(ctx, symbol)
 	}
 	row, instrumentType := s.item(ctx, entry, holdings)
 	peCtx, cancel := context.WithTimeout(ctx, s.peBudget)

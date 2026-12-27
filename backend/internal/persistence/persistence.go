@@ -48,6 +48,8 @@ type Store struct {
 	Companies  *CompanyStore   // company logos (DD-020)
 	Media      *MediaStore     // image bytes (ADR-0005)
 	Watchlist  *WatchlistStore // per-user watched symbols (DD-021)
+	// SymbolPrices is the shared per-symbol daily history (DD-021 §3.1).
+	SymbolPrices *SymbolPriceStore
 
 	client *mongo.Client // for InTransaction
 
@@ -88,6 +90,7 @@ func New(db *mongo.Database) *Store {
 		Companies:    &CompanyStore{col: db.Collection("companies")},
 		Media:        &MediaStore{col: db.Collection("media")},
 		Watchlist:    &WatchlistStore{col: db.Collection("watchlist")},
+		SymbolPrices: &SymbolPriceStore{prices: db.Collection("symbol_prices"), history: db.Collection("symbol_history")},
 		client:       db.Client(),
 	}
 }

@@ -26,8 +26,8 @@ func TestEnsureIndexesCreatesAllCollectionIndexes(t *testing.T) {
 	mt.Run("indexes created", func(mt *mtest.T) {
 		// One createIndexes command per collection: holdings, transactions,
 		// users, sessions, portfolio_snapshots, portfolio_overall, companies,
-		// media, watchlist.
-		for range 9 {
+		// media, watchlist, symbol_prices, symbol_history.
+		for range 11 {
 			mt.AddMockResponses(mtest.CreateSuccessResponse(
 				bson.E{Key: "createdCollectionAutomatically", Value: false},
 				bson.E{Key: "numIndexesBefore", Value: 1},
@@ -41,7 +41,7 @@ func TestEnsureIndexesCreatesAllCollectionIndexes(t *testing.T) {
 		if err := EnsureIndexes(context.Background(), mt.DB, logger); err != nil {
 			t.Fatalf("EnsureIndexes: %v", err)
 		}
-		for _, col := range []string{"holdings", "transactions", "users", "sessions", "portfolio_snapshots", "portfolio_overall", "companies", "media", "watchlist"} {
+		for _, col := range []string{"holdings", "transactions", "users", "sessions", "portfolio_snapshots", "portfolio_overall", "companies", "media", "watchlist", "symbol_prices", "symbol_history"} {
 			if !strings.Contains(buf.String(), `"collection":"`+col+`"`) {
 				t.Errorf("log output missing collection %q: %s", col, buf.String())
 			}
@@ -118,7 +118,7 @@ func TestEnsureIndexesKeepsGoingAfterAFailure(t *testing.T) {
 	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
 	mt.Run("one failure", func(mt *mtest.T) {
 		mt.AddMockResponses(mtest.CreateCommandErrorResponse(mtest.CommandError{Code: 13, Name: "Unauthorized", Message: "not allowed"}))
-		for range 8 {
+		for range 10 {
 			mt.AddMockResponses(mtest.CreateSuccessResponse(bson.E{Key: "numIndexesAfter", Value: 2}))
 		}
 		err := EnsureIndexes(context.Background(), mt.DB, newBufLogger(&bytes.Buffer{}))
@@ -131,8 +131,8 @@ func TestEnsureIndexesKeepsGoingAfterAFailure(t *testing.T) {
 				created[event.Command.Lookup("createIndexes").StringValue()] = true
 			}
 		}
-		if len(created) != 9 || !created["watchlist"] {
-			t.Errorf("createIndexes ran for %d collections (watchlist: %v), want all 9", len(created), created["watchlist"])
+		if len(created) != 11 || !created["watchlist"] {
+			t.Errorf("createIndexes ran for %d collections (watchlist: %v), want all 11", len(created), created["watchlist"])
 		}
 	})
 }

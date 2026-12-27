@@ -105,6 +105,8 @@ type yahooChartResp struct {
 			Indicators struct {
 				Quote []struct {
 					Close []*float64 `json:"close"`
+					High  []*float64 `json:"high"`
+					Low   []*float64 `json:"low"`
 				} `json:"quote"`
 			} `json:"indicators"`
 		} `json:"result"`
@@ -346,4 +348,20 @@ func (s *PriceService) fetchChart(ctx context.Context, endpoint, symbol string) 
 		return yahooChartResp{}, fmt.Errorf("no quote result for %s", symbol)
 	}
 	return yr, nil
+}
+
+// GetHistory returns symbol's daily candles for a Yahoo chart range ("1y",
+// "1mo"), oldest first, dates in the exchange's own trading days. Not cached:
+// the backfill and the daily append call it once per symbol.
+func (s *PriceService) GetHistory(ctx context.Context, symbol, rangeParam string) (_ ChartHistory, retErr error) {
+	ctx, span := tracer.Start(ctx, "PriceService.GetHistory")
+	span.SetAttributes(attribute.String("symbol", symbol))
+	defer endSpan(span, &retErr)
+	endpoint := fmt.Sprintf("%s/v8/finance/chart/%s?interval=1d&range=%s",
+		s.baseURL, url.PathEscape(symbol), url.QueryEscape(rangeParam))
+	chart, err := s.fetchChart(ctx, endpoint, symbol)
+	if err != nil {
+		return ChartHistory{}, err
+	}
+	return parseChartHistory(symbol, chart), nil
 }

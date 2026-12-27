@@ -117,10 +117,48 @@ func runSnapshot(cmd *cobra.Command, _ []string) error {
 		zap.Bool("dry_run", flagSnapshotDryRun),
 	)
 
+	// The shared watchlist history is a separate step after the user
+	// snapshots: it never changes their outcome.
+	if appendsSymbolHistory(flagSnapshotUser, flagSnapshotDate) {
+		runSymbolHistoryStep(ctx, services.NewSymbolHistoryService(store.SymbolPrices, priceSvc, store.Watchlist, logger), flagSnapshotDryRun, logger)
+	} else {
+		logger.Info("symbol history step skipped: --user/--date scope the run to one user's snapshots")
+	}
+
 	if report.HasErrors() {
 		return fmt.Errorf("snapshot run had %d user-level failures", len(report.UserErrors))
 	}
 	return nil
+}
+
+// appendsSymbolHistory: the shared watchlist history is global market data, so
+// it belongs to the ordinary daily run only. A run scoped to one user or
+// replaying a date would otherwise fetch and write every user's watched
+// symbols.
+func appendsSymbolHistory(userFlag, dateFlag string) bool {
+	return userFlag == "" && dateFlag == ""
+}
+
+// symbolHistoryStep is what the snapshot job needs of the history service.
+type symbolHistoryStep interface {
+	AppendToday(ctx context.Context, dryRun bool) (services.SymbolHistoryReport, error)
+}
+
+// runSymbolHistoryStep appends today's candles for every watched symbol. Its
+// failures are logged and swallowed so the user-snapshot result stands; with
+// dryRun the service neither fetches nor writes (the flag promises no MongoDB
+// writes) and only reports how many symbols it would cover.
+func runSymbolHistoryStep(ctx context.Context, step symbolHistoryStep, dryRun bool, logger *zap.Logger) {
+	report, err := step.AppendToday(ctx, dryRun)
+	if err != nil {
+		logger.Warn("symbol history step failed", zap.Error(err))
+		return
+	}
+	logger.Info("symbol history step complete",
+		zap.Int("symbols", report.Symbols),
+		zap.Int("failed", report.Failed),
+		zap.Bool("dry_run", report.DryRun),
+	)
 }
 
 // tradingDate maps a wall-clock instant to the snapshot date it belongs to,

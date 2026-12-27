@@ -60,6 +60,14 @@ func EnsureIndexes(ctx context.Context, database *mongo.Database, logger *zap.Lo
 			// the Logos New tab's union of watched symbols (PR 4)
 			{Keys: bson.D{{Key: "symbol", Value: 1}}},
 		},
+		// Shared symbol history (DD-021 §3.1): one row per symbol per trading
+		// day, kept forever (no TTL), and one marker per symbol.
+		"symbol_prices": {
+			{Keys: bson.D{{Key: "symbol", Value: 1}, {Key: "date", Value: 1}}, Options: options.Index().SetUnique(true)},
+		},
+		"symbol_history": {
+			{Keys: bson.D{{Key: "symbol", Value: 1}}, Options: options.Index().SetUnique(true)},
+		},
 		"users": {
 			{Keys: bson.D{{Key: "username", Value: 1}}, Options: options.Index().SetUnique(true)},
 			// bootstrap check + super-admin "list admins" view
