@@ -66,7 +66,7 @@ export function WatchlistTable({ items, onRemove, busySymbol }: {
                 <td className="u2-center">
                   <button
                     type="button"
-                    className="ui2-btn wl-remove"
+                    className="ui2-btn ui2-btn-quiet-danger"
                     aria-label={`Remove ${item.symbol}`}
                     disabled={busySymbol === item.symbol}
                     onClick={() => onRemove(item.symbol)}

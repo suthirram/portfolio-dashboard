@@ -301,7 +301,7 @@ function AccountDetail({
         <Section title="Delete account" danger>
           <p className="ui2-note">Removes the account and its portfolio permanently.</p>
           <div className="ui2-dialog-actions" style={{ justifyContent: 'flex-start' }}>
-            <button type="button" className="ui2-btn ui2-btn-danger" disabled={busy} onClick={onDelete}>Delete account</button>
+            <button type="button" className="ui2-btn ui2-btn-quiet-danger" disabled={busy} onClick={onDelete}>Delete account</button>
           </div>
         </Section>
       )}

@@ -47,10 +47,6 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-/* Remove is a tertiary action repeated on every row: quiet until hovered or focused,
-   so the price and the figures stay the loudest thing in the row. */
-:root[data-ui="ui2"] .wl-remove { border-color: transparent; background: transparent; color: var(--u2-muted); font-weight: 500; box-shadow: none; }
-:root[data-ui="ui2"] .wl-remove:is(:hover, :focus-visible):not(:disabled) { color: var(--u2-red); border-color: var(--u2-red); background: var(--u2-redsoft); }
 :root[data-ui="ui2"] .wl-table td small { display: block; opacity: 0.7; font-size: 10px; }
 :root[data-ui="ui2"] .wl-msg { margin: 8px 0 0; font-size: 12px; }
 :root[data-ui="ui2"] .wl-msg-ok { color: var(--u2-green); }

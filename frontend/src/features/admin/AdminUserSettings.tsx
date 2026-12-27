@@ -221,7 +221,7 @@ function UserDetail({ listedUser, caller, isSuper, regions, regionLabel, busy, r
       {!isRowSuper && !isSelf && (
         <SettingsSection title="Danger zone" danger>
           <SettingRow label="Delete account" description="Removes the user and all their holdings. Cannot be undone.">
-            <button className="btn btn-sm btn-danger" disabled={busy}
+            <button className="btn btn-sm btn-ghost" disabled={busy}
               onClick={() => runAction(id, () => api.adminDeleteUser(id), `Permanently delete ${username} and all their holdings? This cannot be undone.`)}>Delete</button>
           </SettingRow>
         </SettingsSection>
