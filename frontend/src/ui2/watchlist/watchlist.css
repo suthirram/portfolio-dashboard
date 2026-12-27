@@ -1,9 +1,39 @@
 /* Watchlist page (PRD-021). Reuses the UI_2.0 primitives; only what they lack. */
 :root[data-ui="ui2"] .wl-page { display: grid; gap: 16px; }
-:root[data-ui="ui2"] .wl-add-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-:root[data-ui="ui2"] .wl-add-row input[type="text"] { flex: 1; min-width: 180px; }
-:root[data-ui="ui2"] .wl-counter { margin-left: auto; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-:root[data-ui="ui2"] .wl-tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+:root[data-ui="ui2"] .wl-add-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+/* Same field look as the Transactions filter inputs. */
+:root[data-ui="ui2"] .wl-add-row input[type="text"] {
+  flex: 1 1 260px;
+  min-width: min(260px, 100%);
+  background: var(--u2-bg);
+  color: var(--u2-text);
+  border: 1px solid var(--u2-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: 12px var(--u2-font);
+}
+:root[data-ui="ui2"] .wl-add-row input[type="text"]::placeholder { color: var(--u2-muted); }
+:root[data-ui="ui2"] .wl-add-row input[type="text"]:focus-visible { outline: 3px solid var(--u2-accent); outline-offset: 2px; }
+:root[data-ui="ui2"] .wl-add-row input[type="text"]:disabled { opacity: 0.45; }
+:root[data-ui="ui2"] .wl-counter {
+  margin-left: auto;
+  color: var(--u2-muted);
+  font: 600 12px var(--u2-font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root[data-ui="ui2"] .wl-add { padding: 18px; }
+/* .ui2-panel has no padding of its own: each block pads itself, as the
+   Transactions filters do, and the table runs edge to edge. */
+:root[data-ui="ui2"] .wl-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 18px;
+  border-bottom: 1px solid var(--u2-border);
+}
+:root[data-ui="ui2"] .wl-panel > .ui2-note,
+:root[data-ui="ui2"] .wl-panel > .wl-msg { margin: 0; padding: 14px 18px; }
 :root[data-ui="ui2"] .wl-scroll { overflow-x: auto; position: relative; }
 :root[data-ui="ui2"] .wl-table { width: 100%; }
 :root[data-ui="ui2"] .wl-table td { white-space: nowrap; }

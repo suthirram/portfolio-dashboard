@@ -43,7 +43,7 @@ export function Ui2WatchlistPage() {
         <AddSymbolForm count={items.length} limit={limit} onAdd={add} />
       </section>
 
-      <section className="ui2-panel">
+      <section className="ui2-panel wl-panel">
         <div className="wl-tabs" role="tablist" aria-label="Watchlist filter">
           {TAB_LABELS.map(([key, label]) => (
             <button
