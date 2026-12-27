@@ -41,7 +41,7 @@ export function Ui2HoldingDetailsDialog({ holding, xirr, xirrNote = '', close, e
     <div className="ui2-dialog-actions">
       <button className="ui2-btn" onClick={edit}>Edit</button>
       {ledger && <button className="ui2-btn" onClick={ledger}>Ledger</button>}
-      <button className="ui2-btn ui2-btn-danger" onClick={remove}>Delete</button>
+      <button className="ui2-btn ui2-btn-quiet-danger" onClick={remove}>Delete</button>
     </div>
   </Ui2Dialog>
 }

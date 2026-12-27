@@ -113,7 +113,7 @@ export function Ui2RecordDialog({ row, onAdd, onEdit, onDelete, onClose }: {
         </button>
         {row && onDelete && (
           <div className="ui2-dialog-actions">
-            <button type="button" className="ui2-btn ui2-btn-danger" disabled={busy}
+            <button type="button" className="ui2-btn ui2-btn-quiet-danger" disabled={busy}
               onClick={() => onDelete(row.date)}>Delete record</button>
           </div>
         )}
