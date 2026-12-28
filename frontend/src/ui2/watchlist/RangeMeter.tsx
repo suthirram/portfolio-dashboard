@@ -1,5 +1,7 @@
+import type { CSSProperties } from 'react'
 import { Tooltip } from '../../components/Tooltip'
 import type { RangeEnd, RangeLines, RangePosition } from './watchlistFormat'
+import './RangeMeter.css'
 
 // Near the low is amber, near the high blue: neither is red or green, which
 // already mean the day's change and P&L in the same row, and a watched symbol
@@ -19,7 +21,9 @@ function endNote(near: RangeEnd, beyond: boolean): string {
 // RangeMeter places today's price on a track from the 52-week low (left) to the
 // high (right). It is drawn on every row so the list can be scanned; only a
 // price within 5% of an end gets a colour and a "Near low/high" tag (or "New
-// low/high" past it), so the colour is never the only signal. No animation.
+// low/high" past it), so the colour is never the only signal. On first paint
+// the dot swings in and settles on the price (RangeMeter.css), so the meter
+// catches the eye; reduced motion skips it.
 // Hovering it shows the figures behind the dot in the app's tooltip at once.
 // Inline styles keep it identical in both interfaces, as RangeStack does.
 export function RangeMeter({ position, range, price }: {
@@ -50,14 +54,15 @@ export function RangeMeter({ position, range, price }: {
           position: 'relative', display: 'block', height: 4, minWidth: 64, borderRadius: 2,
           background: 'color-mix(in srgb, currentColor 18%, transparent)',
         }}>
-          <span style={{
-            position: 'absolute', top: '50%', left: `${fraction * 100}%`, width: 8, height: 8,
+          <span className="range-meter-dot" style={{
+            '--meter-at': `${fraction * 100}%`,
+            position: 'absolute', top: '50%', left: 'var(--meter-at)', width: 8, height: 8,
             borderRadius: '50%', transform: 'translate(-50%, -50%)', background: color ?? 'currentColor',
             boxShadow: color ? `0 0 0 2px color-mix(in srgb, ${color} 30%, transparent)` : undefined,
-          }} />
+          } as CSSProperties} />
         </span>
         {near && (
-          <span style={{ display: 'block', marginTop: 4, fontSize: 10, fontWeight: 700, color }}>
+          <span className="range-meter-tag" style={{ display: 'block', marginTop: 4, fontSize: 10, fontWeight: 700, color }}>
             {endLabel(near, beyond)}
           </span>
         )}

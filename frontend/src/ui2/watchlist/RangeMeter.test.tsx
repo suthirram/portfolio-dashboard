@@ -26,6 +26,13 @@ describe('RangeMeter', () => {
     expect(document.querySelector('.app-tooltip')).not.toHaveTextContent('52-week low')
   })
 
+  it('gives the settle animation the dot\'s final position', () => {
+    render(<RangeMeter position={rangePosition(150, 100, 200)} range={range} price="₹150.00" />)
+    const dot = document.querySelector('.range-meter-dot') as HTMLElement
+    expect(dot.style.getPropertyValue('--meter-at')).toBe('50%')
+    expect(dot.style.left).toBe('var(--meter-at)')
+  })
+
   it('draws nothing without a range', () => {
     const { container } = render(<RangeMeter position={null} range={range} price="₹150.00" />)
     expect(container).toBeEmptyDOMElement()
