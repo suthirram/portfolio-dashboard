@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio Dashboard LLD</title>
+<meta name="claude:search" content="Low-level design reference for a full-stack stock portfolio tracker: error contract, session auth, ledger replay algorithm, daily snapshots and history healing, pricing cache, CSV imports, watchlist cap, logo state machine, gold schema, migrations, MongoDB indexes, API catalogue and frontend routes. Dark blue technical reference with tables, code blocks and small diagrams. Also called an LLD or detailed design.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--deep:#071b30;--ink:#ffffff;--soft:#b9dcf5;--sky:#8fd3ff;--pink:#ff5c8a;--line:rgba(143,211,255,.28);--fill:rgba(143,211,255,.07)}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.band>*{max-width:1240px;margin-inline:auto}
+.deep{background:var(--deep)}
+h1{font-weight:300;font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 14px}
+h2{font-weight:300;font-size:clamp(26px,3.4vw,38px);line-height:1.1;margin:0 0 10px}
+h3{font-size:17px;font-weight:600;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch;color:var(--soft)}
+p b,li b{color:var(--ink);font-weight:600}
+code{font-size:.92em;color:var(--sky);overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+nav.scroll{display:flex;gap:6px 18px;flex-wrap:wrap;padding-top:14px}
+nav a{color:var(--sky);text-decoration:none;font-size:15px;padding:10px 0}
+nav a:hover,nav a:focus-visible{color:var(--ink);text-decoration:underline}
+figure{margin:18px 0 0}
+figcaption{color:var(--soft);font-size:14px;margin-top:10px;max-width:80ch}
+.wide{overflow-x:auto}
+.wide svg{display:block;width:100%;min-width:760px;height:auto}
+svg text{fill:var(--ink);font:600 13px "Hanken Grotesk",system-ui,sans-serif}
+svg .sm{fill:var(--soft);font-weight:400;font-size:12px}
+svg .lb{fill:var(--sky);font-weight:500;font-size:12px}
+svg .bx{fill:var(--fill);stroke:var(--sky);stroke-width:1.2}
+svg .hl{fill:rgba(255,92,138,.14);stroke:var(--pink);stroke-width:2}
+svg .zone{fill:none;stroke:var(--line);stroke-width:1.5;stroke-dasharray:6 6}
+svg .ln{stroke:var(--sky);stroke-width:1.4;fill:none}
+svg .pk{stroke:var(--pink)}
+svg .ds{stroke-dasharray:6 5}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px;margin-top:26px;border-top:1px solid var(--line)}
+.figs div{padding:14px 12px 0 0}
+.figs b{display:block;font-size:clamp(30px,4vw,44px);font-weight:300;line-height:1}
+.figs span{color:var(--soft);font-size:14px}
+.layers{display:grid;gap:0;margin-top:18px}
+.layer{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line);align-items:start}
+.layer>h3{color:var(--sky);font-weight:500}
+.layer>h3 small{display:block;color:var(--soft);font-weight:400;font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--fill);border-radius:6px;padding:6px 10px;font-size:14px;line-height:1.3}
+.chip small{display:block;color:var(--soft);font-size:13px}
+.chip.on{border-color:var(--pink);background:rgba(255,92,138,.12)}
+.down{color:var(--sky);font-size:13px;padding:2px 0 2px 206px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px;margin-top:18px}
+.store{border-top:2px solid var(--sky);padding-top:14px}
+.store.pg{border-color:var(--pink)}
+.store dl{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:8px 14px;margin:12px 0 0;font-size:15px}
+.store dt{color:var(--sky)}
+.store dd{margin:0;color:var(--soft)}
+.store dd code{color:var(--ink)}
+ol.flow{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;counter-reset:s}
+ol.flow li{counter-increment:s;position:relative;border:1px solid var(--line);background:var(--fill);border-radius:8px;padding:12px 14px 12px 44px;font-size:15px;color:var(--soft)}
+ol.flow li::before{content:counter(s);position:absolute;left:12px;top:11px;width:22px;height:22px;border-radius:50%;background:var(--sky);color:var(--bg);font-weight:700;font-size:13px;display:grid;place-items:center}
+ol.flow li.on{border-color:var(--pink)}
+ol.flow li.on::before{background:var(--pink);color:#fff}
+ol.flow b{display:block;color:var(--ink);margin-bottom:2px}
+.lanes{display:grid;gap:22px;margin-top:18px}
+.lane h3{color:var(--sky);font-weight:500}
+.lane .chips{align-items:center}
+.lane .arr{color:var(--sky)}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:600px){.layer{grid-template-columns:minmax(0,1fr);gap:8px}.down{padding-left:0}.store dl{grid-template-columns:minmax(0,1fr)}.store dd{margin-bottom:6px}}
+</style>
+<style>
+table{border-collapse:collapse;width:100%;font-size:15px;margin-top:14px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-top:1px solid var(--line)}
+th{color:var(--sky);font-weight:500;font-size:14px}
+td{color:var(--soft)}
+td:first-child{color:var(--ink)}
+td code,th code{color:var(--ink)}
+.tbl{overflow-x:auto;margin-top:8px}
+.tbl table{min-width:640px}
+pre{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:8px;padding:14px 16px;font-size:14px;line-height:1.5;color:var(--soft);margin:14px 0 0;overflow-x:auto}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:28px;margin-top:8px}
+.grid2>div>h3{margin-top:18px}
+ul.rules{margin:8px 0 0;padding-left:20px;color:var(--soft)}
+ul.rules li{margin:4px 0}
+.tag{display:inline-block;font-size:13px;padding:1px 7px;border-radius:5px;border:1px solid var(--line);color:var(--sky);margin-right:4px}
+.tag.p{border-color:var(--pink);color:#ffd0dc}
+</style>
+</head>
+<body>
+
+<header class="band">
+<div>
+<h1>Low-level design: the ledger is the only truth, and everything else replays it</h1>
+<p>Module-by-module design of Portfolio Dashboard as of December 2026: schemas and indexes, the algorithms behind positions and history, error contracts, and the frontend wiring. Read it after the <a href="hld.html" style="color:var(--sky)">high-level design</a>.</p>
+<figure class="wide">
+<svg viewBox="0 0 1200 300" role="img" aria-label="Request sequence: browser, HTTP edge, AuthGate, controller, service, store, database; errors map back to HTTP statuses">
+<defs><marker id="q1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fd3ff"/></marker></defs>
+<rect class="bx" x="20" y="20" width="140" height="44" rx="8"/><text x="90" y="47" text-anchor="middle">SPA client</text>
+<rect class="bx" x="190" y="20" width="150" height="44" rx="8"/><text x="265" y="47" text-anchor="middle">CSRFCheck · CORS</text>
+<rect class="hl" x="370" y="20" width="150" height="44" rx="8"/><text x="445" y="47" text-anchor="middle">AuthGate</text>
+<rect class="bx" x="550" y="20" width="150" height="44" rx="8"/><text x="625" y="47" text-anchor="middle">Controller</text>
+<rect class="bx" x="730" y="20" width="150" height="44" rx="8"/><text x="805" y="47" text-anchor="middle">Service</text>
+<rect class="bx" x="910" y="20" width="130" height="44" rx="8"/><text x="975" y="47" text-anchor="middle">Store</text>
+<rect class="bx" x="1070" y="20" width="110" height="44" rx="8"/><text x="1125" y="47" text-anchor="middle">Mongo / PG</text>
+<g class="ln ds"><line x1="90" y1="64" x2="90" y2="290"/><line x1="265" y1="64" x2="265" y2="290"/><line x1="445" y1="64" x2="445" y2="290"/><line x1="625" y1="64" x2="625" y2="290"/><line x1="805" y1="64" x2="805" y2="290"/><line x1="975" y1="64" x2="975" y2="290"/><line x1="1125" y1="64" x2="1125" y2="290"/></g>
+<line class="ln" x1="90" y1="95" x2="263" y2="95" marker-end="url(#q1)"/><text class="lb" x="100" y="88">POST + cookie + header</text>
+<line class="ln" x1="265" y1="125" x2="443" y2="125" marker-end="url(#q1)"/><text class="lb" x="275" y="118">403 if header missing</text>
+<line class="ln" x1="445" y1="155" x2="623" y2="155" marker-end="url(#q1)"/><text class="lb" x="455" y="148">user in ctx · 401 / 403</text>
+<line class="ln" x1="625" y1="185" x2="803" y2="185" marker-end="url(#q1)"/><text class="lb" x="635" y="178">currentUserId + DTO</text>
+<line class="ln" x1="805" y1="215" x2="973" y2="215" marker-end="url(#q1)"/><text class="lb" x="815" y="208">domain type</text>
+<line class="ln" x1="975" y1="235" x2="1123" y2="235" marker-end="url(#q1)"/><text class="lb" x="985" y="228">scopedFilter</text>
+<line class="ln pk" x1="803" y1="270" x2="92" y2="270" marker-end="url(#q1)"/><text class="lb" x="450" y="262" text-anchor="middle">typed error → status (400 · 404 · 409 · 413 · 415 · 422 · 423 · 503)</text>
+</svg>
+<figcaption>One request, top to bottom. Services return a sentinel error or <code>found=false</code>; only controllers know HTTP. Owner mismatch is <code>found=false</code>, so the answer is 404, never 403.</figcaption>
+</figure>
+<nav class="scroll" aria-label="Sections">
+<a href="#errors">Error contract</a><a href="#auth">Auth</a><a href="#ledger">Ledger</a><a href="#history">Snapshots</a><a href="#prices">Pricing</a><a href="#imports">Imports</a><a href="#watchlist">Watchlist</a><a href="#logos">Logos</a><a href="#gold">Gold</a><a href="#migrations">Migrations</a><a href="#schema">Schema</a><a href="#api">API</a><a href="#web">Frontend</a>
+</nav>
+</div>
+</header>
+
+<section class="band deep" id="errors">
+<div>
+<h2>Services speak in sentinel errors; controllers own the status codes</h2>
+<p>Every body is <code>{"error": "…"}</code>, rendered by the custom Echo error handler or a typed strict-server response.</p>
+<div class="tbl"><table>
+<thead><tr><th>Status</th><th>Raised by</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>400</td><td><code>ErrValidation</code>, <code>ErrOversell</code>, <code>ErrInvalidDate</code>, <code>ErrInvalidSymbol</code>, <code>ErrUnpriceable</code>, <code>ErrWatchlistFull</code>, <code>ErrLogoInvalid</code></td><td>Input shape or business rule refused; nothing written</td></tr>
+<tr><td>401</td><td>AuthGate</td><td>No live session (missing, expired, or hidden user)</td></tr>
+<tr><td>403</td><td>CSRFCheck, AuthGate tiers, <code>ErrLogoForbidden</code></td><td>Header missing, password change pending, role too low</td></tr>
+<tr><td>404</td><td><code>found=false</code>, <code>ErrNotWatched</code>, <code>ErrLogoNotFound</code>, gold route without <code>gold_enabled</code></td><td>Absent or not yours: never reveals that the id exists</td></tr>
+<tr><td>409</td><td><code>ErrAlreadyWatched</code>, <code>ErrLogoStale</code>, <code>ErrLogoChanged</code>, <code>ErrLogoNotPending</code>, <code>ErrLogoAwaitingReview</code>, <code>ErrClassificationConflict</code></td><td>Concurrent change or duplicate; reload and retry</td></tr>
+<tr><td>413 · 415</td><td><code>ErrLogoTooLarge</code> · <code>ErrLogoUnsupported</code></td><td>Logo over 2 MB · not PNG, JPEG or WebP</td></tr>
+<tr><td>422</td><td>Trade and dividend import commit</td><td>Rows turned invalid between preview and confirm; carries a fresh preview</td></tr>
+<tr><td>423</td><td>Login, recovery</td><td>Account locked, or 3 wrong security answers</td></tr>
+<tr><td>503</td><td>goldGate, <code>ErrWatchlistUnavailable</code></td><td>Postgres not configured · watchlist unique indexes missing</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="auth">
+<div>
+<h2>Sessions are opaque rows; the gate resolves the user once per request</h2>
+<div class="grid2">
+<div>
+<h3>Session lifecycle</h3>
+<ul class="rules">
+<li>Id: 32 random bytes, base64url, stored as <code>sessions._id</code>; cookie <code>pd_session</code>, HttpOnly, Secure, SameSite=None in production.</li>
+<li><code>SessionTTL</code> = 30 days. <code>refreshSession</code> slides <code>expires_at</code> at most once a day (only when less than TTL − 24 h remains), so steady traffic does not write every request.</li>
+<li>TTL index on <code>expires_at</code> removes old rows; an expired row seen by the gate is deleted at once and the cookie cleared.</li>
+<li>A <code>disabled</code> (hidden) user loses access on the next request: the cookie is cleared, 401.</li>
+<li>Logout deletes the row: revocation is immediate.</li>
+</ul>
+<h3>Credentials</h3>
+<ul class="rules">
+<li>Passwords and the three security answers: bcrypt, default cost.</li>
+<li>Wrong password increments <code>login_failures</code>; <code>locked</code> answers 423.</li>
+<li>Recovery: step 1 returns the questions, step 2 checks all three; <code>security_question_failures ≥ 3</code> locks recovery (423) until <code>POST /admin/users/{id}/reset-lockout</code> or the <code>admin reset-lockout</code> CLI.</li>
+<li>First run creates <code>admin/admin</code> with <code>must_change_password</code>; only the onboarding routes answer until it is cleared.</li>
+</ul>
+</div>
+<div>
+<h3>AuthGate order</h3>
+<ol class="flow" style="grid-template-columns:minmax(0,1fr)">
+<li><b>loadSession</b>Cookie → session → user; put user and session id on the request context.</li>
+<li><b>Public route?</b><code>publicRoutes</code> map or the <code>/api/specs/</code> tree: pass.</li>
+<li><b>No user</b>401 "not logged in".</li>
+<li><b>must_change_password</b>403 unless the route is in <code>onboardingRoutes</code>.</li>
+<li class="on"><b>Tier</b><code>routeTiers[METHOD path]</code>: user (default), admin, superadmin → 403.</li>
+<li><b>Gold</b><code>/api/gold/*</code> without <code>gold_enabled</code> → 404.</li>
+</ol>
+<h3>Region scope (admin handlers)</h3>
+<p>Target accepted only if <code>target.role == "user"</code> and <code>target.region == caller.region</code>; the super admin bypasses but cannot demote, move or delete itself.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band deep" id="ledger">
+<div>
+<h2>A position is a pure replay of its ledger, judged at the end of each day</h2>
+<p><code>RecomputePosition(txns) (Position, error)</code> in <code>services/ledger.go</code> is pure and deterministic. <code>recomputeAndPersist</code> is the only writer of the derived holding fields.</p>
+<div class="tbl"><table>
+<thead><tr><th>Type</th><th>Required input</th><th>Quantity</th><th>Basis</th><th>Realised / dividends</th></tr></thead>
+<tbody>
+<tr><td><code>opening</code></td><td>quantity ≥ 0, amount</td><td>+ qty</td><td>+ amount</td><td>+ <code>realized_seed</code></td></tr>
+<tr><td><code>buy</code></td><td>qty &gt; 0, amount ≥ 0</td><td>+ qty</td><td>+ amount</td><td>—</td></tr>
+<tr><td><code>sell</code></td><td>qty &gt; 0, amount ≥ 0</td><td>− qty</td><td>− avg × qty</td><td>realised += amount − avg × qty</td></tr>
+<tr><td><code>split</code></td><td>ratio &gt; 0</td><td>× ratio</td><td>unchanged</td><td>—</td></tr>
+<tr><td><code>bonus</code></td><td>ratio &gt; 0</td><td>+ qty ÷ ratio</td><td>unchanged</td><td>—</td></tr>
+<tr><td><code>dividend</code></td><td>amount, not in the future</td><td>—</td><td>—</td><td>dividends += amount (integer cents)</td></tr>
+<tr><td><code>merger</code></td><td>exactly 1 leg, other holding</td><td>→ 0</td><td>→ 0 (to target)</td><td>no gain realised</td></tr>
+<tr><td><code>demerger</code></td><td>exactly 2 legs, distinct holdings</td><td>→ 0</td><td>→ 0 (to targets)</td><td>no gain realised</td></tr>
+</tbody></table></div>
+<div class="grid2">
+<div>
+<h3>Replay order and oversell</h3>
+<pre>sort: opening first (timeless baseline),
+      then date, then created_at
+for each event:
+  day changed?  settle(endOfDay)
+  sell &gt; held?  park it in waiting
+  else apply event; settle(false)
+settle(true)
+avg_cost = basis / qty   (0 when flat)</pre>
+<p style="margin-top:10px">A parked sell waits for same-day buys. Only a day that still ends short is <code>ErrOversell</code> (400): the sell is capped at what is held.</p>
+</div>
+<div>
+<h3>Write path (Create)</h3>
+<ol class="flow" style="grid-template-columns:minmax(0,1fr)">
+<li><b>Scope</b><code>HoldingStore.GetScoped(userId, id)</code>; miss → 404.</li>
+<li><b>Validate</b><code>validateTxnInput</code> against the IST date today.</li>
+<li><b>Insert</b>Currency copied from the holding (<code>ledgerCurrency</code>, never blank).</li>
+<li><b>Merger legs</b><code>createLinkedOpenings</code> on target holdings; leg txn ids stamped back on the event.</li>
+<li class="on"><b>Recompute</b>On failure, delete the event and linked openings: a compensating rollback, not a Mongo transaction.</li>
+<li><b>Heal</b><code>healAfter</code>: skip if every event is a dividend or dated today or later; else <code>RecomputeFrom(earliest)</code>. Heal errors are logged, never returned.</li>
+</ol>
+</div>
+</div>
+<p style="margin-top:14px">Update restores the previous values if the new ones oversell. Editing an <code>opening</code>'s date through the ledger also stamps <code>opening_date</code>, so the two never disagree.</p>
+</div>
+</section>
+
+<section class="band" id="history">
+<div>
+<h2>Snapshots freeze each day; healing rewrites only rows that have stored lines</h2>
+<div class="grid2">
+<div>
+<h3>Daily job: <code>SnapshotService.Run</code></h3>
+<ul class="rules">
+<li><code>SnapshotTradingDay(now) = istDayOf(now − 8 h)</code>: the 08:00 IST cut-over, so 00:00 UTC lands on the previous IST day.</li>
+<li>Iterates active users (not disabled); one user's failure goes to <code>RunReport.UserErrors</code> and the loop continues; a cancelled context stops the run.</li>
+<li><code>BuildSnapshot</code>: per holding, bucket by <code>CurrencyOf</code> (unknown currency excluded), invested = qty × avg cost, current = qty × price; weekends reuse the latest prior row's closes.</li>
+<li>Mutual funds are valued at the mfapi NAV for the date.</li>
+<li>FX: a live EUR→INR rate only for the current trading day; a stored good rate is never overwritten.</li>
+<li><code>SnapshotStore.Upsert</code> per (user, date) merges manual buckets and writes <code>portfolio_overall</code> when attached.</li>
+<li><code>--dry-run</code> builds without writing and skips symbol history.</li>
+</ul>
+</div>
+<div>
+<h3>Healing: <code>RecomputeFrom(userId, from)</code></h3>
+<ul class="rules">
+<li>Lists stored rows in [from, today]; never creates missing days.</li>
+<li>A row whose <code>holdings</code> lines are absent (legacy or manual-only) is skipped; an empty array is still recomputed.</li>
+<li>Per holding: <code>asOfLedger(txns, rowDate)</code> then <code>RecomputePosition</code>; valued at the close stored on that row's line, or at average cost when none.</li>
+<li><code>asOfLedger</code> keeps events dated before the row; keeps the <code>opening</code> unless its <code>opening_date</code> is set and on or after the row. Unset means always held.</li>
+</ul>
+<h3>Row document</h3>
+<pre>portfolio_snapshots {
+  user_id, date (UTC midnight), currency: "INR",
+  regions: { INR|EUR|USD: { invested, current,
+    source: cron|manual, original_cron_*?,
+    write_currency? } },
+  holdings: [ { symbol, script, currency, quantity,
+    avg_cost, close_price, price_date,
+    invested, current } ]   // cron rows only
+}</pre>
+</div>
+</div>
+<h3 style="margin-top:22px">Overall worth: <code>OverallPoints(days, gold)</code></h3>
+<p>Per day: stored INR stock totals + gold as-of that day, then EUR at the day's stored rate. An amount is <code>null</code>, never a partial figure, when the day has no rate or stock totals, when gold cannot be read, or when gold was held but has no price.</p>
+</div>
+</section>
+
+<section class="band deep" id="prices">
+<div>
+<h2>Every valuation prices through one cached fetcher and one currency rule</h2>
+<div class="grid2">
+<div>
+<h3><code>PriceService</code></h3>
+<ul class="rules">
+<li>Yahoo v8 chart: <code>/v8/finance/chart/{symbol}?interval=1d&amp;range=1d</code> for quotes; <code>period1/period2</code> for daily closes; <code>range=1y|1mo</code> for history.</li>
+<li>In-memory cache per symbol, 5-minute TTL, guarded by <code>sync.RWMutex</code>; per instance, so each Cloud Run instance warms its own.</li>
+<li>Forex: <code>GetForexRate(from, to)</code> quotes <code>{TO}{FROM}=X</code> through the same cache and returns its inverse.</li>
+<li><code>.NS</code>/<code>.BO</code> fund tickers resolve a <code>scheme_code</code> through mfapi.in for NAVs.</li>
+</ul>
+</div>
+<div>
+<h3><code>holdingQuote</code> and company data</h3>
+<ul class="rules">
+<li>Returns the quote in the holding's currency: a USD quote on a EUR holding converts at the live rate; a failed rate fails the quote, so the row shows <code>price_error</code> and values at 0 rather than mixing currencies.</li>
+<li>Used by <code>/prices</code>, <code>/summary</code>, the snapshot job and stock XIRR.</li>
+<li><code>CompanyProfileService</code>: quoteSummary with a cookie + crumb session, one retry on 401/403, pause on 429. Profile cached 24 h when found, 1 h when missing, 1 min when Yahoo is unavailable; P/E cached 6 h; funds skip the P/E call.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="imports">
+<div>
+<h2>Imports preview with reads only, then commit everything or nothing</h2>
+<div class="grid2">
+<div>
+<h3>Trades CSV: <code>TradeImportService</code></h3>
+<ol class="flow" style="grid-template-columns:minmax(0,1fr)">
+<li><b>evaluate</b>Validate rows, resolve symbols and aliases, cover sells with the opening balance.</li>
+<li><b>splitReplacements</b>A row matching a stored trade replaces it, matched by occurrence.</li>
+<li><b>oversoldHoldings</b>Replay each touched ledger with the new rows.</li>
+<li class="on"><b>Import</b>New holdings, trades, replacements, aliases, recomputed positions and the History heal in one Mongo transaction (<code>txRunner</code>).</li>
+<li><b>Drift</b>Rows invalid at confirm → 422 with a fresh preview.</li>
+</ol>
+</div>
+<div>
+<h3>Dividends CSV</h3>
+<ul class="rules">
+<li>Key: <code>DividendKey{holdingId, day, cents}</code>; rows match holdings by script, symbol or alias.</li>
+<li><code>partitionByKey</code> (shared by every CSV import): each stored event absorbs one sheet row with the same key; extra repeats are new.</li>
+<li>Running cumulative column mismatches are warnings only.</li>
+<li>Dividend-only writes do not heal History: snapshots carry no dividends.</li>
+<li>Dividends sum in integer cents everywhere, so totals never drift.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band deep" id="watchlist">
+<div>
+<h2>The 50-symbol cap lives in a unique index, not in a count</h2>
+<div class="grid2">
+<div>
+<h3><code>WatchlistStore.Insert</code></h3>
+<pre>for slot := 1; slot &lt;= 50; slot++ {
+  insert {user_id, symbol, slot}
+  ok            → done
+  dup on symbol → ErrDuplicate      (409)
+  dup on slot   → try next slot
+}
+→ ErrWatchlistFull                  (400)</pre>
+<p style="margin-top:10px">Unique <code>(user_id, symbol)</code> and <code>(user_id, slot)</code> make two concurrent 50th adds safe. <code>requireIndexes</code> refuses writes (503) until both indexes exist; success latches.</p>
+</div>
+<div>
+<h3>Add and list</h3>
+<ul class="rules">
+<li>Add order: duplicate check → cap → Yahoo price, so a duplicate is 409 even during a Yahoo outage. Stores the add-time price as the "since added" baseline.</li>
+<li>List enriches rows within 20 s; unfinished rows return with <code>price_error</code>. P/E fills afterwards under its own budget.</li>
+<li>Market fields are raw listing-currency quotes; held P&amp;L goes through <code>holdingQuote</code>.</li>
+</ul>
+<h3>Shared symbol history</h3>
+<ul class="rules">
+<li><code>symbol_prices</code>: one row per symbol per day, shared, kept forever; <code>symbol_history.complete_through</code> marks contiguity.</li>
+<li>Repair when stale over 5 days, a gap, or a suspected split: 1-year backfill. Range is trusted when it holds 200+ rows of the 365-day window.</li>
+<li><code>AppendToday</code>: last month per watched symbol, 5 workers, one failure never fatal.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="logos">
+<div>
+<h2>One pure function decides every logo request by role and state</h2>
+<figure class="wide">
+<svg viewBox="0 0 1000 220" role="img" aria-label="Logo state machine: new to pending on a user suggestion, pending to decided on approve, pending back to new on reject or withdraw, decided to removed on super admin delete, removed or new deleted on a further delete">
+<defs><marker id="q2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fd3ff"/></marker></defs>
+<rect class="bx" x="20" y="80" width="150" height="56" rx="8"/><text x="95" y="104" text-anchor="middle">New</text><text class="sm" x="95" y="123" text-anchor="middle">state none</text>
+<rect class="bx" x="290" y="80" width="150" height="56" rx="8"/><text x="365" y="104" text-anchor="middle">Pending</text><text class="sm" x="365" y="123" text-anchor="middle">one suggestion</text>
+<rect class="hl" x="560" y="80" width="150" height="56" rx="8"/><text x="635" y="104" text-anchor="middle">Decided</text><text class="sm" x="635" y="123" text-anchor="middle">live media_id</text>
+<rect class="bx" x="830" y="80" width="150" height="56" rx="8"/><text x="905" y="104" text-anchor="middle">Removed</text><text class="sm" x="905" y="123" text-anchor="middle">letters shown</text>
+<line class="ln" x1="170" y1="96" x2="288" y2="96" marker-end="url(#q2)"/><text class="lb" x="229" y="88" text-anchor="middle">user suggests</text>
+<line class="ln" x1="290" y1="122" x2="172" y2="122" marker-end="url(#q2)"/><text class="lb" x="229" y="150" text-anchor="middle">reject · withdraw</text>
+<line class="ln" x1="440" y1="108" x2="558" y2="108" marker-end="url(#q2)"/><text class="lb" x="499" y="100" text-anchor="middle">approve(media)</text>
+<line class="ln" x1="710" y1="108" x2="828" y2="108" marker-end="url(#q2)"/><text class="lb" x="769" y="100" text-anchor="middle">SA delete</text>
+<path class="ln" d="M95 80 C 95 20, 635 20, 635 78" marker-end="url(#q2)"/><text class="lb" x="365" y="30" text-anchor="middle">super admin upload decides directly</text>
+<path class="ln ds" d="M905 136 C 905 200, 95 200, 95 138" marker-end="url(#q2)"/><text class="lb" x="500" y="196" text-anchor="middle">SA delete on Removed or New deletes the company</text>
+</svg>
+<figcaption><code>decideLogo(caller, company, request)</code> in <code>logo_rules.go</code> returns the operation or a typed error. <code>LogoService.Put</code>/<code>Delete</code> read and decide inside one Mongo transaction; DELETE carries <code>?expect=&lt;state&gt;</code>, and a mismatch is 409.</figcaption>
+</figure>
+<ul class="rules">
+<li>Users and region admins: one suggestion while New; only its submitter may replace or withdraw it; someone else's is "awaiting review" (409); a decision is final (403).</li>
+<li>Approve must name the media the super admin reviewed; a newer suggestion makes it stale (409).</li>
+<li><code>NormalizeLogo</code>: PNG, JPEG or WebP up to 2 MB → PNG at most 128 px, sha256 hash; SVG refused. <code>media</code> is deduplicated on hash and served immutable from <code>/media/{id}</code>.</li>
+<li><code>GET /logos</code> carries an ETag; the viewer sees Decided logos and only their own Pending suggestion.</li>
+</ul>
+</div>
+</section>
+
+<section class="band deep" id="gold">
+<div>
+<h2>Gold stores what the bill says and derives the rest on read</h2>
+<div class="grid2">
+<div>
+<h3>Postgres schema</h3>
+<pre>gold_transactions (
+  id BIGSERIAL PK, user_id TEXT,   -- Mongo ObjectId hex
+  txn_date DATE, gm_price NUMERIC(14,2) &gt; 0,
+  weight_grams NUMERIC(12,3) &lt;&gt; 0, -- negative = return
+  quote_price, bill_amount NUMERIC(14,2) NULL,
+  actual_paid NUMERIC(14,2),
+  billed_weight NUMERIC(12,3) NULL,
+  chennai_rate TEXT NULL,          -- free remark
+  created_at, updated_at TIMESTAMPTZ )
+INDEX gold_txn_user_date (user_id, txn_date)
+
+gold_daily_prices (
+  user_id TEXT, price_date DATE,
+  price_per_gram NUMERIC(14,2) &gt; 0,
+  PRIMARY KEY (user_id, price_date) )</pre>
+</div>
+<div>
+<h3>Derived per row (<code>GoldComputed</code>)</h3>
+<div class="tbl"><table style="min-width:0">
+<tbody>
+<tr><td>gold_cost</td><td>gm_price × grams</td></tr>
+<tr><td>gst_on_cost</td><td>3% of gold_cost</td></tr>
+<tr><td>total_expected</td><td>gold_cost + gst_on_cost</td></tr>
+<tr><td>nett_per_gram</td><td>actual_paid ÷ grams</td></tr>
+<tr><td>nett_reduction</td><td>bill_amount − actual_paid</td></tr>
+<tr><td>nimmi_loss</td><td>actual_paid − gold_cost</td></tr>
+</tbody></table></div>
+<ul class="rules">
+<li>Every <code>GoldDao</code> query pins <code>user_id</code> in its WHERE clause.</li>
+<li>Metrics: totals, value at the latest price, GOLDBEES P&amp;L from stock holdings, XIRR (ACT/365, Newton–Raphson with bisection fallback).</li>
+<li>History overlay: as-of grams × nearest earlier price per row date.</li>
+<li>Missing days: calendar days since first purchase without a price, bounded by the IST calendar.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="migrations">
+<div>
+<h2>Migrations run once per database, resumable batch by batch</h2>
+<ul class="rules">
+<li>Registry <code>migrationSteps</code> in <code>cmd/migrate_pending.go</code>; versions <code>YYYYMMDD_NN</code>; <code>Validate</code> rejects bad, duplicate or unordered versions.</li>
+<li><code>Step.Run(ctx, cursor) (next, err)</code> does one idempotent batch; the runner saves the cursor after each batch and stops when <code>next</code> is nil.</li>
+<li>Claim with a 2-minute lease, renewed every third of it; losing the lease cancels the step so two runs never write at once.</li>
+<li>Status in <code>migrations</code>: <code>in_progress</code> → <code>done</code> | <code>failed</code> (with <code>last_error</code>, <code>attempts</code>). A failed step stops the run; the next run resumes from its cursor. After deploy a failure warns rather than failing the pipeline.</li>
+<li>Bare <code>migrate</code> also applies the embedded Postgres SQL; <code>serve</code> never migrates.</li>
+</ul>
+</div>
+</section>
+
+<section class="band deep" id="schema">
+<div>
+<h2>Mongo collections, keys and indexes</h2>
+<div class="tbl"><table>
+<thead><tr><th>Collection</th><th>Key fields</th><th>Indexes</th></tr></thead>
+<tbody>
+<tr><td><code>users</code></td><td>username (lowercase), role, region, disabled, locked, login_failures, security_question_failures, must_change_password, security_questions[3], gold_enabled, premium, ui_mode</td><td><span class="tag p">username unique</span><span class="tag">role</span><span class="tag">region+role</span></td></tr>
+<tr><td><code>sessions</code></td><td>_id (opaque), user_id, created_at, expires_at, user_agent</td><td><span class="tag">user_id</span><span class="tag p">expires_at TTL 0</span></td></tr>
+<tr><td><code>holdings</code></td><td>user_id, script, symbol, exchange, type, currency, aliases, classification, scheme_code; derived stocks_owned, avg_cost_price, realized_pnl, total_dividends</td><td><span class="tag">symbol</span><span class="tag">exchange</span><span class="tag">user_id+script</span></td></tr>
+<tr><td><code>transactions</code></td><td>user_id, holding_id, type, date, quantity, amount, ratio, realized_seed, opening_date, currency, legs[]</td><td><span class="tag">user+holding+date</span><span class="tag">holding_id</span><span class="tag">user+date↓+created↓</span><span class="tag">user+type+currency+date+created+_id</span></td></tr>
+<tr><td><code>portfolio_snapshots</code></td><td>user_id, date, regions{}, holdings[]</td><td><span class="tag p">user_id+date↓ unique</span><span class="tag">date</span></td></tr>
+<tr><td><code>portfolio_overall</code></td><td>user_id, date, eur_inr, fx_date, fx_carried, stocks_invested_inr, stocks_current_inr</td><td><span class="tag p">user_id+date↓ unique</span></td></tr>
+<tr><td><code>watchlist</code></td><td>user_id, symbol, name, slot, added_price, added_currency</td><td><span class="tag p">user+symbol unique</span><span class="tag p">user+slot unique</span><span class="tag">symbol</span></td></tr>
+<tr><td><code>symbol_prices</code></td><td>symbol, date, currency, close, high, low, source</td><td><span class="tag p">symbol+date unique</span></td></tr>
+<tr><td><code>symbol_history</code></td><td>symbol, complete_through</td><td><span class="tag p">symbol unique</span></td></tr>
+<tr><td><code>companies</code></td><td>name, symbols[], state, media_id, pending{media_id, submitted_by, submitted_at}, decided_by/at</td><td><span class="tag p">symbols unique</span><span class="tag">state</span><span class="tag">media_id</span><span class="tag">pending.media_id</span></td></tr>
+<tr><td><code>media</code></td><td>hash, content_type, bytes, width, height, size, uploaded_by, last_used_at</td><td><span class="tag p">hash unique</span></td></tr>
+<tr><td><code>migrations</code></td><td>_id (version), status, cursor, attempts, lease_owner, lease_expires_at, last_error</td><td>_id</td></tr>
+<tr><td><code>app_branding</code></td><td>font (roboto | jetbrains_mono)</td><td>_id</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="api">
+<div>
+<h2>API surface by domain and tier</h2>
+<p>All under <code>/api</code>. Tier: <span class="tag">public</span> no session; <span class="tag">user</span> default; <span class="tag p">admin</span> region-scoped; <span class="tag p">SA</span> super admin only. Every <code>/admin/users/{id}/…</code> portfolio route mirrors the owner's route for act-as.</p>
+<div class="tbl"><table>
+<thead><tr><th>Domain</th><th>Endpoints</th><th>Tier</th></tr></thead>
+<tbody>
+<tr><td>Auth</td><td>POST signup, login, logout, recover/questions, recover, onboarding · GET me, security-questions · PUT password, profile, security-questions/answers · GET /regions</td><td>public / user</td></tr>
+<tr><td>Holdings</td><td>GET, POST /holdings · GET, PUT, DELETE /holdings/{id} · PUT /holdings/{id}/classification</td><td>user</td></tr>
+<tr><td>Ledger</td><td>GET, POST /holdings/{id}/transactions · GET /transactions · PUT, DELETE /transactions/{id} · GET /transactions/investment-delta</td><td>user</td></tr>
+<tr><td>Imports</td><td>POST /transactions/import/preview, /transactions/import · POST /dividends/import/preview, /dividends/import</td><td>user</td></tr>
+<tr><td>Dividends</td><td>GET, DELETE /dividends?currency</td><td>user</td></tr>
+<tr><td>Valuation</td><td>GET /prices, /summary, /xirr, /recap/{year}</td><td>user</td></tr>
+<tr><td>Market</td><td>GET /market/price, /market/forex, /market/profile</td><td>user</td></tr>
+<tr><td>History</td><td>GET, POST /history · GET /history/overall, /history/fx-missing · POST /history/fx-refetch, /history/paste · PUT /history/{date}/regions · DELETE /history/{date}</td><td>user</td></tr>
+<tr><td>Gold</td><td>GET, POST /gold/transactions · PUT, DELETE /gold/transactions/{id} · GET, PUT /gold/prices · GET /gold/missing-dates, /gold/metrics</td><td>user + gold_enabled</td></tr>
+<tr><td>Watchlist</td><td>GET, POST /watchlist · DELETE /watchlist/{symbol} · GET /watchlist/{symbol}/history</td><td>user</td></tr>
+<tr><td>Logos</td><td>GET /logos · PUT, DELETE /logos/{symbol} · GET /media/{id}</td><td>user (rules by role)</td></tr>
+<tr><td>Branding</td><td>GET /branding · PUT /admin/branding</td><td>user · SA</td></tr>
+<tr><td>Admin users</td><td>GET /admin/users, /admin/users/{id} · DELETE /admin/users/{id} · POST reset-lockout, hide, reactivate</td><td>admin</td></tr>
+<tr><td>Admin roles and flags</td><td>GET /admin/admins · POST promote, demote · PUT region, gold, premium, delta-from-history, ui-revamp, ui-mode</td><td>SA</td></tr>
+<tr><td>Act-as</td><td>/admin/users/{id}/holdings[/…], transactions[/…], prices, summary, xirr, dividends[/…], imports</td><td>admin</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band deep" id="web">
+<div>
+<h2>Frontend: guarded routes, typed calls, and one place that picks the shell</h2>
+<div class="grid2">
+<div>
+<h3>Routes and guards (<code>App.tsx</code>)</h3>
+<div class="tbl"><table style="min-width:0">
+<tbody>
+<tr><td>RedirectIfAuthed</td><td>/login, /signup, /forgot-password</td></tr>
+<tr><td>none</td><td>/onboarding</td></tr>
+<tr><td>RequireAuth</td><td>/, /history, /history/chart/:region, /transactions, /transactions/delta, /dividends, /watchlist, /recap/:year, /profile</td></tr>
+<tr><td>RequireGold</td><td>/gold</td></tr>
+<tr><td>RequireAdmin</td><td>/admin, /admin/users/:id[/transactions | /dividends]</td></tr>
+<tr><td>RequireSuperAdmin</td><td>/admin/admins, /admin/branding, /admin/logos</td></tr>
+</tbody></table></div>
+</div>
+<div>
+<h3>Wiring</h3>
+<ul class="rules">
+<li><code>AuthProvider</code> calls <code>/api/auth/me</code> on mount and exposes <code>user, loading, refresh, setUser, logout</code>.</li>
+<li><code>lib/api/client.ts</code>: one <code>api</code> object, types from <code>schema.gen.ts</code>, <code>credentials: 'include'</code>, <code>X-Requested-With: portfolio-dashboard</code> on writes, <code>ApiError</code> carrying status and body.</li>
+<li><code>ShellLayout</code> renders <code>Ui2Shell</code> when <code>useUiMode() === 'ui2'</code>, else the glass <code>AppShell</code>; feature dispatchers do the same split.</li>
+<li><code>LogoMapProvider</code> sits above both shells: <code>getLogoMap(etag)</code> revalidates on navigation and focus; <code>StockIcon</code> renders a logo or letters.</li>
+<li><code>useHoldings(userId?)</code> switches to <code>/api/admin/users/:id/…</code> for act-as.</li>
+<li>Dev: Vite proxies <code>/api</code> to <code>:8080</code>; production builds use <code>VITE_API_URL</code>.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<footer class="band">
+<div>
+<p>Drawn from the code on 28 Dec 2026: <code>backend/internal/{domain,db,httpserver,services,persistence,migration}</code>, <code>backend/api/specs/</code>, <code>frontend/src/</code>. Companion to <code>hld.html</code>.</p>
+</div>
+</footer>
+
+</body>
+</html>

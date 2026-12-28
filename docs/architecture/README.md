@@ -2,7 +2,8 @@
 
 Portfolio Dashboard — AS-IS architecture reference.
 
-> **Start with [hld.html](hld.html)** — the current high-level design (December 2026).
+> **Start with [hld.html](hld.html)** — the current high-level design (December 2026),
+> then [lld.html](lld.html) for the module-level design.
 > The Markdown set below dates from PR #410 and predates company logos, the
 > watchlist and symbol history, `portfolio_overall`, and the migration runner.
 
@@ -11,6 +12,7 @@ Portfolio Dashboard — AS-IS architecture reference.
 | File | Contents |
 |------|----------|
 | [hld.html](hld.html) | Current HLD: system context, backend layers, data stores, ledger and nightly flows, tenancy, API contract, frontend, CI/CD |
+| [lld.html](lld.html) | Current LLD: error contract, auth gate and sessions, ledger replay, snapshots and healing, pricing, imports, watchlist, logo state machine, gold schema, migrations, Mongo indexes, API catalogue, frontend routes |
 | [system-architecture.md](system-architecture.md) | High-level system overview, C4 container diagram, component map |
 | [component-architecture.md](component-architecture.md) | Internal backend + frontend module breakdown |
 | [database-schema.md](database-schema.md) | MongoDB collections, Postgres tables, indexes, relationships |
