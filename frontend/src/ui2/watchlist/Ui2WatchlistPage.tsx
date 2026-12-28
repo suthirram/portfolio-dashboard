@@ -15,7 +15,7 @@ const TAB_LABELS: [WatchlistTab, string][] = [['all', 'All'], ['holdings', 'Hold
 export function Ui2WatchlistPage() {
   const [params, setParams] = useSearchParams()
   const tab = parseTab(params.get('tab'))
-  const { items, limit, loading, error, add, remove } = useWatchlist()
+  const { items, limit, loading, error, add, remove, retry, retrying } = useWatchlist()
   const [busySymbol, setBusySymbol] = useState('')
   const [removeError, setRemoveError] = useState('')
 
@@ -59,7 +59,14 @@ export function Ui2WatchlistPage() {
           ))}
         </div>
 
-        {error && <p className="wl-msg wl-msg-error" role="alert">{error}</p>}
+        {error && (
+          <div className="wl-retry">
+            <p className="wl-msg wl-msg-error" role="alert">{error}</p>
+            <button type="button" className="ui2-btn" disabled={retrying} onClick={retry}>
+              {retrying ? 'Retrying…' : 'Retry'}
+            </button>
+          </div>
+        )}
         {removeError && <p className="wl-msg wl-msg-error" role="alert">{removeError}</p>}
         {loading && <p className="ui2-note">Loading…</p>}
         {!loading && !error && items.length === 0 && (

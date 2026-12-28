@@ -48,6 +48,25 @@ beforeEach(() => {
 })
 
 describe('Ui2WatchlistPage', () => {
+  it('lets the user retry a failed list load and disables Retry until it completes', async () => {
+    let resolveRetry: (value: ReturnType<typeof list>) => void = () => {}
+    const retryResponse = new Promise<ReturnType<typeof list>>(resolve => { resolveRetry = resolve })
+    api.getWatchlist
+      .mockRejectedValueOnce(new ApiError(503, 'Watchlist unavailable'))
+      .mockReturnValueOnce(retryResponse)
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Watchlist unavailable')
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(screen.getByRole('button', { name: 'Retrying…' })).toBeDisabled()
+    expect(api.getWatchlist).toHaveBeenCalledTimes(2)
+
+    await act(async () => { resolveRetry(list([held])) })
+    expect(await screen.findByText('Tata Consultancy')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
+  })
+
   it('shows tab counts and filters rows by tab', async () => {
     api.getWatchlist.mockResolvedValue(list([held, watchedOnly, { ...watchedOnly, symbol: 'MSFT', name: 'Microsoft' }]))
     renderPage()

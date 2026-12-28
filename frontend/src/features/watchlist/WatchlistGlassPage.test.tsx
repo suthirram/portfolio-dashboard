@@ -41,6 +41,22 @@ beforeEach(() => {
 })
 
 describe('WatchlistGlassPage', () => {
+  it('lets the user retry a failed list load without reloading the page', async () => {
+    api.getWatchlist
+      .mockRejectedValueOnce(new ApiError(503, 'Watchlist unavailable'))
+      .mockRejectedValueOnce(new ApiError(503, 'Still unavailable'))
+      .mockResolvedValueOnce(list([held]))
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Watchlist unavailable')
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Still unavailable'))
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Tata Consultancy')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(api.getWatchlist).toHaveBeenCalledTimes(3)
+  })
+
   it('shows tab counts and filters rows by tab', async () => {
     api.getWatchlist.mockResolvedValue(list([held, watchedOnly, { ...watchedOnly, symbol: 'MSFT', name: 'Microsoft' }]))
     renderPage()

@@ -19,7 +19,7 @@ const PANEL = {
 export default function WatchlistGlassPage() {
   const [params, setParams] = useSearchParams()
   const tab = parseTab(params.get('tab'))
-  const { items, limit, loading, error, add, remove } = useWatchlist()
+  const { items, limit, loading, error, add, remove, retry, retrying } = useWatchlist()
   const [busySymbol, setBusySymbol] = useState('')
   const [removeError, setRemoveError] = useState('')
 
@@ -58,7 +58,14 @@ export default function WatchlistGlassPage() {
             ))}
           </div>
 
-          {error && <p role="alert" style={{ color: 'var(--red)', fontSize: 12 }}>{error}</p>}
+          {error && (
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <p role="alert" style={{ color: 'var(--red)', fontSize: 12, margin: 0 }}>{error}</p>
+              <button type="button" className="btn btn-sm" disabled={retrying} onClick={retry}>
+                {retrying ? 'Retrying…' : 'Retry'}
+              </button>
+            </div>
+          )}
           {removeError && <p role="alert" style={{ color: 'var(--red)', fontSize: 12 }}>{removeError}</p>}
           {loading && <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>Loading…</p>}
           {!loading && !error && items.length === 0 && (
