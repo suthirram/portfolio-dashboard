@@ -1,0 +1,328 @@
+{
+ "quoteSummary": {
+  "result": [
+   {
+    "summaryDetail": {
+     "maxAge": 1,
+     "priceHint": {
+      "raw": 2,
+      "fmt": "2",
+      "longFmt": "2"
+     },
+     "previousClose": {
+      "raw": 2474.9,
+      "fmt": "2,474.90"
+     },
+     "open": {
+      "raw": 2472.0,
+      "fmt": "2,472.00"
+     },
+     "dayLow": {
+      "raw": 2448.0,
+      "fmt": "2,448.00"
+     },
+     "dayHigh": {
+      "raw": 2489.9,
+      "fmt": "2,489.90"
+     },
+     "regularMarketPreviousClose": {
+      "raw": 2474.9,
+      "fmt": "2,474.90"
+     },
+     "regularMarketOpen": {
+      "raw": 2472.0,
+      "fmt": "2,472.00"
+     },
+     "regularMarketDayLow": {
+      "raw": 2448.0,
+      "fmt": "2,448.00"
+     },
+     "regularMarketDayHigh": {
+      "raw": 2489.9,
+      "fmt": "2,489.90"
+     },
+     "dividendRate": {
+      "raw": 48.0,
+      "fmt": "48.00"
+     },
+     "dividendYield": {
+      "raw": 0.0194,
+      "fmt": "1.94%"
+     },
+     "exDividendDate": {
+      "raw": 1791936000,
+      "fmt": "2026-10-14"
+     },
+     "payoutRatio": {
+      "raw": 0.4557,
+      "fmt": "45.57%"
+     },
+     "fiveYearAvgDividendYield": {
+      "raw": 1.53,
+      "fmt": "1.53"
+     },
+     "beta": {
+      "raw": 0.066,
+      "fmt": "0.07"
+     },
+     "trailingPE": {
+      "raw": 17.386793,
+      "fmt": "17.39"
+     },
+     "forwardPE": {
+      "raw": 15.495134,
+      "fmt": "15.50"
+     },
+     "volume": {
+      "raw": 1099997,
+      "fmt": "1.1M",
+      "longFmt": "1,099,997"
+     },
+     "regularMarketVolume": {
+      "raw": 1099997,
+      "fmt": "1.1M",
+      "longFmt": "1,099,997"
+     },
+     "averageVolume": {
+      "raw": 4312915,
+      "fmt": "4.31M",
+      "longFmt": "4,312,915"
+     },
+     "averageVolume10days": {
+      "raw": 2977321,
+      "fmt": "2.98M",
+      "longFmt": "2,977,321"
+     },
+     "averageDailyVolume10Day": {
+      "raw": 2977321,
+      "fmt": "2.98M",
+      "longFmt": "2,977,321"
+     },
+     "bid": {
+      "raw": 2479.6,
+      "fmt": "2,479.60"
+     },
+     "ask": {
+      "raw": 2479.8,
+      "fmt": "2,479.80"
+     },
+     "bidSize": {},
+     "askSize": {},
+     "marketCap": {},
+     "nonDilutedMarketCap": {},
+     "yield": {},
+     "ytdReturn": {},
+     "qtdReturn": {},
+     "totalAssets": {},
+     "expireDate": {},
+     "strikePrice": {},
+     "openInterest": {},
+     "fiftyTwoWeekLow": {
+      "raw": 1976.8,
+      "fmt": "1,976.80"
+     },
+     "fiftyTwoWeekHigh": {
+      "raw": 3350.0,
+      "fmt": "3,350.00"
+     },
+     "allTimeHigh": {
+      "raw": 4592.25,
+      "fmt": "4,592.25"
+     },
+     "allTimeLow": {
+      "raw": 32.475,
+      "fmt": "32.47"
+     },
+     "fulldayPrice": {
+      "raw": 2480.4,
+      "fmt": "2,480.40"
+     },
+     "fulldayChange": {
+      "raw": 5.5,
+      "fmt": "5.50"
+     },
+     "fulldayChangePercent": {
+      "raw": 0.0022227613,
+      "fmt": "0.22%"
+     },
+     "priceToSalesTrailing12Months": {},
+     "fiftyDayAverage": {
+      "raw": 2514.422,
+      "fmt": "2,514.42"
+     },
+     "twoHundredDayAverage": {
+      "raw": 2342.9155,
+      "fmt": "2,342.92"
+     },
+     "trailingAnnualDividendRate": {
+      "raw": 66.0,
+      "fmt": "66.00"
+     },
+     "trailingAnnualDividendYield": {
+      "raw": 0.026667746,
+      "fmt": "2.67%"
+     },
+     "navPrice": {},
+     "currency": "INR",
+     "fromCurrency": null,
+     "toCurrency": null,
+     "lastMarket": null,
+     "coinMarketCapLink": null,
+     "volume24Hr": {},
+     "volumeAllCurrencies": {},
+     "circulatingSupply": {},
+     "algorithm": null,
+     "maxSupply": {},
+     "totalSupply": {},
+     "startDate": {},
+     "tradeable": false,
+     "fullyDilutedValue": {},
+     "volume24HrMarketCapPercent": {}
+    },
+    "defaultKeyStatistics": {
+     "maxAge": 1,
+     "priceHint": {
+      "raw": 2,
+      "fmt": "2",
+      "longFmt": "2"
+     },
+     "enterpriseValue": {
+      "raw": 8573584670720,
+      "fmt": "8.57T",
+      "longFmt": "8,573,584,670,720"
+     },
+     "forwardPE": {
+      "raw": 15.495134,
+      "fmt": "15.50"
+     },
+     "profitMargins": {
+      "raw": 0.1822,
+      "fmt": "18.22%"
+     },
+     "floatShares": {
+      "raw": 1019251435,
+      "fmt": "1.02B",
+      "longFmt": "1,019,251,435"
+     },
+     "sharesOutstanding": {},
+     "sharesShort": {},
+     "sharesShortPriorMonth": {},
+     "sharesShortPreviousMonthDate": {},
+     "dateShortInterest": {},
+     "sharesPercentSharesOut": {},
+     "heldPercentInsiders": {
+      "raw": 0.71795,
+      "fmt": "71.79%"
+     },
+     "heldPercentInstitutions": {
+      "raw": 0.18252,
+      "fmt": "18.25%"
+     },
+     "shortRatio": {},
+     "shortPercentOfFloat": {},
+     "beta": {
+      "raw": 0.066,
+      "fmt": "0.07"
+     },
+     "impliedSharesOutstanding": {},
+     "morningStarOverallRating": {},
+     "morningStarRiskRating": {},
+     "category": null,
+     "bookValue": {
+      "raw": 328.864,
+      "fmt": "328.86"
+     },
+     "priceToBook": {
+      "raw": 7.542327,
+      "fmt": "7.54"
+     },
+     "annualReportExpenseRatio": {},
+     "ytdReturn": {},
+     "qtdReturn": {},
+     "beta3Year": {},
+     "totalAssets": {},
+     "yield": {},
+     "fundFamily": null,
+     "fundInceptionDate": {},
+     "legalType": null,
+     "threeYearAverageReturn": {},
+     "fiveYearAverageReturn": {},
+     "priceToSalesTrailing12Months": {},
+     "lastFiscalYearEnd": {
+      "raw": 1774915200,
+      "fmt": "2026-03-31"
+     },
+     "nextFiscalYearEnd": {
+      "raw": 1806451200,
+      "fmt": "2027-03-31"
+     },
+     "mostRecentQuarter": {
+      "raw": 1790726400,
+      "fmt": "2026-09-30"
+     },
+     "earningsQuarterlyGrowth": {
+      "raw": 0.15,
+      "fmt": "15.00%"
+     },
+     "revenueQuarterlyGrowth": {},
+     "netIncomeToCommon": {
+      "raw": 516080009216,
+      "fmt": "516.08B",
+      "longFmt": "516,080,009,216"
+     },
+     "trailingEps": {
+      "raw": 142.66,
+      "fmt": "142.66"
+     },
+     "forwardEps": {
+      "raw": 160.07605,
+      "fmt": "160.08"
+     },
+     "pegRatio": {
+      "raw": 2.25,
+      "fmt": "2.25"
+     },
+     "lastSplitFactor": "2:1",
+     "lastSplitDate": {
+      "raw": 1527724800,
+      "fmt": "2018-05-31"
+     },
+     "enterpriseToRevenue": {
+      "raw": 3.027,
+      "fmt": "3.03"
+     },
+     "enterpriseToEbitda": {
+      "raw": 11.769,
+      "fmt": "11.77"
+     },
+     "52WeekChange": {
+      "raw": -0.23884362,
+      "fmt": "-23.88%"
+     },
+     "SandP52WeekChange": {
+      "raw": 0.076051235,
+      "fmt": "7.61%"
+     },
+     "lastDividendValue": {
+      "raw": 12.0,
+      "fmt": "12.00"
+     },
+     "lastDividendDate": {
+      "raw": 1791936000,
+      "fmt": "2026-10-14"
+     },
+     "lastCapGain": {},
+     "annualHoldingsTurnover": {},
+     "latestFundingDate": {},
+     "latestAmountRaised": {},
+     "latestImpliedValuation": {},
+     "latestShareClass": null,
+     "leadInvestor": null,
+     "fundingToDate": {},
+     "totalFundingRounds": {}
+    }
+   }
+  ],
+  "error": null
+ }
+}

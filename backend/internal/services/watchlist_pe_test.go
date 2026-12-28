@@ -10,6 +10,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
 
+	"portfolio-dashboard/api"
 	"portfolio-dashboard/internal/domain"
 )
 
@@ -30,7 +31,7 @@ func (p *peLookups) LookupValuation(_ context.Context, symbol string) (Valuation
 	return Valuation{Symbol: symbol}, nil
 }
 
-func peRows(t *testing.T, prices *watchlistPrices, lookups *peLookups, symbols ...string) map[string]*float64 {
+func peRows(t *testing.T, prices *watchlistPrices, lookups *peLookups, symbols ...string) map[string]api.WatchlistItem {
 	t.Helper()
 	store := &memoryWatchlist{}
 	service := NewWatchlistService(store, fixedHoldings(nil), prices, lookups, zap.NewNop())
@@ -45,9 +46,9 @@ func peRows(t *testing.T, prices *watchlistPrices, lookups *peLookups, symbols .
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]*float64{}
+	out := map[string]api.WatchlistItem{}
 	for _, item := range list.Items {
-		out[item.Symbol] = item.Pe
+		out[item.Symbol] = item
 	}
 	return out
 }
@@ -57,16 +58,14 @@ func TestWatchlistList_ShowsPEForEquities(t *testing.T) {
 		"TCS.NS": {Price: 2540, Currency: "INR", InstrumentType: "EQUITY"},
 		"NEWCO":  {Price: 10, Currency: "USD"}, // type unknown: still asked
 	}}
-	pe := 29.43
-	lookups := &peLookups{byValue: map[string]Valuation{"TCS.NS": {Symbol: "TCS.NS", TrailingPE: &pe}}}
+	pe, pb := 29.43, 7.54
+	lookups := &peLookups{byValue: map[string]Valuation{"TCS.NS": {Symbol: "TCS.NS", TrailingPE: &pe, PriceToBook: &pb}}}
 
 	rows := peRows(t, prices, lookups, "TCS.NS", "NEWCO")
-	if rows["TCS.NS"] == nil || *rows["TCS.NS"] != 29.43 {
-		t.Errorf("TCS.NS P/E = %v, want 29.43", rows["TCS.NS"])
-	}
-	if rows["NEWCO"] != nil {
-		t.Errorf("NEWCO P/E = %v, want none (Yahoo had none)", *rows["NEWCO"])
-	}
+	assertRatio(t, "TCS.NS P/E", rows["TCS.NS"].Pe, 29.43)
+	assertRatio(t, "TCS.NS P/B", rows["TCS.NS"].Pb, 7.54)
+	assertRatio(t, "NEWCO P/E (Yahoo had none)", rows["NEWCO"].Pe, 0)
+	assertRatio(t, "NEWCO P/B (Yahoo had none)", rows["NEWCO"].Pb, 0)
 	if len(lookups.asked) != 2 {
 		t.Errorf("asked %v, want both an equity and an unknown type", lookups.asked)
 	}
@@ -84,8 +83,10 @@ func TestWatchlistList_DoesNotAskForFundPE(t *testing.T) {
 	if len(lookups.asked) != 0 {
 		t.Errorf("asked Yahoo for %v, want no lookups for funds", lookups.asked)
 	}
-	if rows["GOLDBEES.NS"] != nil || rows["SOMEFUND.NS"] != nil {
-		t.Errorf("funds show a P/E: %v", rows)
+	for symbol, row := range rows {
+		if row.Pe != nil || row.Pb != nil {
+			t.Errorf("fund %s shows a P/E or P/B: %+v", symbol, row)
+		}
 	}
 }
 
