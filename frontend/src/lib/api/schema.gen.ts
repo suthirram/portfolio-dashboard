@@ -2724,6 +2724,11 @@ export interface components {
              * @description Trailing P/E from Yahoo; absent for funds, ETFs, loss-makers or when Yahoo could not be asked
              */
             pe?: number;
+            /**
+             * Format: double
+             * @description Price-to-book from Yahoo; absent for funds, ETFs, negative book value or when Yahoo could not be asked
+             */
+            pb?: number;
             /** @description True when the live price lookup failed; market fields are then absent */
             price_error?: boolean;
             /**

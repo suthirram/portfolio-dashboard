@@ -25,7 +25,7 @@ const summary = {
 const watched = (symbol: string, name: string, currency: string, price: number, held?: Partial<WatchlistItem>): WatchlistItem => ({
   symbol, name, currency, price, previous_close: price * 1.01, day_change_pct: -1.0,
   day_high: price * 1.01, day_low: price * 0.99, fifty_two_week_high: price * 1.35, fifty_two_week_low: price * 0.8,
-  pe: 17.35, added_price: price, added_currency: currency, change_since_added_pct: 0, held: false, ...held,
+  pe: 17.35, pb: 44.82, added_price: price, added_currency: currency, change_since_added_pct: 0, held: false, ...held,
 })
 
 const items: WatchlistItem[] = [
