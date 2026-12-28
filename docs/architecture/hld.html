@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio Dashboard HLD</title>
+<meta name="claude:search" content="High-level design diagrams for a full-stack stock portfolio tracker: system context, deployment on Google Cloud Run, backend layers, data stores, request and nightly job flows, roles and tenancy, API contract, frontend structure and CI/CD. Hand-drawn architecture diagrams on a deep blue ground with light blue lines and pink highlights. Also called a system architecture overview or HLD.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--deep:#071b30;--ink:#ffffff;--soft:#b9dcf5;--sky:#8fd3ff;--pink:#ff5c8a;--line:rgba(143,211,255,.28);--fill:rgba(143,211,255,.07)}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.band>*{max-width:1240px;margin-inline:auto}
+.deep{background:var(--deep)}
+h1{font-weight:300;font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 14px}
+h2{font-weight:300;font-size:clamp(26px,3.4vw,38px);line-height:1.1;margin:0 0 10px}
+h3{font-size:17px;font-weight:600;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch;color:var(--soft)}
+p b,li b{color:var(--ink);font-weight:600}
+code{font-size:.92em;color:var(--sky);overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+nav.scroll{display:flex;gap:6px 18px;flex-wrap:wrap;padding-top:14px}
+nav a{color:var(--sky);text-decoration:none;font-size:15px;padding:10px 0}
+nav a:hover,nav a:focus-visible{color:var(--ink);text-decoration:underline}
+figure{margin:18px 0 0}
+figcaption{color:var(--soft);font-size:14px;margin-top:10px;max-width:80ch}
+.wide{overflow-x:auto}
+.wide svg{display:block;width:100%;min-width:760px;height:auto}
+svg text{fill:var(--ink);font:600 13px "Hanken Grotesk",system-ui,sans-serif}
+svg .sm{fill:var(--soft);font-weight:400;font-size:12px}
+svg .lb{fill:var(--sky);font-weight:500;font-size:12px}
+svg .bx{fill:var(--fill);stroke:var(--sky);stroke-width:1.2}
+svg .hl{fill:rgba(255,92,138,.14);stroke:var(--pink);stroke-width:2}
+svg .zone{fill:none;stroke:var(--line);stroke-width:1.5;stroke-dasharray:6 6}
+svg .ln{stroke:var(--sky);stroke-width:1.4;fill:none}
+svg .pk{stroke:var(--pink)}
+svg .ds{stroke-dasharray:6 5}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px;margin-top:26px;border-top:1px solid var(--line)}
+.figs div{padding:14px 12px 0 0}
+.figs b{display:block;font-size:clamp(30px,4vw,44px);font-weight:300;line-height:1}
+.figs span{color:var(--soft);font-size:14px}
+.layers{display:grid;gap:0;margin-top:18px}
+.layer{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--line);align-items:start}
+.layer>h3{color:var(--sky);font-weight:500}
+.layer>h3 small{display:block;color:var(--soft);font-weight:400;font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--fill);border-radius:6px;padding:6px 10px;font-size:14px;line-height:1.3}
+.chip small{display:block;color:var(--soft);font-size:13px}
+.chip.on{border-color:var(--pink);background:rgba(255,92,138,.12)}
+.down{color:var(--sky);font-size:13px;padding:2px 0 2px 206px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px;margin-top:18px}
+.store{border-top:2px solid var(--sky);padding-top:14px}
+.store.pg{border-color:var(--pink)}
+.store dl{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:8px 14px;margin:12px 0 0;font-size:15px}
+.store dt{color:var(--sky)}
+.store dd{margin:0;color:var(--soft)}
+.store dd code{color:var(--ink)}
+ol.flow{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;counter-reset:s}
+ol.flow li{counter-increment:s;position:relative;border:1px solid var(--line);background:var(--fill);border-radius:8px;padding:12px 14px 12px 44px;font-size:15px;color:var(--soft)}
+ol.flow li::before{content:counter(s);position:absolute;left:12px;top:11px;width:22px;height:22px;border-radius:50%;background:var(--sky);color:var(--bg);font-weight:700;font-size:13px;display:grid;place-items:center}
+ol.flow li.on{border-color:var(--pink)}
+ol.flow li.on::before{background:var(--pink);color:#fff}
+ol.flow b{display:block;color:var(--ink);margin-bottom:2px}
+.lanes{display:grid;gap:22px;margin-top:18px}
+.lane h3{color:var(--sky);font-weight:500}
+.lane .chips{align-items:center}
+.lane .arr{color:var(--sky)}
+footer{color:var(--soft);font-size:14px}
+@media(max-width:600px){.layer{grid-template-columns:minmax(0,1fr);gap:8px}.down{padding-left:0}.store dl{grid-template-columns:minmax(0,1fr)}.store dd{margin-bottom:6px}}
+</style>
+</head>
+<body>
+
+<header class="band">
+<div>
+<h1>One Go API on Cloud Run serves every page; a nightly job writes the history</h1>
+<p>High-level design of Portfolio Dashboard as it stands in December 2026: a React SPA on Cloudflare Pages, a single Go service and two Cloud Run jobs in <code>europe-west1</code>, MongoDB Atlas for everything except gold, Neon Postgres for gold, and Yahoo Finance as the price source.</p>
+<figure class="wide" id="context">
+<svg viewBox="0 0 1200 560" role="img" aria-label="System context: browser loads the SPA from Cloudflare Pages, which calls the Cloud Run API; the API and two Cloud Run jobs use MongoDB Atlas, Neon Postgres, Yahoo Finance, mfapi.in and Grafana Cloud">
+<defs>
+<marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fd3ff"/></marker>
+</defs>
+<rect class="bx" x="20" y="235" width="160" height="84" rx="8"/>
+<text x="100" y="268" text-anchor="middle">Browser</text>
+<text class="sm" x="100" y="288" text-anchor="middle">users · admins</text>
+<text class="sm" x="100" y="305" text-anchor="middle">super admin</text>
+<rect class="bx" x="230" y="235" width="180" height="84" rx="8"/>
+<text x="320" y="268" text-anchor="middle">Cloudflare Pages</text>
+<text class="sm" x="320" y="288" text-anchor="middle">React 18 SPA (Vite)</text>
+<text class="sm" x="320" y="305" text-anchor="middle">static assets</text>
+<line class="ln" x1="180" y1="277" x2="228" y2="277" marker-end="url(#m1)"/>
+<text class="lb" x="204" y="268" text-anchor="middle">HTTPS</text>
+<line class="ln" x1="410" y1="277" x2="528" y2="277" marker-end="url(#m1)"/>
+<text class="lb" x="466" y="266" text-anchor="middle">/api/* JSON</text>
+<text class="lb" x="466" y="296" text-anchor="middle">cookie + CSRF</text>
+
+<rect class="zone" x="495" y="20" width="345" height="520" rx="12"/>
+<text class="lb" x="512" y="42">Google Cloud · europe-west1</text>
+<rect class="bx" x="530" y="58" width="280" height="52" rx="8"/>
+<text x="670" y="80" text-anchor="middle">Cloud Scheduler</text>
+<text class="sm" x="670" y="99" text-anchor="middle">pd-snapshot-daily · 00:00 UTC</text>
+<line class="ln" x1="670" y1="110" x2="670" y2="136" marker-end="url(#m1)"/>
+<text class="lb" x="680" y="127">POST :run</text>
+<rect class="bx" x="530" y="138" width="280" height="62" rx="8"/>
+<text x="670" y="162" text-anchor="middle">Job · pd-snapshot</text>
+<text class="sm" x="670" y="182" text-anchor="middle">backend snapshot (daily history)</text>
+<rect class="hl" x="530" y="228" width="280" height="100" rx="8"/>
+<text x="670" y="256" text-anchor="middle">Service · portfolio-dashboard-api</text>
+<text class="sm" x="670" y="278" text-anchor="middle">backend serve · Go 1.26 · Echo v4</text>
+<text class="sm" x="670" y="297" text-anchor="middle">0–4 instances · 512 MiB · 1 vCPU</text>
+<text class="sm" x="670" y="315" text-anchor="middle">in-memory price cache (5 min)</text>
+<rect class="bx" x="530" y="356" width="280" height="62" rx="8"/>
+<text x="670" y="380" text-anchor="middle">Job · portfolio-dashboard-migrate</text>
+<text class="sm" x="670" y="400" text-anchor="middle">backend migrate · after each deploy</text>
+<rect class="bx" x="530" y="446" width="135" height="70" rx="8"/>
+<text x="597" y="472" text-anchor="middle">Secret Manager</text>
+<text class="sm" x="597" y="491" text-anchor="middle">Mongo + Postgres URIs</text>
+<text class="sm" x="597" y="507" text-anchor="middle">OTel headers</text>
+<rect class="bx" x="675" y="446" width="135" height="70" rx="8"/>
+<text x="742" y="472" text-anchor="middle">Cloud Logging</text>
+<text class="sm" x="742" y="491" text-anchor="middle">zap JSON</text>
+<text class="sm" x="742" y="507" text-anchor="middle">from stdout</text>
+
+<rect class="bx" x="900" y="40" width="280" height="74" rx="8"/>
+<text x="1040" y="66" text-anchor="middle">Yahoo Finance</text>
+<text class="sm" x="1040" y="86" text-anchor="middle">quotes · fx · daily closes</text>
+<text class="sm" x="1040" y="104" text-anchor="middle">sector profile · P/E</text>
+<rect class="bx" x="900" y="132" width="280" height="52" rx="8"/>
+<text x="1040" y="154" text-anchor="middle">mfapi.in</text>
+<text class="sm" x="1040" y="173" text-anchor="middle">Indian mutual-fund NAVs</text>
+<rect class="hl" x="900" y="204" width="280" height="100" rx="8"/>
+<text x="1040" y="230" text-anchor="middle">MongoDB Atlas</text>
+<text class="sm" x="1040" y="250" text-anchor="middle">replica set (multi-doc transactions)</text>
+<text class="sm" x="1040" y="268" text-anchor="middle">13 collections: users, holdings,</text>
+<text class="sm" x="1040" y="286" text-anchor="middle">ledger, snapshots, watchlist, logos…</text>
+<rect class="bx" x="900" y="324" width="280" height="64" rx="8"/>
+<text x="1040" y="350" text-anchor="middle">Neon Postgres</text>
+<text class="sm" x="1040" y="370" text-anchor="middle">gold ledger + daily gold prices</text>
+<rect class="bx" x="900" y="410" width="280" height="62" rx="8"/>
+<text x="1040" y="436" text-anchor="middle">Grafana Cloud · Tempo</text>
+<text class="sm" x="1040" y="456" text-anchor="middle">OTLP traces (optional)</text>
+
+<line class="ln ds" x1="810" y1="158" x2="898" y2="92" marker-end="url(#m1)"/>
+<line class="ln ds" x1="810" y1="185" x2="898" y2="222" marker-end="url(#m1)"/>
+<line class="ln" x1="810" y1="240" x2="898" y2="104" marker-end="url(#m1)"/>
+<line class="ln" x1="810" y1="252" x2="898" y2="162" marker-end="url(#m1)"/>
+<line class="ln" x1="810" y1="270" x2="898" y2="256" marker-end="url(#m1)"/>
+<line class="ln" x1="810" y1="296" x2="898" y2="350" marker-end="url(#m1)"/>
+<line class="ln" x1="810" y1="316" x2="898" y2="436" marker-end="url(#m1)"/>
+<line class="ln ds" x1="810" y1="372" x2="898" y2="290" marker-end="url(#m1)"/>
+<line class="ln ds" x1="810" y1="398" x2="898" y2="366" marker-end="url(#m1)"/>
+</svg>
+<figcaption>System context and deployment. Solid lines are the request path of the API service; dashed lines are the two jobs. The snapshot job reads Yahoo closes and FX and writes Mongo only; the migrate job applies Postgres schema migrations and tracked Mongo steps. Pink marks the two parts everything depends on.</figcaption>
+</figure>
+<div class="figs">
+<div><b>1</b><span>API service, scale-to-zero</span></div>
+<div><b>2</b><span>Cloud Run jobs: snapshot, migrate</span></div>
+<div><b>13</b><span>MongoDB collections</span></div>
+<div><b>2</b><span>Postgres tables (gold)</span></div>
+<div><b>3</b><span>outbound sources: Yahoo, mfapi, OTLP</span></div>
+</div>
+<nav class="scroll" aria-label="Sections">
+<a href="#backend">Backend layers</a><a href="#data">Data stores</a><a href="#ledger">Ledger write</a><a href="#nightly">Nightly snapshot</a><a href="#auth">Auth and tenancy</a><a href="#contract">API contract</a><a href="#frontend">Frontend</a><a href="#cicd">CI/CD</a>
+</nav>
+</div>
+</header>
+
+<section class="band deep" id="backend">
+<div>
+<h2>Every request passes four gates before a thin handler hands it to a service</h2>
+<p>The backend is one binary (<code>cobra</code>: <code>serve</code>, <code>snapshot</code>, <code>migrate …</code>). Handlers stay thin; business rules live in services; only <code>internal/persistence</code> touches Mongo or Postgres, and every holdings and ledger query pins <code>user_id</code> by construction.</p>
+<div class="layers">
+<div class="layer"><h3>HTTP edge<small>internal/httpserver</small></h3>
+<div class="chips"><span class="chip">Request logger<small>zap · request_id</small></span><span class="chip">CORS<small>credentialed allow-list</small></span><span class="chip on">CSRFCheck<small>X-Requested-With on POST/PUT/DELETE</small></span><span class="chip on">AuthGate<small>pd_session · sliding 30 days · role, region, onboarding</small></span><span class="chip">goldGate<small>503 when Postgres is absent</small></span><span class="chip">Error handler<small>{"error": "…"}</small></span></div></div>
+<div class="down">↓ oapi-codegen strict server</div>
+<div class="layer"><h3>Controllers<small>internal/controllers</small></h3>
+<div class="chips"><span class="chip">auth · session</span><span class="chip">admin · act-as</span><span class="chip">holdings</span><span class="chip">transactions</span><span class="chip">trade import</span><span class="chip">dividends</span><span class="chip">history</span><span class="chip">overall</span><span class="chip">summary · market</span><span class="chip">investment delta · xirr</span><span class="chip">recap</span><span class="chip">gold</span><span class="chip">watchlist</span><span class="chip">logos · media</span><span class="chip">branding</span></div></div>
+<div class="down">↓ api DTOs in, api DTOs out</div>
+<div class="layer"><h3>Services<small>internal/services</small></h3>
+<div class="chips"><span class="chip">HoldingsService</span><span class="chip on">TransactionsService<small>RecomputePosition · avg cost</small></span><span class="chip">PortfolioService<small>prices · summary</small></span><span class="chip on">PriceService<small>Yahoo v8 · 5-min TTL cache</small></span><span class="chip">holdingQuote<small>quote in holding currency</small></span><span class="chip">SnapshotService · Recomputer</span><span class="chip">HistoryService · OverallService</span><span class="chip">Dividends · TradeImport</span><span class="chip">GoldService<small>metrics · XIRR · history overlay</small></span><span class="chip">WatchlistService</span><span class="chip">SymbolHistoryService</span><span class="chip">LogoService</span><span class="chip">CompanyProfile · Valuation</span><span class="chip">Mfapi client</span><span class="chip">Recap · stock XIRR</span></div></div>
+<div class="down">↓ domain types; owner-scoped filters</div>
+<div class="layer"><h3>Persistence<small>internal/persistence</small></h3>
+<div class="chips"><span class="chip">UserStore · SessionStore</span><span class="chip">HoldingStore</span><span class="chip">TransactionStore</span><span class="chip">SnapshotStore</span><span class="chip">OverallStore</span><span class="chip">WatchlistStore</span><span class="chip">symbol price stores</span><span class="chip">CompanyStore · MediaStore</span><span class="chip">MigrationStore</span><span class="chip on">GoldDao<small>Postgres · pgx v5</small></span></div></div>
+<div class="layer"><h3>Cross-cutting</h3>
+<div class="chips"><span class="chip">OpenTelemetry spans on every service method</span><span class="chip">zap logger from request context</span><span class="chip">internal/migration runner · 2-min leases</span><span class="chip">config: defaults &lt; env &lt; flags</span></div></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="data">
+<div>
+<h2>Mongo holds the portfolio; Postgres holds only gold; both share one user id</h2>
+<p>Positions are never written directly: <code>holdings</code> carries a projection rebuilt from <code>transactions</code> on every ledger write. Gold rows are keyed on the Mongo user ObjectId hex, so the two engines share one identity space.</p>
+<div class="cols">
+<div class="store"><h3>MongoDB Atlas · <code>portfolio</code></h3>
+<dl>
+<dt>Identity</dt><dd><code>users</code> (role, region, lockout) · <code>sessions</code> (TTL on expires_at)</dd>
+<dt>Positions</dt><dd><code>transactions</code> (ledger, source of truth) → <code>holdings</code> (derived qty, avg cost, realised P&amp;L, dividends)</dd>
+<dt>History</dt><dd><code>portfolio_snapshots</code> (per user per day: currency buckets + per-stock lines) · <code>portfolio_overall</code> (INR stock totals + stored EUR→INR rate)</dd>
+<dt>Watchlist</dt><dd><code>watchlist</code> (unique user + slot, 50 cap) · <code>symbol_prices</code> (shared daily rows) · <code>symbol_history</code> (complete-through marker)</dd>
+<dt>Logos</dt><dd><code>companies</code> (unique symbols) · <code>media</code> (PNG, unique sha256)</dd>
+<dt>Platform</dt><dd><code>migrations</code> (step status + lease) · <code>app_branding</code></dd>
+</dl></div>
+<div class="store pg"><h3>Neon Postgres · gold</h3>
+<dl>
+<dt>Ledger</dt><dd><code>gold_transactions</code>: user-entered buys, sells and returns only</dd>
+<dt>Prices</dt><dd><code>gold_daily_prices</code>: owner-entered jeweller rate per day</dd>
+<dt>Derived on read</dt><dd>GST 3%, nett per gram, valuation, GOLDBEES P&amp;L folded in from stock holdings, XIRR</dd>
+<dt>Schema</dt><dd>Embedded SQL migrations, applied by <code>migrate</code>, never by <code>serve</code></dd>
+<dt>Optional</dt><dd>No <code>POSTGRES_URI</code> ⇒ the API boots with gold disabled and answers 503 on <code>/gold/*</code></dd>
+</dl></div>
+</div>
+</div>
+</section>
+
+<section class="band deep" id="ledger">
+<div>
+<h2>A ledger write rebuilds the position, then heals history from the edited date</h2>
+<p>Example: <code>POST /api/holdings/{id}/transactions</code> with a backdated buy.</p>
+<ol class="flow">
+<li><b>Gates</b>CSRF header, session cookie, role checks.</li>
+<li><b>Validate</b>Per-type shape (buy, sell, dividend, split, bonus, merger); 404 if the holding is not the caller's.</li>
+<li><b>Insert event</b>Total cash amount, fees folded in; fractional shares allowed.</li>
+<li class="on"><b>recomputeAndPersist</b>Replay the whole ledger (opening first, then by date) with average cost; refuse an oversell.</li>
+<li><b>Write projection</b>stocks_owned, avg_cost_price, realized_pnl, total_dividends on the holding.</li>
+<li class="on"><b>healSnapshots</b>RecomputeFrom(earliest affected date) rewrites stored rows against their stored closes.</li>
+<li><b>Overall follows</b>SnapshotStore writes also refresh portfolio_overall for those days.</li>
+</ol>
+</div>
+</section>
+
+<section class="band" id="nightly">
+<div>
+<h2>The 00:00 UTC run closes the previous Indian trading day</h2>
+<p>00:00 UTC is 05:30 IST, before the 08:00 cut-over, so the job writes the row for the IST trading day that just ended. It is idempotent per user and date and keeps manual overrides.</p>
+<ol class="flow">
+<li><b>Cloud Scheduler</b>pd-snapshot-daily POSTs the job's :run endpoint as a runner service account.</li>
+<li><b>Pick the day</b>Wall clock → IST trading day; weekends carry forward the prior close.</li>
+<li class="on"><b>Per user</b>Live holdings × quotes through holdingQuote, plus the day's EUR→INR rate.</li>
+<li><b>BuildSnapshot</b>Per-currency invested and current buckets, and one line per stock.</li>
+<li><b>Upsert</b>(user, date) row; manual buckets keep source = manual; overall row written alongside.</li>
+<li><b>Watched symbols</b>AppendToday: 1-month window per symbol, 5 workers, split check.</li>
+</ol>
+</div>
+</section>
+
+<section class="band deep" id="auth">
+<div>
+<h2>Each user owns a private portfolio; admins reach only users in their own region</h2>
+<p>Sessions are opaque 32-byte ids in an HttpOnly cookie. A wrong owner id returns 404, never 403, so ids cannot be enumerated. Three wrong security answers lock recovery (423) until an admin or the break-glass CLI resets it.</p>
+<figure class="wide">
+<svg viewBox="0 0 1000 330" role="img" aria-label="Role tree: one super admin over admins for india, europe and us; each admin manages only users in the same region">
+<defs>
+<marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fd3ff"/></marker>
+</defs>
+<rect class="hl" x="380" y="16" width="240" height="64" rx="8"/>
+<text x="500" y="44" text-anchor="middle">Super admin</text>
+<text class="sm" x="500" y="64" text-anchor="middle">single owner · every region</text>
+<line class="ln" x1="460" y1="80" x2="180" y2="142" marker-end="url(#m2)"/>
+<line class="ln" x1="500" y1="80" x2="500" y2="142" marker-end="url(#m2)"/>
+<line class="ln" x1="540" y1="80" x2="820" y2="142" marker-end="url(#m2)"/>
+<text class="lb" x="510" y="116">promote · demote · move region</text>
+<rect class="bx" x="80" y="144" width="200" height="56" rx="8"/>
+<text x="180" y="168" text-anchor="middle">Admin · india</text>
+<text class="sm" x="180" y="187" text-anchor="middle">also owns a portfolio</text>
+<rect class="bx" x="400" y="144" width="200" height="56" rx="8"/>
+<text x="500" y="168" text-anchor="middle">Admin · europe</text>
+<text class="sm" x="500" y="187" text-anchor="middle">also owns a portfolio</text>
+<rect class="bx" x="720" y="144" width="200" height="56" rx="8"/>
+<text x="820" y="168" text-anchor="middle">Admin · us</text>
+<text class="sm" x="820" y="187" text-anchor="middle">also owns a portfolio</text>
+<line class="ln" x1="180" y1="200" x2="180" y2="256" marker-end="url(#m2)"/>
+<line class="ln" x1="500" y1="200" x2="500" y2="256" marker-end="url(#m2)"/>
+<line class="ln" x1="820" y1="200" x2="820" y2="256" marker-end="url(#m2)"/>
+<text class="lb" x="510" y="234">act-as · hide · reset lockout</text>
+<rect class="bx" x="80" y="258" width="200" height="56" rx="8"/>
+<text x="180" y="282" text-anchor="middle">Users · india</text>
+<text class="sm" x="180" y="301" text-anchor="middle">private holdings + ledger</text>
+<rect class="bx" x="400" y="258" width="200" height="56" rx="8"/>
+<text x="500" y="282" text-anchor="middle">Users · europe</text>
+<text class="sm" x="500" y="301" text-anchor="middle">private holdings + ledger</text>
+<rect class="bx" x="720" y="258" width="200" height="56" rx="8"/>
+<text x="820" y="282" text-anchor="middle">Users · us</text>
+<text class="sm" x="820" y="301" text-anchor="middle">private holdings + ledger</text>
+</svg>
+<figcaption>Region is an oversight grouping, not data residency: all regions share one database. An admin request against user :id passes only when the target's role is user and its region equals the caller's; the super admin bypasses but cannot demote, move or delete itself.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band" id="contract">
+<div>
+<h2>One OpenAPI spec generates both the Go server and the TypeScript client</h2>
+<p>Path files live per domain under <code>backend/api/specs/</code>; components live in <code>portfolio-api.yaml</code>. The spec is served live at <code>/api/specs/openapi.yaml</code>.</p>
+<figure class="wide">
+<svg viewBox="0 0 1000 270" role="img" aria-label="Contract: OpenAPI specs feed oapi-codegen for Go handlers and openapi-typescript for the frontend client; the client calls the handlers at runtime">
+<defs>
+<marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8fd3ff"/></marker>
+</defs>
+<rect class="hl" x="20" y="96" width="230" height="80" rx="8"/>
+<text x="135" y="128" text-anchor="middle">OpenAPI 3 specs</text>
+<text class="sm" x="135" y="150" text-anchor="middle">api/specs/&lt;domain&gt;/*.yaml</text>
+<rect class="bx" x="340" y="30" width="260" height="70" rx="8"/>
+<text x="470" y="58" text-anchor="middle">oapi-codegen</text>
+<text class="sm" x="470" y="80" text-anchor="middle">models.gen.go · server.gen.go</text>
+<rect class="bx" x="340" y="172" width="260" height="70" rx="8"/>
+<text x="470" y="200" text-anchor="middle">openapi-typescript</text>
+<text class="sm" x="470" y="222" text-anchor="middle">schema.gen.ts (npm run gen:api)</text>
+<rect class="bx" x="690" y="30" width="290" height="70" rx="8"/>
+<text x="835" y="58" text-anchor="middle">Go strict-server handlers</text>
+<text class="sm" x="835" y="80" text-anchor="middle">typed request and response objects</text>
+<rect class="bx" x="690" y="172" width="290" height="70" rx="8"/>
+<text x="835" y="200" text-anchor="middle">lib/api/client.ts</text>
+<text class="sm" x="835" y="222" text-anchor="middle">credentials: include · X-Requested-With</text>
+<line class="ln" x1="250" y1="122" x2="338" y2="70" marker-end="url(#m3)"/>
+<line class="ln" x1="250" y1="150" x2="338" y2="202" marker-end="url(#m3)"/>
+<line class="ln" x1="600" y1="65" x2="688" y2="65" marker-end="url(#m3)"/>
+<line class="ln" x1="600" y1="207" x2="688" y2="207" marker-end="url(#m3)"/>
+<text class="lb" x="644" y="56" text-anchor="middle">go generate</text>
+<text class="lb" x="644" y="198" text-anchor="middle">types</text>
+<line class="ln pk ds" x1="835" y1="172" x2="835" y2="102" marker-end="url(#m3)"/>
+<text class="lb" x="845" y="142">/api/* at runtime</text>
+</svg>
+<figcaption>A field changes in one place: edit the spec, regenerate both sides, and a mismatch becomes a compile error in Go or TypeScript instead of a runtime surprise.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band deep" id="frontend">
+<div>
+<h2>The SPA picks a shell per account, then routes into feature folders</h2>
+<div class="layers">
+<div class="layer"><h3>Providers<small>App.tsx</small></h3>
+<div class="chips"><span class="chip">BrowserRouter</span><span class="chip on">AuthProvider<small>/api/auth/me on mount</small></span><span class="chip">LogoMapProvider<small>ETag-revalidated logo map</small></span><span class="chip">UiModeSync</span></div></div>
+<div class="down">↓ guards</div>
+<div class="layer"><h3>Route guards<small>features/auth/guards.tsx</small></h3>
+<div class="chips"><span class="chip">RedirectIfAuthed</span><span class="chip">RequireAuth</span><span class="chip">RequireAdmin</span><span class="chip">RequireSuperAdmin</span><span class="chip">RequireGold</span></div></div>
+<div class="down">↓ ShellLayout</div>
+<div class="layer"><h3>Shells</h3>
+<div class="chips"><span class="chip on">Ui2Shell<small>UI 2.0 · top nav + sidebar</small></span><span class="chip">AppShell<small>glass · ⌘K palette · mobile tab bar</small></span></div></div>
+<div class="down">↓ pages</div>
+<div class="layer"><h3>Features<small>features/ · ui2/</small></h3>
+<div class="chips"><span class="chip">overview · dashboard</span><span class="chip">holdings · transactions</span><span class="chip">imports</span><span class="chip">dividends</span><span class="chip">history · charts</span><span class="chip">gold</span><span class="chip">watchlist</span><span class="chip">recap</span><span class="chip">logos</span><span class="chip">admin · act-as</span><span class="chip">auth · onboarding · profile</span></div></div>
+<div class="down">↓ data hooks</div>
+<div class="layer"><h3>Shared<small>lib/ · components/</small></h3>
+<div class="chips"><span class="chip">lib/api/client.ts</span><span class="chip">schema.gen.ts types</span><span class="chip">StockIcon · SummaryCards · Charts (Recharts)</span><span class="chip">uiMode · tokens (--u2-*)</span></div></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="cicd">
+<div>
+<h2>Main deploys to production; a <code>dev</code> label deploys a PR to the shared dev stack</h2>
+<div class="lanes">
+<div class="lane"><h3>Every pull request</h3>
+<div class="chips"><span class="chip">branch from main</span><span class="arr">→</span><span class="chip">lint.yml<small>gofmt · golangci-lint · logging rule · go test -race · tsc · vitest · ESLint on changed files · markdown · yaml · deploy-script tests</small></span><span class="arr">→</span><span class="chip">pr-rules.yml<small>PR title and description · no uid in Go</small></span><span class="arr">→</span><span class="chip">squash merge</span></div></div>
+<div class="lane"><h3>PR labelled <code>dev</code></h3>
+<div class="chips"><span class="chip">deploy-dev.yml</span><span class="arr">→</span><span class="chip">portfolio-dashboard-api-dev</span><span class="arr">→</span><span class="chip">portfolio-dashboard-migrate-dev</span><span class="arr">→</span><span class="chip">dev URL commented on PR</span></div></div>
+<div class="lane"><h3>Push to main touching <code>backend/**</code></h3>
+<div class="chips"><span class="chip">deploy-cloudrun.yml</span><span class="arr">→</span><span class="chip on">keyless auth<small>Workload Identity Federation</small></span><span class="arr">→</span><span class="chip">Cloud Build from backend/<small>wires secrets that exist</small></span><span class="arr">→</span><span class="chip on">gcloud run deploy</span><span class="arr">→</span><span class="chip">repoint pd-snapshot<small>same image as the API</small></span><span class="arr">→</span><span class="chip">run migrate job<small>a failed step warns, resumes next run</small></span></div></div>
+<div class="lane"><h3>Push to main touching the frontend</h3>
+<div class="chips"><span class="chip">Cloudflare Pages build</span><span class="arr">→</span><span class="chip">static SPA at the edge</span></div></div>
+</div>
+</div>
+</section>
+
+<footer class="band deep">
+<div>
+<p>Drawn from the repository on 28 Dec 2026: <code>CLAUDE.md</code>, <code>.github/workflows/</code>, <code>deploy/cloudrun/</code>, <code>infra/gcp/</code>, <code>backend/internal/</code>. The older AS-IS set in <code>docs/architecture/</code> predates logos, the watchlist, overall worth and the migration runner.</p>
+</div>
+</footer>
+
+</body>
+</html>
