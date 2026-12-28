@@ -4,7 +4,9 @@ import type { RangeEnd, RangeLines, RangePosition } from './watchlistFormat'
 // Near the low is amber, near the high blue: neither is red or green, which
 // already mean the day's change and P&L in the same row, and a watched symbol
 // near its low is often the entry the owner is waiting for, not bad news.
-const END_COLOR: Record<RangeEnd, string> = { low: 'var(--yellow)', high: 'var(--blue)' }
+// Each interface's stylesheet sets --range-low/--range-high from its own
+// palette (glass.css, ui2.css), so this shared component names no colour.
+const END_COLOR: Record<RangeEnd, string> = { low: 'var(--range-low)', high: 'var(--range-high)' }
 
 function endLabel(near: RangeEnd, beyond: boolean): string {
   return `${beyond ? 'New' : 'Near'} ${near}`

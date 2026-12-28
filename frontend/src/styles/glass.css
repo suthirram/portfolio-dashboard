@@ -31,6 +31,9 @@
   --g-space-section: 16px;
   --g-space-row: 8px;
   --g-space-tight: 4px;
+  /* Shared watchlist range meter: near low / near high in the glass palette. */
+  --range-low: var(--yellow);
+  --range-high: var(--blue);
   --bg-primary: #05070f;
   --bg-secondary: rgba(20, 24, 46, 0.52);
   --bg-card: rgba(26, 31, 58, 0.46);

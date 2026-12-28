@@ -21,6 +21,13 @@
   --u2-line: #dce3ed;
   --u2-chart: #5265d8;
   --u2-wash: #eef2fc;
+  /* Amber and blue mark a 52-week end (near low / near high). They are
+   * neither gain nor loss (green/red) nor "act here" (accent). */
+  --u2-amber: #b45309;
+  --u2-blue: #2563eb;
+  /* Shared watchlist range meter: points at this interface's palette. */
+  --range-low: var(--u2-amber);
+  --range-high: var(--u2-blue);
   /* Type follows the super admin's Branding font (useBranding sets
    * --brand-font-family). The mockup's DM Sans / Manrope become choices in
    * Branding with slice 24 (owner, 2026-11-18). */
@@ -45,6 +52,8 @@
   --u2-line: #354156;
   --u2-chart: #a1adff;
   --u2-wash: #172034;
+  --u2-amber: #f5b83d;
+  --u2-blue: #7aa7ff;
 }
 
 :root[data-ui="ui2"][data-theme="cyberpunk"] {
@@ -64,6 +73,8 @@
   --u2-line: #43375c;
   --u2-chart: #6ee7ef;
   --u2-wash: #2c1944;
+  --u2-amber: #ffd166;
+  --u2-blue: #8ab4ff;
 }
 
 :root[data-ui="ui2"] body {
