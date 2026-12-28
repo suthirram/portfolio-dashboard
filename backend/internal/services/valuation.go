@@ -13,21 +13,30 @@ import (
 )
 
 const (
-	// valuationTTL is how long a P/E (or the lack of one) is reused. P/E barely
-	// moves intraday, and quoteSummary is one Yahoo call per symbol (DD-021 D5).
+	// valuationTTL is how long a P/E and P/B (or the lack of them) are reused.
+	// Neither moves much intraday, and quoteSummary is one Yahoo call per
+	// symbol (DD-021 D5).
 	valuationTTL = 6 * time.Hour
 	// valuationCacheLimit bounds the cache; at the cap, expired entries go first
 	// and a new result is simply not cached.
 	valuationCacheLimit = 2000
+	// valuationModules are the quoteSummary modules one lookup asks for:
+	// summaryDetail carries the P/E, defaultKeyStatistics the P/B. Both come
+	// back in the same call, so P/B costs no extra Yahoo request.
+	valuationModules = "summaryDetail,defaultKeyStatistics"
 )
 
-// Valuation is a symbol's P/E from Yahoo's quoteSummary summaryDetail.
+// Valuation is a symbol's P/E (quoteSummary summaryDetail) and P/B
+// (defaultKeyStatistics), fetched together in one Yahoo call.
 type Valuation struct {
 	Symbol string
 	// TrailingPE is nil for instruments without one (funds, ETFs, loss-makers).
 	TrailingPE *float64
+	// PriceToBook is nil for instruments without one (funds, ETFs, negative
+	// book value).
+	PriceToBook *float64
 	// Unavailable means Yahoo could not be asked (rate limit, session, network);
-	// the caller shows no P/E, and the result is not cached.
+	// the caller shows no P/E or P/B, and the result is not cached.
 	Unavailable bool
 }
 
@@ -114,7 +123,7 @@ func (s *CompanyProfileService) fetchValuation(ctx context.Context, symbol strin
 	var body []byte
 	var found bool
 	err := retryRejectedSession(func() (attemptErr error) {
-		body, found, attemptErr = s.fetchSummary(ctx, symbol, "summaryDetail")
+		body, found, attemptErr = s.fetchSummary(ctx, symbol, valuationModules)
 		return attemptErr
 	})
 	if errors.Is(err, errRateLimited) {
@@ -136,25 +145,43 @@ func (s *CompanyProfileService) fetchValuation(ctx context.Context, symbol strin
 	return valuation
 }
 
-// quoteSummaryDetail is the subset of Yahoo's summaryDetail module we use.
-// Yahoo wraps each figure as {"raw": 29.4, "fmt": "29.40"} and sends an empty
-// object (or omits the key) when it has none.
-type quoteSummaryDetail struct {
+// summaryFigure is how Yahoo wraps each figure: {"raw": 29.4, "fmt": "29.40"},
+// or an empty object (or no key) when it has none.
+type summaryFigure struct {
+	Raw *float64 `json:"raw"`
+}
+
+// positive is the figure when it is a positive finite number, else nil: a
+// fund's {}, a missing key, zero or a negative ratio must show "—", never 0.
+func (figure *summaryFigure) positive() *float64 {
+	if figure == nil || figure.Raw == nil {
+		return nil
+	}
+	if raw := *figure.Raw; raw > 0 && !math.IsNaN(raw) && !math.IsInf(raw, 0) {
+		return &raw
+	}
+	return nil
+}
+
+// quoteSummaryValuation is the subset of the valuationModules we use. A fund
+// gets no defaultKeyStatistics module at all (GOLDBEES.NS, captured live).
+type quoteSummaryValuation struct {
 	QuoteSummary struct {
 		Result []struct {
 			SummaryDetail *struct {
-				TrailingPE *struct {
-					Raw *float64 `json:"raw"`
-				} `json:"trailingPE"`
+				TrailingPE *summaryFigure `json:"trailingPE"`
 			} `json:"summaryDetail"`
+			DefaultKeyStatistics *struct {
+				PriceToBook *summaryFigure `json:"priceToBook"`
+			} `json:"defaultKeyStatistics"`
 		} `json:"result"`
 	} `json:"quoteSummary"`
 }
 
-// parseValuation reads trailingPE.raw. Anything but a positive finite number
-// is no P/E: a fund's {} or a missing module must show "—", never 0.
+// parseValuation reads summaryDetail.trailingPE and
+// defaultKeyStatistics.priceToBook; either can be absent on its own.
 func parseValuation(symbol string, body []byte) (Valuation, error) {
-	var decoded quoteSummaryDetail
+	var decoded quoteSummaryValuation
 	if err := json.Unmarshal(body, &decoded); err != nil {
 		return Valuation{}, fmt.Errorf("decode quoteSummary: %w", err)
 	}
@@ -162,12 +189,12 @@ func parseValuation(symbol string, body []byte) (Valuation, error) {
 	if len(decoded.QuoteSummary.Result) == 0 {
 		return valuation, nil
 	}
-	detail := decoded.QuoteSummary.Result[0].SummaryDetail
-	if detail == nil || detail.TrailingPE == nil || detail.TrailingPE.Raw == nil {
-		return valuation, nil
+	result := decoded.QuoteSummary.Result[0]
+	if result.SummaryDetail != nil {
+		valuation.TrailingPE = result.SummaryDetail.TrailingPE.positive()
 	}
-	if raw := *detail.TrailingPE.Raw; raw > 0 && !math.IsNaN(raw) && !math.IsInf(raw, 0) {
-		valuation.TrailingPE = &raw
+	if result.DefaultKeyStatistics != nil {
+		valuation.PriceToBook = result.DefaultKeyStatistics.PriceToBook.positive()
 	}
 	return valuation, nil
 }

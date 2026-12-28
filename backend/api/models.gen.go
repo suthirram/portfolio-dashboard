@@ -2016,6 +2016,9 @@ type WatchlistItem struct {
 	// Name Yahoo long name at add time (the symbol when Yahoo has none)
 	Name string `json:"name"`
 
+	// Pb Price-to-book from Yahoo; absent for funds, ETFs, negative book value or when Yahoo could not be asked
+	Pb *float64 `json:"pb,omitempty"`
+
 	// Pe Trailing P/E from Yahoo; absent for funds, ETFs, loss-makers or when Yahoo could not be asked
 	Pe            *float64 `json:"pe,omitempty"`
 	PreviousClose *float64 `json:"previous_close,omitempty"`

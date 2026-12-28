@@ -9,9 +9,10 @@ import (
 	"time"
 )
 
-// The captured responses in testdata/ (2026-12-18, summaryDetail module) show
-// Yahoo's real shape: an equity carries trailingPE as {"raw": n, "fmt": "…"};
-// a fund (GOLDBEES.NS) has no trailingPE key at all. The bodies below are
+// The captured responses in testdata/ (2026-12-28, valuationModules) show
+// Yahoo's real shape: an equity carries trailingPE and priceToBook as
+// {"raw": n, "fmt": "…"}; a fund (GOLDBEES.NS) has no trailingPE key and no
+// defaultKeyStatistics module at all. The bodies below are
 // synthetic edge cases Yahoo was not seen to send: an empty object, an absent
 // module, and non-positive values.
 const (
@@ -54,19 +55,50 @@ func TestParseValuation(t *testing.T) {
 	}
 }
 
-// Real Yahoo responses, captured live: an equity has a P/E, a fund has none.
+// The P/B comes from defaultKeyStatistics, independently of the P/E: either
+// can be present without the other, and a non-positive P/B (negative book
+// value) is no P/B.
+func TestParseValuation_PriceToBook(t *testing.T) {
+	testCases := []struct {
+		name   string
+		body   string
+		wantPE float64 // 0 means none
+		wantPB float64 // 0 means none
+	}{
+		{name: "both", body: `{"quoteSummary":{"result":[{"summaryDetail":{"trailingPE":{"raw":17.4}},"defaultKeyStatistics":{"priceToBook":{"raw":7.54,"fmt":"7.54"}}}]}}`, wantPE: 17.4, wantPB: 7.54},
+		{name: "P/B without a P/E", body: `{"quoteSummary":{"result":[{"summaryDetail":{},"defaultKeyStatistics":{"priceToBook":{"raw":1.2}}}]}}`, wantPB: 1.2},
+		{name: "P/E without the statistics module", body: peBody, wantPE: 29.43},
+		{name: "empty priceToBook", body: `{"quoteSummary":{"result":[{"defaultKeyStatistics":{"priceToBook":{}}}]}}`},
+		{name: "negative book value is no P/B", body: `{"quoteSummary":{"result":[{"defaultKeyStatistics":{"priceToBook":{"raw":-3.1}}}]}}`},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			got, err := parseValuation("TCS.NS", []byte(testCase.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertRatio(t, "TrailingPE", got.TrailingPE, testCase.wantPE)
+			assertRatio(t, "PriceToBook", got.PriceToBook, testCase.wantPB)
+		})
+	}
+}
+
+// Real Yahoo responses for valuationModules, captured live 2026-12-28: an
+// equity has a P/E and a P/B; a fund has a P/E-less summaryDetail and no
+// defaultKeyStatistics module at all.
 func TestParseValuation_CapturedYahooResponses(t *testing.T) {
 	testCases := []struct {
 		symbol string
-		want   float64 // 0 means no P/E
+		wantPE float64 // 0 means none
+		wantPB float64 // 0 means none
 	}{
-		{symbol: "TCS.NS", want: 17.80457},
-		{symbol: "AAPL", want: 37.641426},
+		{symbol: "TCS.NS", wantPE: 17.386793, wantPB: 7.542327},
+		{symbol: "AAPL", wantPE: 38.49332, wantPB: 44.816547},
 		{symbol: "GOLDBEES.NS"},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.symbol, func(t *testing.T) {
-			body, err := os.ReadFile("testdata/quotesummary_summarydetail_" + testCase.symbol + ".json")
+			body, err := os.ReadFile("testdata/quotesummary_valuation_" + testCase.symbol + ".json")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -74,13 +106,20 @@ func TestParseValuation_CapturedYahooResponses(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			switch {
-			case testCase.want == 0 && got.TrailingPE != nil:
-				t.Errorf("TrailingPE = %v, want none for a fund", *got.TrailingPE)
-			case testCase.want != 0 && (got.TrailingPE == nil || *got.TrailingPE != testCase.want):
-				t.Errorf("TrailingPE = %v, want %v", got.TrailingPE, testCase.want)
-			}
+			assertRatio(t, "TrailingPE", got.TrailingPE, testCase.wantPE)
+			assertRatio(t, "PriceToBook", got.PriceToBook, testCase.wantPB)
 		})
+	}
+}
+
+// assertRatio checks an optional ratio; want 0 means it must be absent.
+func assertRatio(t *testing.T, field string, got *float64, want float64) {
+	t.Helper()
+	switch {
+	case want == 0 && got != nil:
+		t.Errorf("%s = %v, want none", field, *got)
+	case want != 0 && (got == nil || *got != want):
+		t.Errorf("%s = %v, want %v", field, got, want)
 	}
 }
 

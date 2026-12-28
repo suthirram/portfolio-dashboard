@@ -72,7 +72,7 @@ type WatchlistService struct {
 	store    watchlistStore
 	holdings holdingLister
 	prices   PriceFetcher
-	// valuations supplies the P/E; nil leaves every row without one.
+	// valuations supplies the P/E and P/B; nil leaves every row without them.
 	valuations ValuationFetcher
 	logger     *zap.Logger
 	now        func() time.Time
@@ -191,11 +191,11 @@ func (s *WatchlistService) fillPE(ctx context.Context, items []api.WatchlistItem
 			go func() {
 				defer group.Done()
 				defer func() { <-slots }()
-				trailingPE := s.trailingPE(peCtx, items[index].Symbol, instrumentTypes[index])
+				valuation := s.valuation(peCtx, items[index].Symbol, instrumentTypes[index])
 				mu.Lock()
 				defer mu.Unlock()
 				if peCtx.Err() == nil {
-					items[index].Pe = trailingPE
+					items[index].Pe, items[index].Pb = valuation.TrailingPE, valuation.PriceToBook
 				}
 			}()
 		}
@@ -266,7 +266,8 @@ func (s *WatchlistService) Add(ctx context.Context, currentUserId primitive.Obje
 	row, instrumentType := s.item(ctx, entry, holdings)
 	peCtx, cancel := context.WithTimeout(ctx, s.peBudget)
 	defer cancel()
-	row.Pe = s.trailingPE(peCtx, entry.Symbol, instrumentType)
+	valuation := s.valuation(peCtx, entry.Symbol, instrumentType)
+	row.Pe, row.Pb = valuation.TrailingPE, valuation.PriceToBook
 	return row, nil
 }
 
@@ -337,19 +338,19 @@ func (s *WatchlistService) item(ctx context.Context, entry domain.WatchlistEntry
 	return item, quote.InstrumentType
 }
 
-// trailingPE is the symbol's P/E, or nil. Only equities have one, so a fund
-// or ETF (by the quote's instrument type) never costs a Yahoo call; an unknown
-// type is asked. A failed or rate-limited lookup is simply no P/E: the row
-// still lists with its price.
-func (s *WatchlistService) trailingPE(ctx context.Context, symbol, instrumentType string) *float64 {
+// valuation is the symbol's P/E and P/B; either may be nil. Only equities
+// have them, so a fund or ETF (by the quote's instrument type) never costs a
+// Yahoo call; an unknown type is asked. A failed or rate-limited lookup is
+// simply no P/E or P/B: the row still lists with its price.
+func (s *WatchlistService) valuation(ctx context.Context, symbol, instrumentType string) Valuation {
 	if s.valuations == nil || (instrumentType != "" && instrumentType != "EQUITY") {
-		return nil
+		return Valuation{Symbol: symbol}
 	}
 	valuation, err := s.valuations.LookupValuation(ctx, symbol)
 	if err != nil || valuation.Unavailable {
-		return nil
+		return Valuation{Symbol: symbol}
 	}
-	return valuation.TrailingPE
+	return valuation
 }
 
 // baseItem is a row without any market data: the entry's own fields and the

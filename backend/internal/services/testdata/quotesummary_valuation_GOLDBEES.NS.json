@@ -10,36 +10,36 @@
       "longFmt": "2"
      },
      "previousClose": {
-      "raw": 103.04,
-      "fmt": "103.04"
+      "raw": 102.81,
+      "fmt": "102.81"
      },
      "open": {
-      "raw": 103.02,
-      "fmt": "103.02"
+      "raw": 101.8,
+      "fmt": "101.80"
      },
      "dayLow": {
-      "raw": 102.3,
-      "fmt": "102.30"
+      "raw": 101.33,
+      "fmt": "101.33"
      },
      "dayHigh": {
-      "raw": 103.08,
-      "fmt": "103.08"
+      "raw": 102.43,
+      "fmt": "102.43"
      },
      "regularMarketPreviousClose": {
-      "raw": 103.04,
-      "fmt": "103.04"
+      "raw": 102.81,
+      "fmt": "102.81"
      },
      "regularMarketOpen": {
-      "raw": 103.02,
-      "fmt": "103.02"
+      "raw": 101.8,
+      "fmt": "101.80"
      },
      "regularMarketDayLow": {
-      "raw": 102.3,
-      "fmt": "102.30"
+      "raw": 101.33,
+      "fmt": "101.33"
      },
      "regularMarketDayHigh": {
-      "raw": 103.08,
-      "fmt": "103.08"
+      "raw": 102.43,
+      "fmt": "102.43"
      },
      "dividendRate": {},
      "dividendYield": {},
@@ -49,37 +49,37 @@
      "beta": {},
      "forwardPE": {},
      "volume": {
-      "raw": 21884288,
-      "fmt": "21.88M",
-      "longFmt": "21,884,288"
+      "raw": 22595846,
+      "fmt": "22.6M",
+      "longFmt": "22,595,846"
      },
      "regularMarketVolume": {
-      "raw": 21884288,
-      "fmt": "21.88M",
-      "longFmt": "21,884,288"
+      "raw": 22595846,
+      "fmt": "22.6M",
+      "longFmt": "22,595,846"
      },
      "averageVolume": {
-      "raw": 36009291,
-      "fmt": "36.01M",
-      "longFmt": "36,009,291"
+      "raw": 36885148,
+      "fmt": "36.89M",
+      "longFmt": "36,885,148"
      },
      "averageVolume10days": {
-      "raw": 30990638,
-      "fmt": "30.99M",
-      "longFmt": "30,990,638"
+      "raw": 26911153,
+      "fmt": "26.91M",
+      "longFmt": "26,911,153"
      },
      "averageDailyVolume10Day": {
-      "raw": 30990638,
-      "fmt": "30.99M",
-      "longFmt": "30,990,638"
+      "raw": 26911153,
+      "fmt": "26.91M",
+      "longFmt": "26,911,153"
      },
      "bid": {
-      "raw": 0.0,
-      "fmt": "0.00"
+      "raw": 102.1,
+      "fmt": "102.10"
      },
      "ask": {
-      "raw": 0.0,
-      "fmt": "0.00"
+      "raw": 102.15,
+      "fmt": "102.15"
      },
      "bidSize": {
       "raw": 0,
@@ -117,25 +117,25 @@
       "fmt": "0.30"
      },
      "fulldayPrice": {
-      "raw": 102.39,
-      "fmt": "102.39"
+      "raw": 102.1,
+      "fmt": "102.10"
      },
      "fulldayChange": {
-      "raw": -0.6500015,
-      "fmt": "-0.65"
+      "raw": -0.7099991,
+      "fmt": "-0.71"
      },
      "fulldayChangePercent": {
-      "raw": -0.0063082445,
-      "fmt": "-0.63%"
+      "raw": -0.006904591,
+      "fmt": "-0.69%"
      },
      "priceToSalesTrailing12Months": {},
      "fiftyDayAverage": {
-      "raw": 110.7906,
-      "fmt": "110.79"
+      "raw": 109.326,
+      "fmt": "109.33"
      },
      "twoHundredDayAverage": {
-      "raw": 120.1129,
-      "fmt": "120.11"
+      "raw": 119.6323,
+      "fmt": "119.63"
      },
      "trailingAnnualDividendRate": {
       "raw": 0.0,
