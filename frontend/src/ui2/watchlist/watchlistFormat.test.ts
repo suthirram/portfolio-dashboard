@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { rangePosition } from './watchlistFormat'
+import { rangePosition, watchlistCells } from './watchlistFormat'
+
+describe('watchlistCells valuation ratios', () => {
+  it('shows P/E and P/B to one decimal', () => {
+    const cells = watchlistCells({ symbol: 'TCS.NS', name: 'TCS', held: false, pe: 17.386, pb: 7.542 })
+    expect(cells.pe).toBe('17.4')
+    expect(cells.pb).toBe('7.5')
+  })
+
+  it('shows a dash for a fund without P/E or P/B, never 0', () => {
+    const cells = watchlistCells({ symbol: 'GOLDBEES.NS', name: 'Gold BeES', held: false })
+    expect(cells.pe).toBe('—')
+    expect(cells.pb).toBe('—')
+  })
+
+  it('shows P/B on its own when Yahoo has no P/E', () => {
+    const cells = watchlistCells({ symbol: 'LOSS.NS', name: 'Loss Maker', held: false, pb: 1.2 })
+    expect(cells.pe).toBe('—')
+    expect(cells.pb).toBe('1.2')
+  })
+})
 
 describe('rangePosition', () => {
   it('places the price between the 52-week low (0) and high (1)', () => {

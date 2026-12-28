@@ -35,7 +35,7 @@ export function Ui2WatchlistPage() {
     <div className="wl-page">
       <Ui2PageIntro
         title="Keep an eye on it."
-        subtitle="Symbols you follow, with live prices, ranges and P/E. Held ones show your position too."
+        subtitle="Symbols you follow, with live prices, ranges, P/E and P/B. Held ones show your position too."
       />
 
       <section className="ui2-panel">
