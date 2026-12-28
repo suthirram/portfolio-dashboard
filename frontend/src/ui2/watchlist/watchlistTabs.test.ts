@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WatchlistItem } from '../../types'
-import { filterByTab, parseTab, tabCounts } from './watchlistTabs'
+import { filterByTab, parseTab, showsPosition, tabCounts, tabParams } from './watchlistTabs'
 import { formatSignedPct, rangeLines, sparklinePoints } from './watchlistFormat'
 
 const item = (symbol: string, held: boolean): WatchlistItem => ({ symbol, name: symbol, held })
@@ -17,11 +17,24 @@ describe('watchlist tabs', () => {
     expect(tabCounts(list)).toEqual({ all: 3, holdings: 1, nil: 2 })
   })
 
-  it('reads an unknown ?tab= as All', () => {
+  it('reads a missing or unknown ?tab= as Nil, the default', () => {
     expect(parseTab('holdings')).toBe('holdings')
+    expect(parseTab('all')).toBe('all')
     expect(parseTab('nil')).toBe('nil')
-    expect(parseTab('bogus')).toBe('all')
-    expect(parseTab(null)).toBe('all')
+    expect(parseTab('bogus')).toBe('nil')
+    expect(parseTab(null)).toBe('nil')
+  })
+
+  it('keeps the default tab out of the URL', () => {
+    expect(tabParams('nil')).toEqual({})
+    expect(tabParams('all')).toEqual({ tab: 'all' })
+    expect(tabParams('holdings')).toEqual({ tab: 'holdings' })
+  })
+
+  it('shows the Position column everywhere but Nil', () => {
+    expect(showsPosition('nil')).toBe(false)
+    expect(showsPosition('holdings')).toBe(true)
+    expect(showsPosition('all')).toBe(true)
   })
 })
 

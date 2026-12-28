@@ -11,10 +11,11 @@ export const rangeRows: WatchlistItem[] = [
   { symbol: 'NONE.NS', name: 'No Range', held: false, currency: 'INR', price: 150 },
 ]
 
-// expectWatchlistColumns: Since added is the last figure column, after P&L.
+// expectWatchlistColumns (on the All tab): one Position column replaces Qty,
+// Avg cost and P&L, and Since added is the last figure column, after it.
 export function expectWatchlistColumns(table: HTMLElement) {
   const headers = within(table).getAllByRole('columnheader').map(header => header.textContent)
-  expect(headers.slice(-3)).toEqual(['P&L', 'Since added', 'Actions'])
+  expect(headers.slice(-4)).toEqual(['History', 'Position', 'Since added', 'Actions'])
 }
 
 // expectRangeMeters: every row with a range has a meter, only the rows within

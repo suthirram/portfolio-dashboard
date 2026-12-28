@@ -2,11 +2,9 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { GlassPageHeader } from '../../components/shell/GlassPageHeader'
 import { useWatchlist } from '../../ui2/watchlist/useWatchlist'
-import { filterByTab, parseTab, tabCounts, type WatchlistTab } from '../../ui2/watchlist/watchlistTabs'
+import { TAB_LABELS, filterByTab, parseTab, showsPosition, tabCounts, tabParams } from '../../ui2/watchlist/watchlistTabs'
 import { AddSymbolGlassForm } from './AddSymbolGlassForm'
 import { WatchlistGlassTable } from './WatchlistGlassTable'
-
-const TAB_LABELS: [WatchlistTab, string][] = [['all', 'All'], ['holdings', 'Holdings'], ['nil', 'Nil']]
 
 const PANEL = {
   background: 'var(--bg-secondary)', border: '1px solid var(--border)',
@@ -51,7 +49,7 @@ export default function WatchlistGlassPage() {
                 role="tab"
                 aria-selected={tab === key}
                 className={tab === key ? 'btn btn-sm btn-primary' : 'btn btn-sm'}
-                onClick={() => setParams(key === 'all' ? {} : { tab: key }, { replace: true })}
+                onClick={() => setParams(tabParams(key), { replace: true })}
               >
                 {label} {counts[key]}
               </button>
@@ -69,7 +67,9 @@ export default function WatchlistGlassPage() {
               {tab === 'holdings' ? 'None of your watched symbols are held.' : 'Every watched symbol is held.'}
             </p>
           )}
-          {rows.length > 0 && <WatchlistGlassTable items={rows} onRemove={handleRemove} busySymbol={busySymbol} />}
+          {rows.length > 0 && (
+            <WatchlistGlassTable items={rows} showPosition={showsPosition(tab)} onRemove={handleRemove} busySymbol={busySymbol} />
+          )}
         </section>
       </main>
     </div>

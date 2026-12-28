@@ -39,7 +39,7 @@ const items: WatchlistItem[] = [
 
 const views = {
   summary: <div style={{ width: 988 }}><SummaryCards summary={summary} loading={false} /></div>,
-  watchlist: <div data-testid="watchlist" style={{ width: 958 }}><WatchlistGlassTable items={items} onRemove={() => {}} busySymbol="" /></div>,
+  watchlist: <div data-testid="watchlist" style={{ width: 958 }}><WatchlistGlassTable items={items} showPosition onRemove={() => {}} busySymbol="" /></div>,
 }
 const chosen = new URLSearchParams(window.location.search).get('view') as keyof typeof views
 

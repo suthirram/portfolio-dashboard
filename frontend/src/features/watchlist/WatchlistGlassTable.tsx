@@ -25,8 +25,10 @@ const Td = ({ children, color, left }: { children?: ReactNode; color?: string; l
 
 // The glass watchlist table: one row per watched symbol, the same figures as
 // the UI_2.0 table (both read watchlistCells) in the glass inline style.
-export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
+// Position is left out where no row can be held (the Nil tab).
+export function WatchlistGlassTable({ items, showPosition, onRemove, busySymbol }: {
   items: WatchlistItem[]
+  showPosition: boolean
   onRemove: (symbol: string) => void
   busySymbol: string
 }) {
@@ -42,9 +44,7 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
             <Th>52-week range</Th>
             <Th>P/E</Th>
             <Th>History</Th>
-            <Th>Qty</Th>
-            <Th>Avg cost</Th>
-            <Th>P&amp;L</Th>
+            {showPosition && <Th>Position</Th>}
             <Th>Since added</Th>
             <Th><span className="sr-only">Actions</span></Th>
           </tr>
@@ -76,12 +76,15 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
                 </Td>
                 <Td>{cells.pe}</Td>
                 <Td><Sparkline symbol={item.symbol} /></Td>
-                <Td>{cells.quantity}</Td>
-                <Td>
-                  {cells.avgCost}
-                  {cells.avgCostCurrency && <small style={NOTE}>{cells.avgCostCurrency}</small>}
-                </Td>
-                <Td color={signColor(item.unrealised_pnl_pct)}>{cells.pnl}</Td>
+                {showPosition && (
+                  <Td>
+                    {cells.position}
+                    {cells.avgCostCurrency && <small style={NOTE}>{cells.avgCostCurrency}</small>}
+                    {cells.pnl && (
+                      <strong style={{ display: 'block', marginTop: 2, color: signColor(item.unrealised_pnl_pct) }}>{cells.pnl}</strong>
+                    )}
+                  </Td>
+                )}
                 <Td color={signColor(item.change_since_added_pct)}>{cells.sinceAdded}</Td>
                 <Td>
                   <button

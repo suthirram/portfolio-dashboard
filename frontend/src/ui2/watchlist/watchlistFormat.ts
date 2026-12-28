@@ -108,10 +108,20 @@ export interface WatchlistCells {
   fiftyTwoWeekPosition: RangePosition | null
   pe: string
   sinceAdded: string
-  quantity: string
-  avgCost: string
+  // position is "quantity @ average cost" for a held row, else a dash. The
+  // Position column stacks it over avgCostCurrency and the unrealised pnl.
+  position: string
   avgCostCurrency: string
   pnl: string
+}
+
+// positionLine is a holding as "15 @ ₹2,066.67"; an end the server did not
+// send is a dash, and a row that is not held (or has neither) is one dash.
+function positionLine(item: WatchlistItem, holdingCurrency: string): string {
+  if (!item.held || (item.quantity == null && item.avg_cost_price == null)) return DASH
+  const quantity = item.quantity != null ? formatQuantity(item.quantity) : DASH
+  const avgCost = item.avg_cost_price != null ? formatMoney(item.avg_cost_price, holdingCurrency) : DASH
+  return `${quantity} @ ${avgCost}`
 }
 
 export function watchlistCells(item: WatchlistItem): WatchlistCells {
@@ -126,9 +136,8 @@ export function watchlistCells(item: WatchlistItem): WatchlistCells {
     fiftyTwoWeekPosition: rangePosition(item.price, item.fifty_two_week_low, item.fifty_two_week_high),
     pe: item.pe != null ? item.pe.toFixed(1) : DASH,
     sinceAdded: formatSignedPct(item.change_since_added_pct),
-    quantity: item.held && item.quantity != null ? formatQuantity(item.quantity) : DASH,
-    avgCost: item.held && item.avg_cost_price != null ? formatMoney(item.avg_cost_price, holdingCurrency) : DASH,
+    position: positionLine(item, holdingCurrency),
     avgCostCurrency: item.held ? `${holdingCurrency} (holding)` : '',
-    pnl: item.held ? formatSignedPct(item.unrealised_pnl_pct) : DASH,
+    pnl: item.held ? formatSignedPct(item.unrealised_pnl_pct) : '',
   }
 }
