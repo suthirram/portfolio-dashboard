@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import type { WatchlistItem } from '../../types'
 import { Ui2WatchlistPage } from './Ui2WatchlistPage'
 import { REFRESH_MS } from './useWatchlist'
+import { expectRangeMeters, expectWatchlistColumns, rangeRows } from './watchlistTableExpectations'
 
 const api = vi.hoisted(() => ({
   getWatchlist: vi.fn(),
@@ -82,6 +83,14 @@ describe('Ui2WatchlistPage', () => {
     const row = (await screen.findByText('Apple')).closest('tr') as HTMLElement
     expect(within(row).getByText('USD (listing)')).toBeInTheDocument()
     expect(within(row).getByText('EUR (holding)')).toBeInTheDocument()
+  })
+
+  it('ends with Since added and marks each row on its 52-week range', async () => {
+    api.getWatchlist.mockResolvedValue(list(rangeRows))
+    renderPage()
+    const table = await screen.findByRole('table', { name: 'Watchlist' })
+    expectWatchlistColumns(table)
+    expectRangeMeters(table)
   })
 
   it('renders change since added signed, and a dash when there is none', async () => {

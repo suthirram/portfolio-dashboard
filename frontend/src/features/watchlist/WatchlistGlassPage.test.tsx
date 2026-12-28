@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import type { WatchlistItem } from '../../types'
 import WatchlistGlassPage from './WatchlistGlassPage'
+import { expectRangeMeters, expectWatchlistColumns, rangeRows } from '../../ui2/watchlist/watchlistTableExpectations'
 
 const api = vi.hoisted(() => ({
   getWatchlist: vi.fn(),
@@ -112,6 +113,14 @@ describe('WatchlistGlassPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(api.addWatchlistSymbol).toHaveBeenCalledWith('INFY.NS')
     expect(await screen.findByText('Infosys')).toBeInTheDocument()
+  })
+
+  it('ends with Since added and marks each row on its 52-week range', async () => {
+    api.getWatchlist.mockResolvedValue(list(rangeRows))
+    renderPage()
+    const table = await screen.findByRole('table', { name: 'Watchlist' })
+    expectWatchlistColumns(table)
+    expectRangeMeters(table)
   })
 
   it('Remove issues a DELETE for that symbol and reloads', async () => {

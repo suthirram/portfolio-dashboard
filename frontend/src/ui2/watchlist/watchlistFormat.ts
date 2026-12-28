@@ -53,6 +53,42 @@ export function sparklinePoints(closes: number[], width: number, height: number)
     .join(' ')
 }
 
+// NEAR_RANGE_END is how close, in price terms, a price must be to its 52-week
+// low or high to be flagged: within 5% of that end. Measured on the price, not
+// as a share of the range, so a stock with a very wide range is not flagged
+// while it is still far from the end in money.
+export const NEAR_RANGE_END = 0.05
+
+export type RangeEnd = 'low' | 'high'
+
+// RangePosition places a price in its 52-week range: fraction runs from 0 at
+// the low to 1 at the high (clamped), near names the end it is close to, and
+// beyond marks a price past that end (a fresh 52-week low or high).
+export interface RangePosition {
+  fraction: number
+  near: RangeEnd | null
+  beyond: boolean
+}
+
+export function rangePosition(
+  price: number | null | undefined,
+  low: number | null | undefined,
+  high: number | null | undefined,
+): RangePosition | null {
+  // No meter without a price and a real range (a flat or new listing has none).
+  if (price == null || low == null || high == null || !(low > 0) || !(high > low)) return null
+  const fraction = Math.min(1, Math.max(0, (price - low) / (high - low)))
+  if (price < low) return { fraction, near: 'low', beyond: true }
+  if (price > high) return { fraction, near: 'high', beyond: true }
+  const fromLow = (price - low) / low
+  const fromHigh = (high - price) / high
+  const nearLow = fromLow <= NEAR_RANGE_END
+  const nearHigh = fromHigh <= NEAR_RANGE_END
+  // A narrow range can be near both ends: the closer one wins.
+  if (nearLow && nearHigh) return { fraction, near: fromLow <= fromHigh ? 'low' : 'high', beyond: false }
+  return { fraction, near: nearLow ? 'low' : nearHigh ? 'high' : null, beyond: false }
+}
+
 // signColor is signClass for the glass interface, which colours inline with
 // its own palette instead of the UI_2.0 classes.
 export function signColor(value: number | null | undefined): string | undefined {
@@ -69,6 +105,7 @@ export interface WatchlistCells {
   dayChange: string
   dayRange: RangeLines
   fiftyTwoWeekRange: RangeLines
+  fiftyTwoWeekPosition: RangePosition | null
   pe: string
   sinceAdded: string
   quantity: string
@@ -86,6 +123,7 @@ export function watchlistCells(item: WatchlistItem): WatchlistCells {
     dayChange: formatSignedPct(item.day_change_pct),
     dayRange: rangeLines(item.day_low, item.day_high, item.currency),
     fiftyTwoWeekRange: rangeLines(item.fifty_two_week_low, item.fifty_two_week_high, item.currency),
+    fiftyTwoWeekPosition: rangePosition(item.price, item.fifty_two_week_low, item.fifty_two_week_high),
     pe: item.pe != null ? item.pe.toFixed(1) : DASH,
     sinceAdded: formatSignedPct(item.change_since_added_pct),
     quantity: item.held && item.quantity != null ? formatQuantity(item.quantity) : DASH,

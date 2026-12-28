@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { WatchlistItem } from '../../types'
 import { StockIcon } from '../../components/StockIcon'
+import { RangeMeter } from '../../ui2/watchlist/RangeMeter'
 import { RangeStack } from '../../ui2/watchlist/RangeStack'
 import { Sparkline } from '../../ui2/watchlist/Sparkline'
 import { signColor, watchlistCells } from '../../ui2/watchlist/watchlistFormat'
@@ -40,11 +41,11 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
             <Th>Day range</Th>
             <Th>52-week range</Th>
             <Th>P/E</Th>
-            <Th>Since added</Th>
             <Th>History</Th>
             <Th>Qty</Th>
             <Th>Avg cost</Th>
             <Th>P&amp;L</Th>
+            <Th>Since added</Th>
             <Th><span className="sr-only">Actions</span></Th>
           </tr>
         </thead>
@@ -69,9 +70,11 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
                 </Td>
                 <Td color={signColor(item.day_change_pct)}>{cells.dayChange}</Td>
                 <Td><RangeStack range={cells.dayRange} /></Td>
-                <Td><RangeStack range={cells.fiftyTwoWeekRange} /></Td>
+                <Td>
+                  <RangeStack range={cells.fiftyTwoWeekRange} />
+                  <RangeMeter position={cells.fiftyTwoWeekPosition} />
+                </Td>
                 <Td>{cells.pe}</Td>
-                <Td color={signColor(item.change_since_added_pct)}>{cells.sinceAdded}</Td>
                 <Td><Sparkline symbol={item.symbol} /></Td>
                 <Td>{cells.quantity}</Td>
                 <Td>
@@ -79,6 +82,7 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
                   {cells.avgCostCurrency && <small style={NOTE}>{cells.avgCostCurrency}</small>}
                 </Td>
                 <Td color={signColor(item.unrealised_pnl_pct)}>{cells.pnl}</Td>
+                <Td color={signColor(item.change_since_added_pct)}>{cells.sinceAdded}</Td>
                 <Td>
                   <button
                     type="button"

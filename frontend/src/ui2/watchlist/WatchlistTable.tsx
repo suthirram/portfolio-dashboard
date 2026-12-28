@@ -1,5 +1,6 @@
 import type { WatchlistItem } from '../../types'
 import { StockIcon } from '../../components/StockIcon'
+import { RangeMeter } from './RangeMeter'
 import { RangeStack } from './RangeStack'
 import { Sparkline } from './Sparkline'
 import { signClass, watchlistCells } from './watchlistFormat'
@@ -24,11 +25,11 @@ export function WatchlistTable({ items, onRemove, busySymbol }: {
             <th scope="col">Day range</th>
             <th scope="col">52-week range</th>
             <th scope="col">P/E</th>
-            <th scope="col">Since added</th>
             <th scope="col">History</th>
             <th scope="col">Qty</th>
             <th scope="col">Avg cost</th>
             <th scope="col">P&amp;L</th>
+            <th scope="col">Since added</th>
             <th scope="col"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
@@ -53,9 +54,11 @@ export function WatchlistTable({ items, onRemove, busySymbol }: {
                 </td>
                 <td className={signClass(item.day_change_pct)}>{cells.dayChange}</td>
                 <td><RangeStack range={cells.dayRange} /></td>
-                <td><RangeStack range={cells.fiftyTwoWeekRange} /></td>
+                <td>
+                  <RangeStack range={cells.fiftyTwoWeekRange} />
+                  <RangeMeter position={cells.fiftyTwoWeekPosition} />
+                </td>
                 <td>{cells.pe}</td>
-                <td className={signClass(item.change_since_added_pct)}>{cells.sinceAdded}</td>
                 <td><Sparkline symbol={item.symbol} /></td>
                 <td>{cells.quantity}</td>
                 <td>
@@ -63,6 +66,7 @@ export function WatchlistTable({ items, onRemove, busySymbol }: {
                   {cells.avgCostCurrency && <small>{cells.avgCostCurrency}</small>}
                 </td>
                 <td className={signClass(item.unrealised_pnl_pct)}>{cells.pnl}</td>
+                <td className={signClass(item.change_since_added_pct)}>{cells.sinceAdded}</td>
                 <td className="u2-center">
                   <button
                     type="button"
