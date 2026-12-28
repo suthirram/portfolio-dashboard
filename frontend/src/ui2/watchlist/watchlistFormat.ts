@@ -107,12 +107,19 @@ export interface WatchlistCells {
   fiftyTwoWeekRange: RangeLines
   fiftyTwoWeekPosition: RangePosition | null
   pe: string
+  pb: string
   sinceAdded: string
   // position is "quantity @ average cost" for a held row, else a dash. The
   // Position column stacks it over avgCostCurrency and the unrealised pnl.
   position: string
   avgCostCurrency: string
   pnl: string
+}
+
+// ratioCell is a valuation ratio (P/E, P/B) to one decimal; the server leaves
+// it out for funds and when Yahoo had none, which shows a dash.
+function ratioCell(ratio: number | undefined): string {
+  return ratio != null ? ratio.toFixed(1) : DASH
 }
 
 // positionLine is a holding as "15 @ ₹2,066.67"; an end the server did not
@@ -134,7 +141,8 @@ export function watchlistCells(item: WatchlistItem): WatchlistCells {
     dayRange: rangeLines(item.day_low, item.day_high, item.currency),
     fiftyTwoWeekRange: rangeLines(item.fifty_two_week_low, item.fifty_two_week_high, item.currency),
     fiftyTwoWeekPosition: rangePosition(item.price, item.fifty_two_week_low, item.fifty_two_week_high),
-    pe: item.pe != null ? item.pe.toFixed(1) : DASH,
+    pe: ratioCell(item.pe),
+    pb: ratioCell(item.pb),
     sinceAdded: formatSignedPct(item.change_since_added_pct),
     position: positionLine(item, holdingCurrency),
     avgCostCurrency: item.held ? `${holdingCurrency} (holding)` : '',

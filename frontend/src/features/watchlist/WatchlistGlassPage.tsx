@@ -33,7 +33,7 @@ export default function WatchlistGlassPage() {
   return (
     <div className="page-art page-art-history" style={{ minHeight: '100dvh' }}>
       <GlassPageHeader title="Watchlist"
-        description="Symbols you follow, with live prices, ranges and P/E. Held ones show your position too." />
+        description="Symbols you follow, with live prices, ranges, P/E and P/B. Held ones show your position too." />
 
       <main className="page-main" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <section style={PANEL}>
