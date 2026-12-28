@@ -3,15 +3,14 @@ import { useSearchParams } from 'react-router-dom'
 import { Ui2PageIntro } from '../shell/Ui2PageIntro'
 import { AddSymbolForm } from './AddSymbolForm'
 import { WatchlistTable } from './WatchlistTable'
-import { filterByTab, parseTab, tabCounts, type WatchlistTab } from './watchlistTabs'
+import { TAB_LABELS, filterByTab, parseTab, showsPosition, tabCounts, tabParams, type WatchlistTab } from './watchlistTabs'
 import { useWatchlist } from './useWatchlist'
 import './watchlist.css'
 
-const TAB_LABELS: [WatchlistTab, string][] = [['all', 'All'], ['holdings', 'Holdings'], ['nil', 'Nil']]
-
 // The Watchlist page (PRD-021): the caller's private list of watched symbols
 // with live market figures. Tabs are client-side filters over the one list
-// (at most 50 rows): All, Holdings (also held) and Nil (watched only).
+// (at most 50 rows): Nil (watched only, the default), Holdings (also held)
+// and All. Nil leaves out the Position column, since none of its rows is held.
 export function Ui2WatchlistPage() {
   const [params, setParams] = useSearchParams()
   const tab = parseTab(params.get('tab'))
@@ -23,7 +22,7 @@ export function Ui2WatchlistPage() {
   const rows = filterByTab(items, tab)
 
   const selectTab = (next: WatchlistTab) => {
-    setParams(next === 'all' ? {} : { tab: next }, { replace: true })
+    setParams(tabParams(next), { replace: true })
   }
 
   const handleRemove = async (symbol: string) => {
@@ -68,7 +67,9 @@ export function Ui2WatchlistPage() {
         {!loading && items.length > 0 && rows.length === 0 && (
           <p className="ui2-note">{tab === 'holdings' ? 'None of your watched symbols are held.' : 'Every watched symbol is held.'}</p>
         )}
-        {rows.length > 0 && <WatchlistTable items={rows} onRemove={handleRemove} busySymbol={busySymbol} />}
+        {rows.length > 0 && (
+          <WatchlistTable items={rows} showPosition={showsPosition(tab)} onRemove={handleRemove} busySymbol={busySymbol} />
+        )}
       </section>
     </div>
   )

@@ -1,0 +1,31 @@
+/* RangeMeter's one motion, shared by both interfaces (no colours here: those
+ * come from --range-low/--range-high in glass.css and ui2.css).
+ *
+ * When a row first appears, the dot starts at the 52-week low, swings past
+ * today's price, comes back, and settles on it, like a needle finding its
+ * reading. That swing is what makes the meter noticeable on a scan. It plays
+ * once per mount, so a price refresh never replays it. --meter-at is the
+ * dot's final position, set inline. The near-end tag fades in once the dot
+ * settles. Users who ask for less motion get the still meter. */
+@media (prefers-reduced-motion: no-preference) {
+  .range-meter-dot {
+    animation: range-meter-settle 1200ms cubic-bezier(0.45, 0, 0.25, 1) both;
+  }
+
+  .range-meter-tag {
+    animation: range-meter-tag-in 300ms ease-out 1000ms both;
+  }
+}
+
+@keyframes range-meter-settle {
+  0% { left: 0%; }
+  40% { left: min(100%, calc(var(--meter-at) + 18%)); }
+  65% { left: max(0%, calc(var(--meter-at) - 7%)); }
+  85% { left: min(100%, calc(var(--meter-at) + 2%)); }
+  100% { left: var(--meter-at); }
+}
+
+@keyframes range-meter-tag-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

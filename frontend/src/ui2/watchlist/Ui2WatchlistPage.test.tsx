@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import type { WatchlistItem } from '../../types'
 import { Ui2WatchlistPage } from './Ui2WatchlistPage'
 import { REFRESH_MS } from './useWatchlist'
+import { expectRangeMeters, expectWatchlistColumns, rangeRows } from './watchlistTableExpectations'
 
 const api = vi.hoisted(() => ({
   getWatchlist: vi.fn(),
@@ -38,7 +39,9 @@ const watchedOnly: WatchlistItem = {
 
 const list = (items: WatchlistItem[], limit = 50) => ({ items, limit })
 
-function renderPage(initial = '/watchlist') {
+// Most cases need held and watched-only rows together, so they open on All;
+// the default (Nil) tab has its own test.
+function renderPage(initial = '/watchlist?tab=all') {
   return render(<MemoryRouter initialEntries={[initial]}><Ui2WatchlistPage /></MemoryRouter>)
 }
 
@@ -61,18 +64,35 @@ describe('Ui2WatchlistPage', () => {
     expect(screen.queryByText('Infosys')).not.toBeInTheDocument()
   })
 
-  it('a held row shows quantity and average cost; a watched-only row shows dashes', async () => {
+  it('opens on Nil without the Position column; Holdings brings it back', async () => {
+    api.getWatchlist.mockResolvedValue(list([held, watchedOnly]))
+    renderPage('/watchlist')
+    const tabs = await screen.findAllByRole('tab')
+    expect(tabs.map(tab => tab.textContent)).toEqual(['Nil 1', 'Holdings 1', 'All 2'])
+    expect(screen.getByRole('tab', { name: 'Nil 1' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('Infosys')).toBeInTheDocument()
+    expect(screen.queryByText('Tata Consultancy')).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Position' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Holdings 1' }))
+    expect(screen.getByRole('columnheader', { name: 'Position' })).toBeInTheDocument()
+  })
+
+  it('a held row shows its position in one column; a watched-only row one dash', async () => {
     api.getWatchlist.mockResolvedValue(list([held, watchedOnly]))
     renderPage()
     const heldRow = (await screen.findByText('Tata Consultancy')).closest('tr') as HTMLElement
-    expect(within(heldRow).getByText('10')).toBeInTheDocument()
-    expect(within(heldRow).getByText('₹2,900.00')).toBeInTheDocument()
-    expect(within(heldRow).getByText('+10.3%')).toBeInTheDocument()
+    const headers = screen.getAllByRole('columnheader').map(header => header.textContent)
+    expect(headers).not.toContain('Qty')
+    expect(headers).not.toContain('Avg cost')
+    expect(headers).not.toContain('P&L')
+    const position = within(heldRow).getByText('10 @ ₹2,900.00').closest('td') as HTMLElement
+    expect(within(position).getByText('INR (holding)')).toBeInTheDocument()
+    expect(within(position).getByText('+10.3%')).toBeInTheDocument()
     expect(within(heldRow).getByText('28.4')).toBeInTheDocument()
 
     const nilRow = screen.getByText('Infosys').closest('tr') as HTMLElement
-    // Qty, Avg cost and P&L are blank for a symbol that is only watched.
-    expect(within(nilRow).getAllByText('—').length).toBeGreaterThanOrEqual(3)
+    expect(within(nilRow).queryByText(/@/)).not.toBeInTheDocument()
     expect(within(nilRow).queryByText(/holding\)/)).not.toBeInTheDocument()
   })
 
@@ -82,6 +102,14 @@ describe('Ui2WatchlistPage', () => {
     const row = (await screen.findByText('Apple')).closest('tr') as HTMLElement
     expect(within(row).getByText('USD (listing)')).toBeInTheDocument()
     expect(within(row).getByText('EUR (holding)')).toBeInTheDocument()
+  })
+
+  it('ends with Since added and marks each row on its 52-week range', async () => {
+    api.getWatchlist.mockResolvedValue(list(rangeRows))
+    renderPage()
+    const table = await screen.findByRole('table', { name: 'Watchlist' })
+    expectWatchlistColumns(table)
+    expectRangeMeters(table)
   })
 
   it('renders change since added signed, and a dash when there is none', async () => {

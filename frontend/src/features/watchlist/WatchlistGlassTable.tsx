@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { WatchlistItem } from '../../types'
 import { StockIcon } from '../../components/StockIcon'
+import { RangeMeter } from '../../ui2/watchlist/RangeMeter'
 import { RangeStack } from '../../ui2/watchlist/RangeStack'
 import { Sparkline } from '../../ui2/watchlist/Sparkline'
 import { signColor, watchlistCells } from '../../ui2/watchlist/watchlistFormat'
@@ -24,8 +25,10 @@ const Td = ({ children, color, left }: { children?: ReactNode; color?: string; l
 
 // The glass watchlist table: one row per watched symbol, the same figures as
 // the UI_2.0 table (both read watchlistCells) in the glass inline style.
-export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
+// Position is left out where no row can be held (the Nil tab).
+export function WatchlistGlassTable({ items, showPosition, onRemove, busySymbol }: {
   items: WatchlistItem[]
+  showPosition: boolean
   onRemove: (symbol: string) => void
   busySymbol: string
 }) {
@@ -40,11 +43,9 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
             <Th>Day range</Th>
             <Th>52-week range</Th>
             <Th>P/E</Th>
-            <Th>Since added</Th>
             <Th>History</Th>
-            <Th>Qty</Th>
-            <Th>Avg cost</Th>
-            <Th>P&amp;L</Th>
+            {showPosition && <Th>Position</Th>}
+            <Th>Since added</Th>
             <Th><span className="sr-only">Actions</span></Th>
           </tr>
         </thead>
@@ -69,16 +70,22 @@ export function WatchlistGlassTable({ items, onRemove, busySymbol }: {
                 </Td>
                 <Td color={signColor(item.day_change_pct)}>{cells.dayChange}</Td>
                 <Td><RangeStack range={cells.dayRange} /></Td>
-                <Td><RangeStack range={cells.fiftyTwoWeekRange} /></Td>
-                <Td>{cells.pe}</Td>
-                <Td color={signColor(item.change_since_added_pct)}>{cells.sinceAdded}</Td>
-                <Td><Sparkline symbol={item.symbol} /></Td>
-                <Td>{cells.quantity}</Td>
                 <Td>
-                  {cells.avgCost}
-                  {cells.avgCostCurrency && <small style={NOTE}>{cells.avgCostCurrency}</small>}
+                  <RangeStack range={cells.fiftyTwoWeekRange} />
+                  <RangeMeter position={cells.fiftyTwoWeekPosition} range={cells.fiftyTwoWeekRange} price={cells.price} />
                 </Td>
-                <Td color={signColor(item.unrealised_pnl_pct)}>{cells.pnl}</Td>
+                <Td>{cells.pe}</Td>
+                <Td><Sparkline symbol={item.symbol} /></Td>
+                {showPosition && (
+                  <Td>
+                    {cells.position}
+                    {cells.avgCostCurrency && <small style={NOTE}>{cells.avgCostCurrency}</small>}
+                    {cells.pnl && (
+                      <strong style={{ display: 'block', marginTop: 2, color: signColor(item.unrealised_pnl_pct) }}>{cells.pnl}</strong>
+                    )}
+                  </Td>
+                )}
+                <Td color={signColor(item.change_since_added_pct)}>{cells.sinceAdded}</Td>
                 <Td>
                   <button
                     type="button"

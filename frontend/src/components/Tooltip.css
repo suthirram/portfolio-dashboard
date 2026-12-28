@@ -1,0 +1,38 @@
+/* Tooltip structure, shared by every interface. Each interface paints it (colour,
+ * border, radius, shadow) in its own stylesheet: glass.css and
+ * ui2/primitives.css, under .app-tooltip. */
+
+.app-tooltip-trigger { display: block; }
+
+/* A manual popover: undo the browser's centred popover box. Tooltip.tsx sets
+ * top and left from the trigger, so it sits next to the meter. */
+.app-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 180px;
+  max-width: 260px;
+  padding: 9px 11px;
+  text-align: left;
+  white-space: normal;
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: auto;
+}
+
+.app-tooltip-title {
+  margin-bottom: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.app-tooltip-row { display: flex; justify-content: space-between; gap: 14px; }
+.app-tooltip-row strong { font-variant-numeric: tabular-nums; }
+
+.app-tooltip-note { margin-top: 3px; font-weight: 700; }
