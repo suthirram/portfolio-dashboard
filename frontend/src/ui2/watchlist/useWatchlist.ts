@@ -21,6 +21,7 @@ export function useWatchlist() {
   const [limit, setLimit] = useState(DEFAULT_LIMIT)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [retrying, setRetrying] = useState(false)
 
   // A background reload that fails keeps the rows on screen instead of
   // replacing them with an error; only the first load and explicit reloads
@@ -37,6 +38,15 @@ export function useWatchlist() {
       setLoading(false)
     }
   }, [])
+
+  const retry = useCallback(async () => {
+    setRetrying(true)
+    try {
+      await refresh()
+    } finally {
+      setRetrying(false)
+    }
+  }, [refresh])
 
   useEffect(() => { void refresh() }, [refresh])
 
@@ -65,5 +75,5 @@ export function useWatchlist() {
     return null
   }, [refresh])
 
-  return { items, limit, loading, error, add, remove, refresh }
+  return { items, limit, loading, error, add, remove, refresh, retry, retrying }
 }

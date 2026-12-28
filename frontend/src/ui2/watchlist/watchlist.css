@@ -34,6 +34,14 @@
 }
 :root[data-ui="ui2"] .wl-panel > .ui2-note,
 :root[data-ui="ui2"] .wl-panel > .wl-msg { margin: 0; padding: 14px 18px; }
+:root[data-ui="ui2"] .wl-retry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 18px;
+}
+:root[data-ui="ui2"] .wl-retry .wl-msg { margin: 0; }
 :root[data-ui="ui2"] .wl-scroll { overflow-x: auto; position: relative; }
 :root[data-ui="ui2"] .wl-table { width: 100%; }
 :root[data-ui="ui2"] .wl-table td { white-space: nowrap; }
