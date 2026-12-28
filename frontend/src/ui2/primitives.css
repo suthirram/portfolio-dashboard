@@ -406,3 +406,16 @@
     flex-direction: column;
   }
 }
+
+/* The app tooltip (components/Tooltip.tsx) in UI_2.0: the translucent panel tint
+   over the solid page colour, an opaque pane like the select picker. */
+:root[data-ui="ui2"] .app-tooltip {
+  border: 1px solid var(--u2-border);
+  border-radius: 8px;
+  background: linear-gradient(var(--u2-panel), var(--u2-panel)), var(--u2-bg);
+  color: var(--u2-text);
+  box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.35);
+  font-family: var(--u2-font);
+}
+:root[data-ui="ui2"] .app-tooltip-title,
+:root[data-ui="ui2"] .app-tooltip-row > span { color: var(--u2-muted); }

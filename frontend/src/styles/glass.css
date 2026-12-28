@@ -1079,3 +1079,15 @@
   :root[data-ui="v2"] { --bg-card: #171b2e; --bg-secondary: #121524; --bg-glass: #0e1122; --bg-input: #0d101f; }
   :root[data-ui="v2"][data-theme="light"] { --bg-card: #ffffff; --bg-secondary: #ffffff; --bg-glass: #ffffff; --bg-input: #ffffff; }
 }
+
+/* The app tooltip (components/Tooltip.tsx) in glass: a solid pane in the page
+   colour, so the figures in the rows under it never show through its own. */
+:root[data-ui="v2"] .app-tooltip {
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+}
+:root[data-ui="v2"] .app-tooltip-title,
+:root[data-ui="v2"] .app-tooltip-row > span { color: var(--text-muted); }

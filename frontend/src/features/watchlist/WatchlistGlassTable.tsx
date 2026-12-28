@@ -72,7 +72,7 @@ export function WatchlistGlassTable({ items, showPosition, onRemove, busySymbol 
                 <Td><RangeStack range={cells.dayRange} /></Td>
                 <Td>
                   <RangeStack range={cells.fiftyTwoWeekRange} />
-                  <RangeMeter position={cells.fiftyTwoWeekPosition} />
+                  <RangeMeter position={cells.fiftyTwoWeekPosition} range={cells.fiftyTwoWeekRange} price={cells.price} />
                 </Td>
                 <Td>{cells.pe}</Td>
                 <Td><Sparkline symbol={item.symbol} /></Td>

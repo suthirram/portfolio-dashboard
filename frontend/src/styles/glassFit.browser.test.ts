@@ -71,4 +71,40 @@ describe.skipIf(!browser)('glass layout at 1280px in a real browser', () => {
 
     expect(fit.scrollWidth).toBeLessThanOrEqual(fit.clientWidth)
   })
+
+  it('hovering a 52-week meter opens the app tooltip at once, next to the meter and unclipped', async () => {
+    const page = await openView('watchlist')
+    const meter = page.getByRole('img', { name: /52-week range/ }).first()
+    await meter.hover()
+    // Read straight after the hover: no delay to wait out.
+    const shown = await meter.evaluate(element => {
+      const tooltip = document.querySelector<HTMLElement>('.app-tooltip')
+      if (!tooltip) return null
+      const box = tooltip.getBoundingClientRect()
+      const triggerBox = element.parentElement!.getBoundingClientRect()
+      const background = getComputedStyle(tooltip).backgroundColor
+      // Above the meter when there is room, else below (the first row here).
+      const side = tooltip.dataset.side
+      return {
+        topLayer: tooltip.matches(':popover-open'),
+        side,
+        gap: Math.round(side === 'above' ? triggerBox.top - box.bottom : box.top - triggerBox.bottom),
+        inWindow: box.top >= 0 && box.left >= 0 && box.right <= window.innerWidth && box.bottom <= window.innerHeight,
+        // Fully opaque: rgb() has no alpha; rgba()/color() end in it.
+        alpha: background.startsWith('rgb(') ? 1 : Number(background.match(/[\d.]+(?=\)$)/)?.[0] ?? 0),
+        text: tooltip.textContent,
+        titled: element.closest('[title]') !== null,
+      }
+    })
+    await page.close()
+
+    expect(shown).not.toBeNull()
+    expect(shown!.topLayer).toBe(true)
+    expect(['above', 'below']).toContain(shown!.side)
+    expect(shown!.gap).toBe(8)
+    expect(shown!.inWindow).toBe(true)
+    expect(shown!.alpha).toBe(1)
+    expect(shown!.text).toMatch(/52-week range.*Low.*High.*Now/)
+    expect(shown!.titled).toBe(false)
+  })
 })

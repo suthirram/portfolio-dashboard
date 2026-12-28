@@ -1,4 +1,5 @@
-import type { RangeEnd, RangePosition } from './watchlistFormat'
+import { Tooltip } from '../../components/Tooltip'
+import type { RangeEnd, RangeLines, RangePosition } from './watchlistFormat'
 
 // Near the low is amber, near the high blue: neither is red or green, which
 // already mean the day's change and P&L in the same row, and a watched symbol
@@ -9,36 +10,56 @@ function endLabel(near: RangeEnd, beyond: boolean): string {
   return `${beyond ? 'New' : 'Near'} ${near}`
 }
 
+function endNote(near: RangeEnd, beyond: boolean): string {
+  return `${beyond ? 'New' : 'Near the'} 52-week ${near}`
+}
+
 // RangeMeter places today's price on a track from the 52-week low (left) to the
 // high (right). It is drawn on every row so the list can be scanned; only a
 // price within 5% of an end gets a colour and a "Near low/high" tag (or "New
 // low/high" past it), so the colour is never the only signal. No animation.
+// Hovering it shows the figures behind the dot in the app's tooltip at once.
 // Inline styles keep it identical in both interfaces, as RangeStack does.
-export function RangeMeter({ position }: { position: RangePosition | null }) {
+export function RangeMeter({ position, range, price }: {
+  position: RangePosition | null
+  range: RangeLines
+  price: string
+}) {
   if (!position) return null
   const { fraction, near, beyond } = position
   const color = near ? END_COLOR[near] : undefined
   const percent = Math.round(fraction * 100)
-  const endNote = near ? `. ${beyond ? 'New' : 'Near the'} 52-week ${near}` : ''
-  const label = `Price at ${percent}% of its 52-week range, from low to high${endNote}`
+  const label = `Price at ${percent}% of its 52-week range, from low to high${near ? `. ${endNote(near, beyond)}` : ''}`
+  const details = (
+    <>
+      <span className="app-tooltip-title">52-week range</span>
+      <span className="app-tooltip-row"><span>Low</span><strong>{range.low}</strong></span>
+      <span className="app-tooltip-row"><span>High</span><strong>{range.high}</strong></span>
+      <span className="app-tooltip-row"><span>Now</span><strong>{price}</strong></span>
+      <span className="app-tooltip-row"><span>Position</span><strong>{percent}% from the low</strong></span>
+      {near && <span className="app-tooltip-note" style={{ color }}>{endNote(near, beyond)}</span>}
+    </>
+  )
   return (
-    <span role="img" aria-label={label} title={label} data-near={near ?? undefined}
-      style={{ display: 'block', marginTop: 6 }}>
-      <span style={{
-        position: 'relative', display: 'block', height: 4, minWidth: 64, borderRadius: 2,
-        background: 'color-mix(in srgb, currentColor 18%, transparent)',
-      }}>
+    <Tooltip content={details}>
+      <span role="img" aria-label={label} data-near={near ?? undefined}
+        style={{ display: 'block', marginTop: 6, paddingBlock: 2, cursor: 'help' }}>
         <span style={{
-          position: 'absolute', top: '50%', left: `${fraction * 100}%`, width: 8, height: 8,
-          borderRadius: '50%', transform: 'translate(-50%, -50%)', background: color ?? 'currentColor',
-          boxShadow: color ? `0 0 0 2px color-mix(in srgb, ${color} 30%, transparent)` : undefined,
-        }} />
-      </span>
-      {near && (
-        <span style={{ display: 'block', marginTop: 4, fontSize: 10, fontWeight: 700, color }}>
-          {endLabel(near, beyond)}
+          position: 'relative', display: 'block', height: 4, minWidth: 64, borderRadius: 2,
+          background: 'color-mix(in srgb, currentColor 18%, transparent)',
+        }}>
+          <span style={{
+            position: 'absolute', top: '50%', left: `${fraction * 100}%`, width: 8, height: 8,
+            borderRadius: '50%', transform: 'translate(-50%, -50%)', background: color ?? 'currentColor',
+            boxShadow: color ? `0 0 0 2px color-mix(in srgb, ${color} 30%, transparent)` : undefined,
+          }} />
         </span>
-      )}
-    </span>
+        {near && (
+          <span style={{ display: 'block', marginTop: 4, fontSize: 10, fontWeight: 700, color }}>
+            {endLabel(near, beyond)}
+          </span>
+        )}
+      </span>
+    </Tooltip>
   )
 }
