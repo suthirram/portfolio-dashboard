@@ -28,6 +28,7 @@ export function WatchlistTable({ items, showPosition, onRemove, busySymbol }: {
             <th scope="col">Day range</th>
             <th scope="col">52-week range</th>
             <th scope="col">P/E</th>
+            <th scope="col">P/B</th>
             <th scope="col">History</th>
             {showPosition && <th scope="col">Position</th>}
             <th scope="col">Since added</th>
@@ -60,6 +61,7 @@ export function WatchlistTable({ items, showPosition, onRemove, busySymbol }: {
                   <RangeMeter position={cells.fiftyTwoWeekPosition} range={cells.fiftyTwoWeekRange} price={cells.price} />
                 </td>
                 <td>{cells.pe}</td>
+                <td>{cells.pb}</td>
                 <td><Sparkline symbol={item.symbol} /></td>
                 {showPosition && (
                   <td>
