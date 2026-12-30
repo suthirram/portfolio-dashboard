@@ -12,7 +12,7 @@ function readRememberedUsername() {
 }
 
 export default function LoginPage() {
-  const { setUser } = useAuth()
+  const { setUser, sessionEnded } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const fromState = (location.state as { from?: string } | null)?.from
@@ -59,6 +59,9 @@ export default function LoginPage() {
         <h1 id="login-title">Welcome back</h1>
         <p className="sunrise-login-subtitle">Log in to your portfolio dashboard.</p>
         <form onSubmit={onSubmit} method="post" aria-labelledby="login-title" aria-busy={loading}>
+          {sessionEnded && !error && (
+            <div className="sunrise-login-notice" role="status">Your session has ended. Log in to continue where you left off.</div>
+          )}
           {error && <div className="sunrise-login-error" role="alert">{error}</div>}
           <div className="sunrise-login-field">
             <label htmlFor="login-username">Username</label>

@@ -93,6 +93,16 @@ export class ApiError extends Error {
   }
 }
 
+// The auth provider listens here for a 401, the answer every endpoint gives
+// once the session has ended. A wrong current password is a 401 too, so the
+// listener confirms with /auth/me, whose own 401 is not reported.
+let unauthorizedListener: (() => void) | null = null
+
+export function onUnauthorized(listener: () => void): () => void {
+  unauthorizedListener = listener
+  return () => { if (unauthorizedListener === listener) unauthorizedListener = null }
+}
+
 // request sends JSON, or a FormData body as multipart (logo uploads): the
 // browser then sets the multipart Content-Type with its boundary.
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -101,7 +111,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (method !== 'GET' && method !== 'HEAD') headers[CSRF_HEADER] = CSRF_VALUE
   const opts: RequestInit = { method, headers, credentials: 'include' }
   if (body !== undefined) opts.body = multipart ? body : JSON.stringify(body)
-  return parseResponse<T>(await fetch(`${BASE}${path}`, opts))
+  const response = await fetch(`${BASE}${path}`, opts)
+  if (response.status === 401 && path !== '/auth/me') unauthorizedListener?.()
+  return parseResponse<T>(response)
 }
 
 // parseResponse decodes a JSON body and turns a non-2xx status into an

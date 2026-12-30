@@ -61,6 +61,7 @@
 .sunrise-login-footer::before, .sunrise-login-footer::after { content: ''; height: 1px; flex: 1; background: #d5d8e4; }
 .sunrise-login-footer a { display: inline-block; padding-block: .75rem; margin-left: .5rem; }
 .sunrise-login-error { background: #fff0f1; color: #a51b35; border: 1px solid #d78695; border-radius: .75rem; padding: .75rem 1rem; margin-bottom: 1.25rem; }
+.sunrise-login-notice { background: #eef3ff; color: #2b4a86; border: 1px solid #a9bfe8; border-radius: .75rem; padding: .75rem 1rem; margin-bottom: 1.25rem; font-size: .875rem; }
 .sunrise-login :focus-visible { outline: 2px solid #245dbb; outline-offset: 3px; }
 
 @media (max-width: 900px) {
