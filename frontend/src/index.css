@@ -79,6 +79,22 @@
   .holdings-table-wrap th { top: 0 !important; }
 }
 
+/* Shown by ErrorBoundary when a page fails to render, in either interface. */
+.error-screen {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 96px 18px;
+  text-align: center;
+  color: var(--text-primary);
+}
+.error-screen h1 { font-size: 1.25rem; font-weight: 700; }
+.error-screen p { font-size: 0.875rem; color: var(--text-secondary); }
+.error-screen-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.error-screen-actions a { text-decoration: none; }
+
 /* History page: the synthetic "today" row built from live prices (not yet
  * snapshotted). The pulse rides on an inset box-shadow rather than
  * background-color: animating the background would outrank the per-currency
