@@ -24,6 +24,7 @@ import AdminBranding from './features/admin/AdminBranding'
 import AdminLogos from './features/admin/AdminLogos'
 import RecapPage from './features/recap/RecapPage'
 import { BrandingProvider } from './lib/useBranding'
+import { PageTitle } from './lib/pageTitle'
 import { UiModeSync } from './lib/uiMode'
 import { ShellLayout } from './components/shell/AppShell'
 
@@ -32,6 +33,7 @@ export default function App() {
     <BrowserRouter>
       <BrandingProvider>
         <AuthProvider>
+          <PageTitle />
           <UiModeSync />
           <CurrencySprinkle />
           <Routes>
