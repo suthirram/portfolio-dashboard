@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
+import { useAuthOptional } from '../features/auth/AuthContext'
 
 // React unmounts the whole tree when a render throws and nothing catches it,
 // which leaves a blank page. ErrorBoundary shows ErrorScreen instead. A new
@@ -46,8 +47,10 @@ export function ErrorScreen() {
 }
 
 // PageOutlet is the shells' <Outlet>: a page that crashes shows the error
-// inside the shell, so the navigation stays usable.
+// inside the shell, so the navigation stays usable. Signing out resets it too:
+// the route guard that redirects to login sits inside the crashed outlet.
 export function PageOutlet() {
   const { pathname } = useLocation()
-  return <ErrorBoundary resetKey={pathname}><Outlet /></ErrorBoundary>
+  const userId = useAuthOptional()?.user?.id ?? ''
+  return <ErrorBoundary resetKey={`${userId} ${pathname}`}><Outlet /></ErrorBoundary>
 }
