@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
+import { PageSpinner } from '../../components/PageSpinner'
 import { useAuth } from './AuthContext'
 import {
   type GuardDecision,
@@ -10,18 +11,10 @@ import {
   requireSuperAdminDecision,
 } from './guardRules'
 
-function Center({ children }: { children: ReactNode }) {
-  return (
-    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
-      {children}
-    </div>
-  )
-}
-
 function render(decision: GuardDecision, children: ReactNode, fromPath?: string): ReactNode {
   switch (decision.kind) {
     case 'loading':
-      return <Center><span className="spinner" /></Center>
+      return <PageSpinner />
     case 'redirect':
       return (
         <Navigate

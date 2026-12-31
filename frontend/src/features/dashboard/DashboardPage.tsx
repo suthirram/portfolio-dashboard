@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef, useCallback } from 'react'
+import { lazy, Suspense, useEffect, useState, useMemo, useRef, useCallback } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Ui2PageIntro } from '../../ui2/shell/Ui2PageIntro'
 import { Ui2ActAsBanner } from '../../ui2/shell/Ui2ActAsBanner'
@@ -11,7 +11,6 @@ import { Ui2HoldingDetailsDialog } from '../../ui2/overview/Ui2HoldingDetailsDia
 import { xirrNote } from '../holdings/stockXirr'
 import { Ui2Holdings } from '../../ui2/overview/Ui2Holdings'
 import { Ui2Allocation } from '../../ui2/overview/Ui2Allocation'
-import OverallPerformance from '../../ui2/overview/OverallPerformance'
 import { notify } from '../../lib/toast'
 import { type GoldMetrics } from '../../lib/api/client'
 import HoldingsByCurrency, { type HoldingsLayout } from '../holdings/HoldingsByCurrency'
@@ -19,9 +18,9 @@ import type { HoldingView } from '../holdings/holdingViews'
 import AddEditModal from '../holdings/AddEditModal'
 import TransactionsModal from '../holdings/TransactionsModal'
 import OpeningDateModal from '../holdings/OpeningDateModal'
-import Charts from '../../components/Charts'
 import { useHoldings } from '../holdings/useHoldings'
 import { useAuth } from '../auth/AuthContext'
+import { loadPage } from '../../lib/lazyPage'
 import { api, type Region } from '../../lib/api/client'
 import { useTheme } from '../../lib/useTheme'
 import ThemePicker from '../../components/ThemePicker'
@@ -37,6 +36,11 @@ import {
   ChartLineIcon, CoinsIcon, ListIcon, ShieldIcon, PinIcon, RefreshIcon, PlusIcon,
   UserCheckIcon, UserIcon, SettingsIcon, LogOutIcon, ArrowLeftIcon,
 } from '../../components/Icon'
+
+// The chart tab's contents, and the chart library with them, load when the tab
+// is opened: the table is what most visits need.
+const OverallPerformance = lazy(() => loadPage(() => import('../../ui2/overview/OverallPerformance')))
+const Charts = lazy(() => loadPage(() => import('../../components/Charts')))
 
 // dividendIncome sums ledger-derived dividends per native currency for the
 // income card (PRD-005 §9). It buckets holdings like the backend's CurrencyOf
@@ -476,8 +480,12 @@ export default function DashboardPage({ actAsUserId, actAsLabel }: Props) {
                 onSearch={ui2 ? setFilter : undefined}
               />
             )}
-            {tab === 'charts' && (ui2 ? (!actAsUserId && <OverallPerformance />) :
-              <Charts holdings={enriched} sectorColors={sectorColors} onSelectSector={navigateSector} />)}
+            {tab === 'charts' && (
+              <Suspense fallback={<span className="spinner" role="status" aria-label="Loading charts" />}>
+                {ui2 ? (!actAsUserId && <OverallPerformance />) :
+                  <Charts holdings={enriched} sectorColors={sectorColors} onSelectSector={navigateSector} />}
+              </Suspense>
+            )}
           </div>
           {ui2 && <Ui2Allocation holdings={enriched} onSelectSector={navigateSector} />}
         </div>

@@ -25,17 +25,18 @@ beforeEach(() => {
   ]
 })
 
-const selectChartSector = () => {
+// The chart panel loads on demand, so its buttons arrive after the tab opens.
+const selectChartSector = async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Charts' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Sectors' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Sectors' }, { timeout: 10_000 }))
   fireEvent.click(screen.getByRole('button', { name: /Technology.*1 holding/ }))
 }
 
 describe('dashboard sector navigation', () => {
-  it('opens grouped tables, focuses the selected heading, retains sibling groups and the All view', () => {
+  it('opens grouped tables, focuses the selected heading, retains sibling groups and the All view', async () => {
     render(<MemoryRouter><DashboardPage /></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: /^All/ }))
-    selectChartSector()
+    await selectChartSector()
     expect(screen.getByRole('button', { name: 'By sector' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('heading', { name: /Technology/ })).toHaveFocus()
@@ -43,10 +44,10 @@ describe('dashboard sector navigation', () => {
     expect(screen.getByRole('heading', { name: /Banking/ })).toBeInTheDocument()
   })
 
-  it('preserves Nil instead of switching it when the selected sector is absent', () => {
+  it('preserves Nil instead of switching it when the selected sector is absent', async () => {
     render(<MemoryRouter><DashboardPage /></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: /^Nil/ }))
-    selectChartSector()
+    await selectChartSector()
     expect(screen.getByRole('button', { name: /^Nil/ })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('status')).toHaveTextContent('no matching holdings')
     expect(screen.getByRole('status')).toHaveFocus()
@@ -55,10 +56,10 @@ describe('dashboard sector navigation', () => {
     expect(screen.queryByRole('heading', { name: /Technology/ })).not.toBeInTheDocument()
   })
 
-  it('retains search filtering while navigating from the portfolio-wide chart', () => {
+  it('retains search filtering while navigating from the portfolio-wide chart', async () => {
     render(<MemoryRouter><DashboardPage /></MemoryRouter>)
     fireEvent.change(screen.getByPlaceholderText('Filter by script or symbol…'), { target: { value: 'ITC' } })
-    selectChartSector()
+    await selectChartSector()
     expect(screen.getByPlaceholderText('Filter by script or symbol…')).toHaveValue('ITC')
     expect(screen.getByRole('status')).toHaveTextContent('no matching holdings')
     expect(screen.getByRole('heading', { name: /FMCG/ })).toBeInTheDocument()
