@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuthOptional } from '../../features/auth/AuthContext'
 import { useUiMode } from '../../lib/uiMode'
 import { useTheme } from '../../lib/useTheme'
+import { PageOutlet } from '../ErrorBoundary'
 import ThemePicker from '../ThemePicker'
 import { ChartLineIcon, LogOutIcon, MenuIcon, PlusIcon, SearchIcon, UserIcon } from '../Icon'
 import { Ui2Shell } from '../../ui2/shell/Ui2Shell'
@@ -33,7 +34,7 @@ function readCollapsed(): boolean {
 // shell for everyone else (Classic is gone; R25 migrated all classic accounts).
 export function ShellLayout() {
   const mode = useUiMode()
-  const shell = mode === 'ui2' ? <Ui2Shell><Outlet /></Ui2Shell> : <AppShell><Outlet /></AppShell>
+  const shell = mode === 'ui2' ? <Ui2Shell><PageOutlet /></Ui2Shell> : <AppShell><PageOutlet /></AppShell>
   return <LogoMapProvider>{shell}</LogoMapProvider>
 }
 
