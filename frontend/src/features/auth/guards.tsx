@@ -41,7 +41,8 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return render(
     requireAuthDecision({ user, loading, pathname: location.pathname }),
     children,
-    location.pathname,
+    // With the query, so a filtered page reopens as it was after login.
+    location.pathname + location.search,
   )
 }
 
